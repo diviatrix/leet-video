@@ -19,6 +19,22 @@ nsis_dir="$repo_root/target/x86_64-pc-windows-msvc/release/bundle/nsis"
 build_dir="$repo_root/build"
 ver=$(node -p "require('$repo_root/src-tauri/tauri.conf.json').version")
 
+# -- Подготовка окружения (важно для чистого чекаута CI) ---------------------
+echo "== Подготовка окружения"
+for tool in node npm cargo makepkg cargo-xwin makensis; do
+  command -v "$tool" >/dev/null || {
+    echo "не найден '$tool' — сборка невозможна" >&2
+    exit 1
+  }
+done
+# tauri-cli живёт в node_modules (npm run tauri) — зависимости ставим всегда,
+# как в PKGBUILD (npm ci по package-lock.json).
+npm ci
+# GStreamer-плагины для бандла в репозиторий не входят (качаются скриптом).
+if [ ! -d "$repo_root/src-tauri/gstreamer-plugins" ]; then
+  "$repo_root/scripts/fetch-gstreamer-plugins.sh"
+fi
+
 # -- Linux: фронт + релизный бинарь + AppImage/deb --------------------------
 echo "== Linux-бандлы (AppImage + deb)"
 npm run tauri build -- --bundles appimage,deb
@@ -30,8 +46,11 @@ rm -f "$repo_root"/target/stream-tracker-git-*-x86_64.pkg.tar.zst
 
 # -- Windows: NSIS-инсталлятор (кросс-сборка cargo-xwin) ---------------------
 echo "== Windows (NSIS, кросс-сборка)"
-NSISDIR="$HOME/.local/nsis/usr/share/nsis" \
-  npm run tauri build -- --runner cargo-xwin --target x86_64-pc-windows-msvc
+# NSISDIR — только если NSIS распакован локально; без него работает системный.
+if [ -d "$HOME/.local/nsis/usr/share/nsis" ]; then
+  export NSISDIR="$HOME/.local/nsis/usr/share/nsis"
+fi
+npm run tauri build -- --runner cargo-xwin --target x86_64-pc-windows-msvc
 
 # -- Архивы-билды в build/ --------------------------------------------------
 echo "== Архивы → $build_dir"
