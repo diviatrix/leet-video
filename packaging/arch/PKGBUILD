@@ -19,7 +19,7 @@
 # source=("stream-tracker::git+https://git.hole.icu/1337.plus/stream-tracker.git#tag=vX.Y.Z").
 
 pkgname=stream-tracker-git
-pkgver=0.1.0.r5.ga479aea
+pkgver=0.1.0.r6.gab2f085
 pkgrel=1
 pkgdesc="Трекер стримов: клипы OBS, таймлайн, экспорт"
 arch=('x86_64')
