@@ -18,7 +18,7 @@
 # source=("stream-tracker::git+https://github.com/diviatrix/stream-tracker.git#tag=vX.Y.Z").
 
 pkgname=stream-tracker-git
-pkgver=0.1.0.r13.g95852c8
+pkgver=0.1.0.r16.g86fe43d
 pkgrel=1
 pkgdesc="Трекер стримов: клипы OBS, таймлайн, экспорт"
 arch=('x86_64')
