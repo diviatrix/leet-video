@@ -40,14 +40,27 @@ jobs:
         run: ./scripts/build-release.sh
 
       - name: "Опубликовать релиз (тип: ${{ inputs.release_type }})"
-        uses: softprops/action-gh-release@v3
-        with:
-          tag_name: ${{ inputs.tag }}
-          name: "Stream Tracker ${{ inputs.tag }}"
-          # Тип релиза из запуска: pre-release помечается в GitHub явно,
-          # полный релиз становится latest.
-          prerelease: ${{ inputs.release_type == 'pre-release' }}
-          make_latest: ${{ inputs.release_type == 'full' }}
-          generate_release_notes: true
-          fail_on_unmatched_files: true
-          files: build/*.tar.gz
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ inputs.tag }}
+          RELEASE_TYPE: ${{ inputs.release_type }}
+        run: |
+          set -euo pipefail
+          command -v gh >/dev/null || { echo "gh CLI не найден на раннере" >&2; exit 1; }
+          # Тип релиза из запуска передаётся в GitHub явно: pre-release
+          # помечается как pre-release, полный релиз становится latest.
+          if [ "$RELEASE_TYPE" = "pre-release" ]; then
+            flags=(--prerelease)
+          else
+            flags=(--latest)
+          fi
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            # релиз уже есть (повторный запуск) — перезаливаем архивы
+            gh release upload "$TAG" build/*.tar.gz --clobber
+            gh release edit "$TAG" "${flags[@]}"
+          else
+            gh release create "$TAG" build/*.tar.gz \
+              --title "Stream Tracker $TAG" \
+              --generate-notes \
+              "${flags[@]}"
+          fi
