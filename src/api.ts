@@ -1,0 +1,35 @@
+// Мост к Tauri-командам (src-tauri/src/lib.rs).
+import { convertFileSrc, invoke } from "@tauri-apps/api/core";
+import type {
+  ClipsFile,
+  Clip,
+  Config,
+  ProjectDto,
+  RenderProgress,
+  RenderReport,
+  Timeline,
+  TrackerStatus,
+} from "./types";
+
+export const api = {
+  getConfig: () => invoke<Config>("get_config"),
+  saveConfig: (config: Config) => invoke<void>("save_config", { config }),
+  pickFile: (kind: "video" | "json") => invoke<string | null>("pick_file", { kind }),
+  pickFolder: () => invoke<string | null>("pick_folder"),
+  openFolder: (path: string) => invoke<void>("open_folder", { path }),
+  loadProject: (path: string) => invoke<ProjectDto>("load_project", { path }),
+  loadTimeline: (path: string) => invoke<Timeline | null>("load_timeline_file", { path }),
+  saveTimeline: (path: string, timeline: Timeline, knownMarkerIds: string[]) =>
+    invoke<Timeline>("save_timeline_file", { path, timeline, knownMarkerIds }),
+  saveClips: (path: string, clips: ClipsFile) => invoke<void>("save_clips_file", { path, clips }),
+  trackerStatus: () => invoke<TrackerStatus>("tracker_status"),
+  hotkeysSupported: () => invoke<boolean>("hotkeys_supported"),
+  renderClips: (videoPath: string, clips: Clip[]) =>
+    invoke<RenderReport>("render_clips", { videoPath, clips }),
+  cancelRender: () => invoke<void>("cancel_render"),
+  getStartupPath: () => invoke<string | null>("get_startup_path"),
+  logError: (message: string) => invoke<void>("log_error", { message }),
+};
+
+export { convertFileSrc };
+export type { RenderProgress };

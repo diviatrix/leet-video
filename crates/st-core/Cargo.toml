@@ -1,0 +1,17 @@
+[package]
+name = "st-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Модели данных, JSON-схемы и атомарное чтение/запись stream-tracker"
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+chrono.workspace = true
+uuid.workspace = true
+dirs.workspace = true
+
+[dev-dependencies]
+tempfile = "3"

@@ -1,0 +1,447 @@
+:root {
+  color-scheme: dark;
+  --bg: #0b0e14;
+  --panel: #131822;
+  --panel-2: #171c26;
+  --border: #242c3b;
+  --text: #e2e8f0;
+  --dim: #8b98ad;
+  --accent: #3b82f6;
+  --ok: #22c55e;
+  --bad: #ef4444;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  margin: 0;
+  height: 100%;
+}
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font: 13px/1.4 system-ui, sans-serif;
+}
+
+.boot {
+  padding: 24px;
+}
+
+.app {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+}
+
+/* ------------------------------------------------------------- панели */
+.topbar {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 8px 12px;
+  background: var(--panel);
+  border-bottom: 1px solid var(--border);
+}
+
+.spacer {
+  flex: 1;
+}
+
+.status {
+  color: var(--dim);
+}
+.status.ok {
+  color: var(--ok);
+}
+.status.bad {
+  color: var(--bad);
+}
+
+.notice {
+  padding: 6px 12px;
+  background: #3b2f14;
+  color: #fbbf24;
+  cursor: pointer;
+}
+
+.main {
+  flex: 1;
+  display: flex;
+  min-height: 0;
+}
+
+.left {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.left video {
+  /* Видео занимает всё свободное место и ужимается при ресайзе таймлайна. */
+  flex: 1 1 0;
+  min-height: 0;
+  width: 100%;
+  background: #000;
+  object-fit: contain;
+  cursor: pointer;
+}
+
+.transport {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 8px 12px;
+  background: var(--panel-2);
+  border-top: 1px solid var(--border);
+  flex-wrap: wrap;
+}
+
+.right {
+  width: 420px;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  border-left: 1px solid var(--border);
+  min-height: 0;
+}
+
+/* вертикальный хват ширины правого сайдбара (как хват высоты таймлайна) */
+.sidebar-grip {
+  position: absolute;
+  left: -4px;
+  top: 0;
+  bottom: 0;
+  width: 8px;
+  cursor: col-resize;
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  touch-action: none;
+}
+
+.grip-bar-v {
+  width: 3px;
+  height: 42px;
+  border-radius: 2px;
+  background: var(--dim);
+}
+
+.sidebar-grip:hover .grip-bar-v {
+  background: #fff;
+}
+
+/* ------------------------------------------------------------- таймлайн */
+.timeline-grip {
+  flex: 0 0 12px;
+  cursor: row-resize;
+  touch-action: none;
+  background: var(--panel-2);
+  border-top: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.timeline-grip:hover,
+.timeline-grip:active {
+  background: var(--accent);
+}
+
+.grip-bar {
+  width: 42px;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--dim);
+}
+
+.timeline-grip:hover .grip-bar {
+  background: #fff;
+}
+
+.timeline-wrap {
+  flex: 0 0 auto;
+  position: relative;
+  border-top: 1px solid var(--border);
+}
+
+.timeline-wrap canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+  cursor: crosshair;
+}
+
+/* скроллбар видимого окна таймлайна */
+.timeline-scrollbar {
+  position: relative;
+  height: 10px;
+  margin: 2px 6px 4px;
+  border-radius: 5px;
+  background: #26262e;
+  cursor: pointer;
+  touch-action: none;
+}
+
+.timeline-scrollbar-thumb {
+  position: absolute;
+  top: 0;
+  left: 0;
+  height: 100%;
+  border-radius: 5px;
+  background: #5a5a68;
+  cursor: grab;
+}
+
+.timeline-scrollbar-thumb:hover {
+  background: #7a7a8a;
+}
+
+/* ------------------------------------------------------------- списки */
+.panel {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  flex: 1;
+  border-bottom: 1px solid var(--border);
+}
+
+.panel-head {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 12px;
+  background: var(--panel);
+  border-bottom: 1px solid var(--border);
+}
+
+.panel-body {
+  overflow: auto;
+  min-height: 0;
+}
+
+.pad {
+  padding: 12px;
+}
+
+.row {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--border);
+  flex-wrap: wrap;
+}
+
+.row.selected {
+  background: #1d2637;
+}
+
+.row.unknown {
+  opacity: 0.6;
+}
+
+.row.disabled {
+  opacity: 0.5;
+}
+
+.marker-row .emoji {
+  font-size: 16px;
+  width: 22px;
+  text-align: center;
+}
+
+.crop-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  width: 100%;
+  padding-left: 28px;
+  color: var(--dim);
+}
+
+.crop-row label {
+  display: flex;
+  gap: 3px;
+  align-items: center;
+}
+
+.crop-row input[type="number"] {
+  width: 62px;
+}
+
+/* ------------------------------------------------------------- инпуты */
+input,
+select,
+button {
+  background: var(--panel-2);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 5px 8px;
+  font: inherit;
+}
+
+input:focus,
+select:focus,
+button:focus {
+  outline: 1px solid var(--accent);
+}
+
+button {
+  cursor: pointer;
+}
+
+button:hover:not(:disabled) {
+  border-color: var(--accent);
+}
+
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+button.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+
+button.recording {
+  border-color: var(--bad);
+  color: var(--bad);
+}
+
+.icon-btn {
+  padding: 3px 7px;
+}
+
+.icon-btn-lg {
+  padding: 5px 9px;
+  display: inline-flex;
+  align-items: center;
+}
+
+.time-input {
+  width: 96px;
+  font-variant-numeric: tabular-nums;
+}
+
+.time-input.small {
+  width: 82px;
+}
+
+.name-input {
+  width: 110px;
+}
+
+.emoji-input {
+  width: 42px;
+  text-align: center;
+}
+
+.note-input {
+  flex: 1;
+  min-width: 80px;
+}
+
+.time {
+  font-variant-numeric: tabular-nums;
+}
+
+.dim {
+  color: var(--dim);
+}
+
+.ok {
+  color: var(--ok);
+}
+
+.bad {
+  color: var(--bad);
+  padding: 6px 12px;
+}
+
+/* ------------------------------------------------------------- модалка */
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.55);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 10;
+}
+
+.modal {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  width: min(720px, 92vw);
+  max-height: 86vh;
+  overflow: auto;
+  padding: 16px 20px;
+}
+
+.modal h2 {
+  margin: 0 0 12px;
+}
+
+.modal h3 {
+  margin: 16px 0 8px;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.form-row {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+}
+
+.form-row label {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+  color: var(--dim);
+}
+
+.modal-actions {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+  margin-top: 16px;
+}
+
+/* ------------------------------------------------------------- прогресс */
+.progress {
+  padding: 10px 12px;
+}
+
+.progress .bar {
+  margin-top: 6px;
+  height: 6px;
+  background: var(--panel-2);
+  border-radius: 3px;
+  overflow: hidden;
+}
+
+.progress .fill {
+  height: 100%;
+  background: var(--accent);
+}
+
+.report {
+  padding: 8px 12px;
+}
