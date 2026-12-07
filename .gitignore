@@ -6,3 +6,4 @@
 # Скачиваются скриптом scripts/fetch-gstreamer-plugins.sh
 /src-tauri/gstreamer-plugins/
 /build
+AGENTS.md
