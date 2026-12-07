@@ -44,6 +44,24 @@ npm run tauri build
 cargo test --workspace
 ```
 
+### Кросс-сборка Windows из Linux
+
+```bash
+# тулчейн (однократно)
+rustup target add x86_64-pc-windows-msvc
+cargo install cargo-xwin        # или готовый бинарь с GitHub releases
+# makensis для NSIS-инсталлятора (в Arch/AUR: nsis; NSISDIR — если распакован локально)
+
+# сборка: бинарь + NSIS-инсталлятор
+NSISDIR=~/.local/nsis/usr/share/nsis \
+  npm run tauri build -- --runner cargo-xwin --target x86_64-pc-windows-msvc
+# результат: target/x86_64-pc-windows-msvc/release/bundle/nsis/stream-tracker_*_x64-setup.exe
+```
+
+GStreamer-бандл нужен только для Linux (WebView2 под Windows кодирует видео
+сам). Подписи инсталлятора при кросс-сборке нет — это ожидаемо.
+
 Требования: Rust stable, Node 20+, ffmpeg в PATH (для экспорта), OBS 28+ с
 включённым obs-websocket. GStreamer-плагины для воспроизведения видео вшиваются
 в бандл скриптом выше — конечному пользователю ничего доустанавливать не нужно.
+Под Windows: ffmpeg в PATH, WebView2 Runtime (уже есть в Windows 10/11).
