@@ -1,9 +1,10 @@
-// Очередь клипов: границы in/out, кроп, вкл/выкл, рендер всей очереди.
 import { api } from "./api";
+import type { TFn } from "./i18n";
 import type { Clip, RenderProgress, RenderReport } from "./types";
 import { fmtHms, parseHms } from "./time";
 
 interface Props {
+  t: TFn;
   clips: Clip[];
   rendering: boolean;
   progress: RenderProgress | null;
@@ -14,7 +15,7 @@ interface Props {
 }
 
 export default function ClipQueue(props: Props) {
-  const { clips } = props;
+  const { t, clips } = props;
 
   const patch = (id: string, update: Partial<Clip>) =>
     props.onChange(clips.map((c) => (c.id === id ? { ...c, ...update } : c)));
@@ -35,10 +36,10 @@ export default function ClipQueue(props: Props) {
       defaultValue={fmtHms(clip[key])}
       key={`${clip.id}-${key}-${clip[key]}`}
       onBlur={(e) => {
-        const t = parseHms(e.target.value);
-        if (t === null) return;
-        if (key === "in" && t < clip.out) patch(clip.id, { in: t });
-        if (key === "out" && t > clip.in) patch(clip.id, { out: t });
+        const parsed = parseHms(e.target.value);
+        if (parsed === null) return;
+        if (key === "in" && parsed < clip.out) patch(clip.id, { in: parsed });
+        if (key === "out" && parsed > clip.in) patch(clip.id, { out: parsed });
       }}
     />
   );
@@ -46,22 +47,20 @@ export default function ClipQueue(props: Props) {
   return (
     <div className="panel">
       <div className="panel-head">
-        <span>🎬 Клипы ({clips.length})</span>
+        <span>{t("clips.title", clips.length)}</span>
         <button className="primary" onClick={props.onRender} disabled={props.rendering}>
-          Рендер
+          {t("clips.render")}
         </button>
-        {props.rendering && <button onClick={props.onCancel}>Отмена</button>}
+        {props.rendering && <button onClick={props.onCancel}>{t("clips.cancel")}</button>}
       </div>
       <div className="panel-body">
-        {clips.length === 0 && (
-          <div className="dim pad">Очередь пуста. Отметьте in/out и нажмите «+ клип».</div>
-        )}
+        {clips.length === 0 && <div className="dim pad">{t("clips.empty")}</div>}
         {clips.map((clip) => (
           <div key={clip.id} className={"row clip-row" + (clip.enabled ? "" : " disabled")}>
             <input
               type="checkbox"
               checked={clip.enabled}
-              title="Участвует в рендере"
+              title={t("clips.included")}
               onChange={(e) => patch(clip.id, { enabled: e.target.checked })}
             />
             <input
@@ -75,13 +74,13 @@ export default function ClipQueue(props: Props) {
             {timeField(clip, "out")}
             <button
               className="icon-btn"
-              title="Удалить клип"
+              title={t("clips.delete")}
               onClick={() => props.onChange(clips.filter((c) => c.id !== clip.id))}
             >
               ✕
             </button>
             <div className="crop-row">
-              <span className="dim">кроп:</span>
+              <span className="dim">{t("clips.crop")}</span>
               {(["x", "y", "w", "h"] as const).map((field) => (
                 <label key={field}>
                   {field}
@@ -97,9 +96,11 @@ export default function ClipQueue(props: Props) {
                 <input
                   type="checkbox"
                   checked={clip.crop !== null}
-                  onChange={(e) => patch(clip.id, { crop: e.target.checked ? { x: 0, y: 0, w: 640, h: 360 } : null })}
+                  onChange={(e) =>
+                    patch(clip.id, { crop: e.target.checked ? { x: 0, y: 0, w: 640, h: 360 } : null })
+                  }
                 />
-                кроп включён
+                {t("clips.crop_enabled")}
               </label>
             </div>
           </div>
@@ -124,16 +125,16 @@ export default function ClipQueue(props: Props) {
 
         {props.report && (
           <div className="report">
-            {props.report.cancelled && <div>Рендер отменён.</div>}
+            {props.report.cancelled && <div>{t("clips.cancelled")}</div>}
             {props.report.outputs.length > 0 && (
               <div className="row">
-                <span className="ok">Готово файлов: {props.report.outputs.length}</span>
+                <span className="ok">{t("clips.done_count", props.report.outputs.length)}</span>
                 <button
                   onClick={() =>
                     void api.openFolder(props.report!.outputs[0]).catch((e) => alert(String(e)))
                   }
                 >
-                  Открыть папку
+                  {t("clips.open_folder")}
                 </button>
               </div>
             )}

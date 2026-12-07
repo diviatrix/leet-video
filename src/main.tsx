@@ -4,7 +4,6 @@ import App from "./App";
 import { api } from "./api";
 import "./styles.css";
 
-// Ошибки UI — в лог приложения (stderr): иначе крах интерфейса «тихий».
 function reportError(prefix: string, error: unknown) {
   const message =
     error instanceof Error ? `${prefix}: ${error.stack ?? error.message}` : `${prefix}: ${String(error)}`;

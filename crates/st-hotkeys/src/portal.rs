@@ -1,12 +1,3 @@
-//! Системный хэндлер хоткеев: XDG Desktop Portal `GlobalShortcuts` (Wayland).
-//!
-//! Комбинации регистрируются в композиторе (KDE/GNOME/…), активация приходит
-//! сигналами `Activated` — работает глобально, включая фуллскрин-игры.
-//! Спецификация: `org.freedesktop.portal.GlobalShortcuts`.
-//!
-//! Триггерида — по XDG Shortcuts Spec (GTK-подобные, `<Control><Alt>1`),
-//! см. `combo_to_trigger`.
-
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -28,10 +19,6 @@ const RESPONSE_POLL: Duration = Duration::from_secs(1);
 
 type Result<T> = std::result::Result<T, String>;
 
-/// Триггер комбинации по XDG Shortcuts Spec: модификаторы `CTRL`/`ALT`/`SHIFT`/`LOGO`
-/// и xkbcommon-имя клавиши через `+`, например `CTRL+ALT+m`.
-///
-/// Эксперимент: `ST_TRIGGER_STYLE=kde` — вариант в Qt/KDE-формате.
 pub fn combo_to_trigger(combo: &Combo) -> String {
     if std::env::var("ST_TRIGGER_STYLE").ok().as_deref() == Some("kde") {
         return combo_to_trigger_kde(combo);
@@ -89,7 +76,6 @@ fn combo_to_trigger_kde(combo: &Combo) -> String {
 }
 
 fn key_name(key: Key) -> String {
-    // Имена — из xkbcommon-keysyms.h без префикса XKB_KEY_.
     match key {
         Key::Char(c) => c.to_string(),
         Key::Digit(d) => d.to_string(),
@@ -113,15 +99,9 @@ fn key_name(key: Key) -> String {
 }
 
 fn token() -> String {
-    // Допустимые символы элемента object path: [A-Za-z0-9_].
     format!("st{}", uuid::Uuid::new_v4().simple())
 }
 
-/// Регистрирует комбинации в системном хэндлере и транслирует активации.
-///
-/// `ready` — одноразовый сигнал о завершении регистрации (Ok) или ошибке.
-/// `app_id` — идентификатор приложения (для KGlobalAccel: без него на KDE
-/// клавиши остаются пустыми, см. `assign_kde_shortcuts`).
 pub(crate) async fn run(
     bindings: Vec<(String, Combo)>,
     app_id: Option<String>,
@@ -131,10 +111,8 @@ pub(crate) async fn run(
 ) -> Result<()> {
     let conn = Connection::session()
         .await
-        .map_err(|e| format!("D-Bus сессия недоступна: {e}"))?;
+        .map_err(|e| format!("D-Bus session unavailable: {e}"))?;
 
-    // KDE: собственный путь через KGlobalAccel — без сессии портала и его
-    // диалогов (так регистрируют хоткеи нативные KDE-приложения).
     if let Some(app_id) = &app_id {
         if kde_attach(&conn, app_id, &bindings, &tx).await {
             let _ = ready.send(Ok(()));
@@ -151,7 +129,6 @@ pub(crate) async fn run(
         .unwrap_or_default();
     let sender = unique.trim_start_matches(':').replace('.', "_");
 
-    // Подписываемся на Response ДО вызова (путь запроса предсказуем по токену).
     let handle_token = token();
     let request_path: OwnedObjectPath =
         format!("/org/freedesktop/portal/desktop/request/{sender}/{handle_token}")
@@ -165,7 +142,6 @@ pub(crate) async fn run(
         .await
         .map_err(|e| e.to_string())?;
 
-    // CreateSession
     let session_token = token();
     let gs = Proxy::new(&conn, DEST, PATH, IFACE)
         .await
@@ -181,26 +157,24 @@ pub(crate) async fn run(
 
     let (code, results) = wait_response(&mut responses, &stop).await?;
     if code != 0 {
-        let _ = ready.send(Err(format!("CreateSession отклонён (код {code})")));
-        return Err(format!("CreateSession отклонён (код {code})"));
+        let _ = ready.send(Err(format!("CreateSession rejected (code {code})")));
+        return Err(format!("CreateSession rejected (code {code})"));
     }
     let session_handle = extract_string(&results, "session_handle")
-        .ok_or_else(|| "нет session_handle в ответе".to_string())?;
-    // В ответе session_handle ошибочно типизирован как 's' (документация
-    // портала) — для вызовов нужен настоящий object path.
+        .ok_or_else(|| "no session_handle in the response".to_string())?;
+
     let session_path: OwnedObjectPath = session_handle
         .as_str()
         .try_into()
         .map_err(|e: zbus::zvariant::Error| e.to_string())?;
 
-    // BindShortcuts: id шортката = id флага, триггер по XDG Shortcuts Spec.
     let shortcuts: Vec<(String, HashMap<String, OwnedValue>)> = bindings
         .iter()
         .map(|(flag_id, combo)| {
             let props = HashMap::from([
                 (
                     "description".to_string(),
-                    OwnedValue::from(Str::from(format!("Флаг: {flag_id}"))),
+                    OwnedValue::from(Str::from(format!("Flag: {flag_id}"))),
                 ),
                 (
                     "preferred_trigger".to_string(),
@@ -234,13 +208,11 @@ pub(crate) async fn run(
         .await
         .map_err(|e| format!("BindShortcuts: {e}"))?;
 
-    // Ответ на BindShortcuts может ждать пользователя (диалог DE) — движок
-    // не блокируем: логируем ответ в фоне, ready даём сразу.
     let stop_log = stop.clone();
     tokio::spawn(async move {
         if let Ok((code, bound)) = wait_response(&mut bind_responses, &stop_log).await {
             if code != 0 {
-                eprintln!("[st-hotkeys] BindShortcuts отклонён (код {code})");
+                eprintln!("[st-hotkeys] BindShortcuts rejected (code {code})");
                 return;
             }
             if let Some(list) = bound.get("shortcuts") {
@@ -250,7 +222,7 @@ pub(crate) async fn run(
                     for (id, props) in &items {
                         let trigger =
                             extract_string(props, "trigger_description").unwrap_or_default();
-                        eprintln!("[st-hotkeys] портал зарегистрировал: '{id}' → {trigger}");
+                        eprintln!("[st-hotkeys] portal registered: '{id}' → {trigger}");
                     }
                 }
             }
@@ -258,7 +230,6 @@ pub(crate) async fn run(
     });
     let _ = ready.send(Ok(()));
 
-    // Активации: Activated(o session, s shortcut_id, t timestamp, a{sv}).
     let mut activations = gs
         .receive_signal("Activated")
         .await
@@ -271,29 +242,24 @@ pub(crate) async fn run(
                 }
             }
             msg = activations.next() => {
-                let Some(msg) = msg else { break; }; // шина закрыта
+                let Some(msg) = msg else { break; };
                 let Ok(body) = msg.body().deserialize::<(OwnedObjectPath, String, u64, HashMap<String, OwnedValue>)>() else {
                     continue;
                 };
                 let (_session, shortcut_id, _ts, _opts) = body;
                 if tx.send(KeyEvent { flag_id: shortcut_id }).is_err() {
-                    break; // приёмник закрыт
+                    break;
                 }
             }
         }
     }
 
-    // Корректное закрытие сессии — композитор снимет регистрации.
     if let Ok(session_proxy) = Proxy::new(&conn, DEST, session_path.clone(), SESSION_IFACE).await {
         let _: std::result::Result<(), zbus::Error> = session_proxy.call("Close", &()).await;
     }
     Ok(())
 }
 
-/// Ждёт `org.freedesktop.portal.Request::Response` (u response, a{sv} results).
-///
-/// Диалог подтверждения DE может ждать ответа пользователя сколько угодно —
-/// не умираем по таймауту, а ждём, пока жив наш stop-флаг (движок фоновый).
 async fn wait_response(
     responses: &mut zbus::proxy::SignalStream<'_>,
     stop: &AtomicBool,
@@ -302,15 +268,15 @@ async fn wait_response(
         tokio::select! {
             _ = tokio::time::sleep(RESPONSE_POLL) => {
                 if stop.load(Ordering::SeqCst) {
-                    return Err("сессия хоткеев остановлена".into());
+                    return Err("hotkey session stopped".into());
                 }
             }
             msg = responses.next() => {
-                let msg = msg.ok_or_else(|| "портал закрыл запрос без ответа".to_string())?;
+                let msg = msg.ok_or_else(|| "portal closed the request without a response".to_string())?;
                 return msg
                     .body()
                     .deserialize::<(u32, HashMap<String, OwnedValue>)>()
-                    .map_err(|e| format!("не удалось разобрать ответ портала: {e}"));
+                    .map_err(|e| format!("failed to parse portal response: {e}"));
             }
         }
     }
@@ -323,7 +289,6 @@ fn extract_string(results: &HashMap<String, OwnedValue>, key: &str) -> Option<St
         .and_then(|v| String::try_from(v).ok())
 }
 
-/// Qt-код клавиш (Qt::Key | Qt::KeyboardModifier) для KGlobalAccel.
 fn combo_to_qt_key(combo: &Combo) -> i32 {
     let mut key: i32 = match combo.key {
         Key::Char(c) => c.to_ascii_uppercase() as i32,
@@ -360,17 +325,6 @@ fn combo_to_qt_key(combo: &Combo) -> i32 {
     key
 }
 
-/// Прямая работа с KGlobalAccel (KDE Plasma): регистрация хоткеев без
-/// диалогов портала + подписка на сигналы срабатывания.
-///
-/// Бэкенд xdg-desktop-portal-kde игнорирует `preferred_trigger` и может
-/// подвесить биндинг на невидимом диалоге; нативный же путь KDE (doRegister +
-/// setShortcut + сигнал `globalShortcutPressed`) работает без диалогов и
-/// немедленно. Возвращает false, если шина KGlobalAccel недоступна (не KDE) —
-/// тогда используется путь через XDG-портал.
-///
-/// actionId = [componentUnique, componentFriendly, actionUnique,
-/// actionFriendly] (проверено эмпирически).
 async fn kde_attach(
     conn: &Connection,
     app_id: &str,
@@ -403,7 +357,7 @@ async fn kde_attach(
         Ok(c) => c,
         Err(_) => return false,
     };
-    // Имя компонента берём из свойства — не гадаем строки.
+
     let friendly: String = comp
         .get_property::<OwnedValue>("friendlyName")
         .await
@@ -416,11 +370,10 @@ async fn kde_attach(
             app_id.to_string(),
             friendly.clone(),
             flag_id.clone(),
-            format!("Флаг: {flag_id}"),
+            format!("Flag: {flag_id}"),
         ];
         let key = combo_to_qt_key(combo);
-        // doRegister создаёт/активирует действие (без диалогов), setShortcut
-        // назначает клавишу из config.json.
+
         let _: std::result::Result<(), zbus::Error> =
             kg.call("doRegister", &(action_id.clone(),)).await;
         match kg
@@ -431,16 +384,15 @@ async fn kde_attach(
                 "[st-hotkeys] KGlobalAccel: '{flag_id}' → {}",
                 combo_to_trigger(combo)
             ),
-            Err(e) => eprintln!("[st-hotkeys] KGlobalAccel: '{flag_id}' не назначен: {e}"),
+            Err(e) => eprintln!("[st-hotkeys] KGlobalAccel: '{flag_id}' not assigned: {e}"),
         }
     }
 
-    // Срабатывания приходят сигналом компонента — без участия портала.
     let mut signals = match comp.receive_signal("globalShortcutPressed").await {
         Ok(s) => s,
         Err(_) => return false,
     };
-    eprintln!("[st-hotkeys] ожидание нажатий (KGlobalAccel)");
+    eprintln!("[st-hotkeys] waiting for presses (KGlobalAccel)");
     let tx = tx.clone();
     tokio::spawn(async move {
         while let Some(msg) = signals.next().await {

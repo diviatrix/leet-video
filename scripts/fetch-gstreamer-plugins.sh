@@ -1,15 +1,7 @@
-#!/bin/sh
-# Подтягивает GStreamer-плагины для воспроизведения медиа в бандл приложения.
-#
-# Зачем: WebKit-плееру нужны демуксеры (mp4/webm), синки аудио, парсеры и
-# декодеры. Мы вшиваем их в приложение (как это делают браузеры/видеоредакторы),
-# чтобы конечному пользователю ничего доустанавливать не требовалось.
-#
-# Источник — пакеты Arch Linux (x86_64), извлекаются только .so-плагины.
-# Запуск: scripts/fetch-gstreamer-plugins.sh (сеть; кладёт в src-tauri/gstreamer-plugins/)
 set -eu
 
 OUT="$(dirname "$0")/../src-tauri/gstreamer-plugins"
+FFMPEG_OUT="$(dirname "$0")/../src-tauri/ffmpeg-bin"
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
@@ -24,9 +16,15 @@ done
 mkdir -p "$OUT"
 find "$TMP" -path '*gstreamer-1.0/*.so' -exec cp -n {} "$OUT/" \;
 
-# Плагин протокола asset:// (та же сборка, что качает tauri-cli) — без него
-# AppImage не играет медиа по asset:// (в deb его кладёт сам tauri, в AppImage — нет).
 curl -sL --max-time 120 -o "$OUT/libgsttauriasset.so" \
     "https://github.com/tauri-apps/tauri-gstreamer-plugin/releases/download/gst-plugin-tauri-v0.0.2/libgsttauriasset-x86_64.so"
 
-echo ">> плагинов: $(ls "$OUT" | wc -l) → $OUT"
+echo ">> ffmpeg + ffprobe"
+curl -sL --max-time 300 -o "$TMP/ffmpeg.tar.zst" "https://archlinux.org/packages/extra/x86_64/ffmpeg/download/"
+mkdir -p "$TMP/ffmpeg"
+tar --zstd -xf "$TMP/ffmpeg.tar.zst" -C "$TMP/ffmpeg" --wildcards 'usr/bin/ffmpeg' 'usr/bin/ffprobe' 2>/dev/null || true
+mkdir -p "$FFMPEG_OUT"
+find "$TMP/ffmpeg" -type f \( -name ffmpeg -o -name ffprobe \) -exec cp -n {} "$FFMPEG_OUT/" \;
+
+echo ">> plugins: $(ls "$OUT" | wc -l) -> $OUT"
+echo ">> ffmpeg: $(ls "$FFMPEG_OUT" | wc -l) -> $FFMPEG_OUT"

@@ -1,6 +1,3 @@
-//! Опросный бэкенд хоткеев (Windows, Linux/X11): `device_query`, 20 мс.
-//! Точность опроса ≪ 0.1 с — порог проекта.
-
 use std::collections::HashSet;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -126,7 +123,6 @@ fn to_key(kc: Keycode) -> Option<Key> {
     })
 }
 
-/// Цикл опроса: срабатывание по фронту нажатия комбинации.
 pub(crate) fn run(
     bindings: Vec<(String, Combo)>,
     tx: mpsc::UnboundedSender<KeyEvent>,
@@ -146,7 +142,7 @@ pub(crate) fn run(
                     })
                     .is_err()
             {
-                return; // приёмник закрыт
+                return;
             }
             was_pressed[i] = now;
         }

@@ -1,9 +1,3 @@
-// Инъекция нажатий клавиш через XTEST (X11) — для проверки опросного бэкенда
-// хоткеев без физической клавиатуры (docs/behavior.md → «Хоткеи»).
-//
-// Использование: cargo run -p st-hotkeys --example fake_key -- ctrl+alt+m
-// Комбинация задаётся в формате st-hotkeys (Ctrl+Alt+1, Super+~ и т.д.).
-
 use st_hotkeys::{parse_combo, Key};
 use x11rb::connection::Connection;
 use x11rb::protocol::xproto::ConnectionExt as _;
@@ -14,10 +8,10 @@ const KEY_RELEASE: u8 = 3;
 
 fn keysym(key: Key) -> u32 {
     match key {
-        Key::Control => 0xffe3, // Control_L
-        Key::Alt => 0xffe9,     // Alt_L
-        Key::Shift => 0xffe1,   // Shift_L
-        Key::Super => 0xffeb,   // Super_L
+        Key::Control => 0xffe3,
+        Key::Alt => 0xffe9,
+        Key::Shift => 0xffe1,
+        Key::Super => 0xffeb,
         Key::Char(c) => c.to_ascii_lowercase() as u32,
         Key::Digit(d) => b'0' as u32 + d as u32,
         Key::F(n) => 0xffbe + n as u32 - 1,
@@ -39,7 +33,7 @@ fn main() {
     let input = std::env::args()
         .nth(1)
         .unwrap_or_else(|| "ctrl+alt+m".into());
-    let combo = parse_combo(&input).expect("корректная комбинация");
+    let combo = parse_combo(&input).expect("valid combination");
 
     let mut keys = Vec::new();
     if combo.ctrl {
@@ -56,15 +50,15 @@ fn main() {
     }
     keys.push(combo.key);
 
-    let (conn, _screen) = x11rb::connect(None).expect("X11 соединение (нужен DISPLAY)");
+    let (conn, _screen) = x11rb::connect(None).expect("X11 connection (DISPLAY required)");
     let setup = conn.setup();
     let min = setup.min_keycode;
     let count = setup.max_keycode - min + 1;
     let map = conn
         .get_keyboard_mapping(min, count)
-        .expect("запрос клавиатурной раскладки")
+        .expect("keyboard keymap request")
         .reply()
-        .expect("ответ раскладки");
+        .expect("keymap response");
     let per_keycode = map.keysyms_per_keycode as usize;
 
     let keycode_for = |key: Key| -> u8 {
@@ -74,7 +68,7 @@ fn main() {
                 return min + i as u8;
             }
         }
-        panic!("клавиша {key:?} (keysym {want:#x}) не найдена в раскладке");
+        panic!("key {key:?} (keysym {want:#x}) not found in the keymap");
     };
 
     let codes: Vec<u8> = keys.iter().map(|k| keycode_for(*k)).collect();
@@ -83,7 +77,7 @@ fn main() {
             .expect("XTEST press");
     }
     conn.flush().ok();
-    // Диагностика: видит ли X-сервер нажатия в состоянии клавиатуры.
+
     std::thread::sleep(std::time::Duration::from_millis(50));
     let keymap = conn
         .query_keymap()
@@ -93,14 +87,17 @@ fn main() {
     for &code in &codes {
         let byte = keymap.keys[(code / 8) as usize];
         let down = byte & (1 << (code % 8)) != 0;
-        println!("keycode {code}: {}", if down { "DOWN" } else { "не виден" });
+        println!(
+            "keycode {code}: {}",
+            if down { "DOWN" } else { "not visible" }
+        );
     }
-    // Держим достаточно долго для опроса (20 мс × несколько циклов).
+
     std::thread::sleep(std::time::Duration::from_millis(120));
     for &code in codes.iter().rev() {
         conn.xtest_fake_input(KEY_RELEASE, code, 0, 0, 0, 0, 0)
             .expect("XTEST release");
     }
     conn.flush().ok();
-    println!("нажато: {input}");
+    println!("pressed: {input}");
 }

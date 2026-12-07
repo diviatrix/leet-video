@@ -1,5 +1,5 @@
-// Главное окно: плеер + таймлайн + список маркеров + очередь клипов.
-// Поведение — docs/behavior.md → «Редактор».
+
+
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { api, convertFileSrc } from "./api";
@@ -7,6 +7,8 @@ import Timeline from "./Timeline";
 import MarkerList from "./MarkerList";
 import ClipQueue from "./ClipQueue";
 import Settings from "./Settings";
+import HelpDeps from "./HelpDeps";
+import { makeT } from "./i18n";
 import { IconIn, IconOut, IconScissors } from "./icons";
 import type {
   Clip,
@@ -36,6 +38,7 @@ export default function App() {
   const [currentFlag, setCurrentFlag] = useState<string>("");
   const [status, setStatus] = useState<TrackerStatus | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [helpOpen, setHelpOpen] = useState(false);
   const [rendering, setRendering] = useState(false);
   const [renderProgress, setRenderProgress] = useState<RenderProgress | null>(null);
   const [renderReport, setRenderReport] = useState<RenderReport | null>(null);
@@ -48,25 +51,26 @@ export default function App() {
     const saved = Number(localStorage.getItem("rightWidth"));
     return Number.isFinite(saved) && saved >= 300 ? saved : 420;
   });
-  // Тогглы отображения таймлайна: флаги и тепловая карта APM.
+
   const [showFlags, setShowFlags] = useState(() => localStorage.getItem("showFlags") !== "0");
   const [showApm, setShowApm] = useState(() => localStorage.getItem("showApm") !== "0");
 
   const projectRef = useRef<ProjectDto | null>(null);
   projectRef.current = project;
 
-  // Актуальные значения для обработчика клавиш (без перерегистрации).
   const stateRef = useRef({ currentTime, project });
   stateRef.current = { currentTime, project };
 
   const markers: Marker[] = project?.timeline?.markers ?? [];
   const clipsFile: ClipsFile = project?.clips ?? { version: 1, clips: [] };
+  const t = useMemo(() => makeT(config?.ui.language ?? "en"), [config?.ui.language]);
+  const tRef = useRef(t);
+  tRef.current = t;
   const flagsMap = useMemo(
     () => new Map((config?.flags ?? []).map((f) => [f.id, f])),
     [config],
   );
 
-  // ---------------------------------------------------------------- старт
   useEffect(() => {
     api.getConfig().then((cfg) => {
       setConfig(cfg);
@@ -75,12 +79,11 @@ export default function App() {
     api.trackerStatus().then(setStatus).catch(() => {});
   }, []);
 
-  // ---------------------------------------------------------------- события
   useEffect(() => {
     const unsubs: Array<Promise<() => void>> = [
       listen<TrackerStatus>("tracker-status", (e) => setStatus(e.payload)),
       listen<{ stem: string }>("timeline-updated", (e) => {
-        // Трекер дописал маркеры — перечитываем таймлайн текущего проекта.
+
         const p = projectRef.current;
         if (!p || stem(p.timeline_path) !== e.payload.stem) return;
         api
@@ -100,14 +103,15 @@ export default function App() {
           .catch(() => {});
       }),
       listen<RenderProgress>("render-progress", (e) => setRenderProgress(e.payload)),
-      listen<{ text: string }>("tracker-notice", (e) => setNotice(e.payload.text)),
+      listen<{ key: string; args: string[] }>("tracker-notice", (e) =>
+        setNotice(tRef.current(`notice.${e.payload.key}`, ...e.payload.args)),
+      ),
     ];
     return () => {
       unsubs.forEach((u) => u.then((un) => un()));
     };
   }, []);
 
-  // ---------------------------------------------------------------- проект
   const openProject = useCallback(async (path: string) => {
     try {
       const dto = await api.loadProject(path);
@@ -121,21 +125,20 @@ export default function App() {
         setDuration(600);
       } else {
         setVideoSrc(null);
-        setNotice("Видео не найдено — открыт только таймлайн");
+        setNotice(t("notice.video_not_found"));
       }
       const maxT = dto.timeline?.markers.reduce((m, x) => Math.max(m, x.t), 0) ?? 0;
       setDuration((d) => Math.max(dto.video_path ? d : 600, maxT * 1.2 || 600));
     } catch (e) {
       setNotice(String(e));
     }
-  }, []);
+  }, [t]);
 
   const openVideo = useCallback(async () => {
     const path = await api.pickFile("video");
     if (path) await openProject(path);
   }, [openProject]);
 
-  // Файл, переданный аргументом запуска («открыть с помощью» / double-click).
   useEffect(() => {
     api
       .getStartupPath()
@@ -145,7 +148,6 @@ export default function App() {
       .catch(() => {});
   }, [openProject]);
 
-  // Высота таймлайна запоминается между запусками.
   useEffect(() => {
     localStorage.setItem("timelineHeight", String(timelineHeight));
   }, [timelineHeight]);
@@ -159,7 +161,6 @@ export default function App() {
     localStorage.setItem("showApm", showApm ? "1" : "0");
   }, [showFlags, showApm]);
 
-  // ---------------------------------------------------------------- таймлайн
   const persistTimeline = useCallback(async (next: TimelineFile) => {
     const p = projectRef.current;
     if (!p) return;
@@ -252,7 +253,6 @@ export default function App() {
     [withTimeline],
   );
 
-  // ---------------------------------------------------------------- клипы
   const persistClips = useCallback(async (clips: Clip[]) => {
     const p = projectRef.current;
     if (!p) return;
@@ -270,7 +270,7 @@ export default function App() {
     const inT = inPoint ?? Math.max(0, currentTime - 5);
     const outT = outPoint ?? Math.min(duration, currentTime + 5);
     if (outT <= inT) {
-      setNotice("out должен быть позже in");
+      setNotice(t("notice.out_before_in"));
       return;
     }
     const clip: Clip = {
@@ -285,18 +285,23 @@ export default function App() {
     void persistClips([...clips, clip]);
     setInPoint(null);
     setOutPoint(null);
-  }, [currentTime, duration, inPoint, outPoint, persistClips]);
+  }, [currentTime, duration, inPoint, outPoint, persistClips, t]);
 
-  // ---------------------------------------------------------------- рендер
   const startRender = useCallback(async () => {
     const p = projectRef.current;
     if (!p?.video_path) {
-      setNotice("Нет видео — рендер невозможен");
+      setNotice(t("notice.render_no_video"));
       return;
     }
     const queue = (p.clips?.clips ?? []).filter((c) => c.enabled);
     if (queue.length === 0) {
-      setNotice("Очередь пуста");
+      setNotice(t("notice.queue_empty"));
+      return;
+    }
+    const deps = await api.depsStatus().catch(() => null);
+    if (deps && !deps.ffmpeg) {
+      setHelpOpen(true);
+      setNotice(t("help.ffmpeg_missing"));
       return;
     }
     setRendering(true);
@@ -306,7 +311,7 @@ export default function App() {
       const report = await api.renderClips(p.video_path, queue);
       setRenderReport(report);
       if (report.errors.length > 0) {
-        setNotice(`Ошибки рендера: ${report.errors.map(([n]) => n).join(", ")}`);
+        setNotice(t("notice.render_errors", report.errors.map(([n]) => n).join(", ")));
       }
     } catch (e) {
       setNotice(String(e));
@@ -314,17 +319,14 @@ export default function App() {
       setRendering(false);
       setRenderProgress(null);
     }
-  }, []);
+  }, [t]);
 
-  // ---------------------------------------------------------------- видео
   const seek = useCallback((t: number) => {
     const video = videoRef.current;
     if (video) video.currentTime = t;
     setCurrentTime(t);
   }, []);
 
-  // Статус медиаплеера в лог приложения: без этого «чёрный экран» диагностируется
-  // вслепую (кадры декодируются? таймкод идёт?). См. docs/behavior.md.
   const logMedia = useCallback((event: string) => {
     const v = videoRef.current;
     if (!v) return;
@@ -335,7 +337,6 @@ export default function App() {
     );
   }, []);
 
-  // Тик таймкода — раз в 2 секунды, чтобы видеть, идёт ли воспроизведение.
   const lastTickRef = useRef(0);
 
   const togglePlay = useCallback(() => {
@@ -345,7 +346,6 @@ export default function App() {
     else video.pause();
   }, []);
 
-  // Горячие клавиши редактора: I/O — границы клипа, Space — воспроизведение.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement | null)?.tagName;
@@ -370,35 +370,35 @@ export default function App() {
   const statusText = !config
     ? "…"
     : !status
-      ? "трекер запускается"
+      ? t("app.tracker_starting")
       : [
           status.obs_connected ? "OBS ✓" : "OBS ✗",
-          status.recording ? `запись ${status.session_stem ?? ""}` : null,
-          status.streaming ? `стрим ${status.session_stem ?? ""}` : null,
+          status.recording ? t("app.recording", status.session_stem ?? "") : null,
+          status.streaming ? t("app.streaming", status.session_stem ?? "") : null,
           status.hotkeys_supported
             ? status.hotkeys_active
-              ? `хоткеи ✓ (${status.hotkeys_backend})`
-              : "хоткеи ✗"
-            : "хоткеи недоступны (нет системного хэндлера)",
-          status.apm_active ? `APM ✓ (${status.apm_actions})` : null,
-          status.markers_written > 0 ? `маркеров: ${status.markers_written}` : null,
+              ? t("app.hotkeys_ok", status.hotkeys_backend)
+              : t("app.hotkeys_bad")
+            : t("app.hotkeys_unavailable"),
+          status.apm_active ? t("app.apm_status", status.apm_actions) : null,
+          status.markers_written > 0 ? t("app.markers_count", status.markers_written) : null,
         ]
           .filter(Boolean)
           .join(" · ");
 
-  if (!config) return <div className="boot">Загрузка…</div>;
+  if (!config) return <div className="boot">{t("app.boot")}</div>;
 
-  // Визуальный индикатор трекинга: идёт запись в JSON (сессия записи/стрима OBS).
   const tracking = !!status && (status.recording || status.streaming);
 
   return (
     <div className={tracking ? "app tracking" : "app"}>
       <header className="topbar">
-        <button onClick={openVideo}>Открыть видео</button>
-        <button onClick={() => setSettingsOpen(true)}>Настройки</button>
+        <button onClick={openVideo}>{t("app.open_video")}</button>
+        <button onClick={() => setSettingsOpen(true)}>{t("app.settings")}</button>
         <button onClick={() => void api.pickFile("json").then((p) => { if (p) void openProject(p); })}>
-          Открыть JSON
+          {t("app.open_json")}
         </button>
+        <button onClick={() => setHelpOpen(true)}>{t("app.help")}</button>
         <span className="spacer" />
         <span className={"status " + (status?.obs_connected ? "ok" : "bad")} title={status?.error ?? ""}>
           {statusText}
@@ -421,8 +421,7 @@ export default function App() {
               const v = e.currentTarget;
               setDuration(v.duration || 600);
               logMedia("loadedmetadata");
-              // Открываем видео сразу в воспроизведении; если политика
-              // автоплея запретит — пользователь начнёт кликом/Space.
+
               void v
                 .play()
                 .then(() => logMedia("playing"))
@@ -446,13 +445,13 @@ export default function App() {
             }}
             onError={() => {
               logMedia("error");
-              setNotice("Не удалось открыть видео: формат не поддерживается плеером");
+              setNotice(t("notice.video_open_failed"));
             }}
             onClick={togglePlay}
           />
           <div
             className="timeline-grip"
-            title="Потяните, чтобы изменить высоту таймлайна"
+            title={t("app.grip_timeline")}
             onPointerDown={(e) => {
               const el = e.currentTarget;
               el.setPointerCapture(e.pointerId);
@@ -483,7 +482,7 @@ export default function App() {
             <span className="time dim">/ {fmtHms(duration)}</span>
             <span className="spacer" />
             <label>
-              флаг:{" "}
+              {t("app.flag_label")}{" "}
               <select value={currentFlag} onChange={(e) => setCurrentFlag(e.target.value)}>
                 {(config?.flags ?? []).map((f) => (
                   <option key={f.id} value={f.id}>
@@ -493,12 +492,12 @@ export default function App() {
               </select>
             </label>
             <button onClick={() => addMarker(currentTime, currentFlag)} disabled={!project}>
-              🚩 флаг
+              {t("app.flag_button")}
             </button>
             <span className="spacer" />
             <button
               className="icon-btn-lg"
-              title="In — начало клипа (клавиша I). Кроп задаётся отдельно, в очереди клипов"
+              title={t("app.btn_in_tip")}
               onClick={() => setInPoint(currentTime)}
               disabled={!project}
             >
@@ -506,7 +505,7 @@ export default function App() {
             </button>
             <button
               className="icon-btn-lg"
-              title="Out — конец клипа (клавиша O)"
+              title={t("app.btn_out_tip")}
               onClick={() => setOutPoint(currentTime)}
               disabled={!project}
             >
@@ -514,26 +513,25 @@ export default function App() {
             </button>
             <button
               className="icon-btn-lg"
-              title="Собрать клип из отрезка In→Out"
+              title={t("app.btn_scissors_tip")}
               onClick={addClip}
               disabled={!project}
             >
               <IconScissors />
             </button>
             <span className="time dim">
-              in {inPoint !== null ? fmtHms(inPoint) : "—"} · out{" "}
-              {outPoint !== null ? fmtHms(outPoint) : "—"}
+              {t("app.in_out", inPoint !== null ? fmtHms(inPoint) : "—", outPoint !== null ? fmtHms(outPoint) : "—")}
             </span>
           </div>
           <div className="timeline-toggles">
-            <span className="dim">показать:</span>
+            <span className="dim">{t("app.show")}</span>
             <label>
               <input
                 type="checkbox"
                 checked={showFlags}
                 onChange={(e) => setShowFlags(e.target.checked)}
               />
-              Флаги
+              {t("app.flags")}
             </label>
             <label>
               <input
@@ -541,7 +539,7 @@ export default function App() {
                 checked={showApm}
                 onChange={(e) => setShowApm(e.target.checked)}
               />
-              APM
+              {t("app.apm")}
             </label>
           </div>
           <Timeline
@@ -572,7 +570,7 @@ export default function App() {
         <div className="right" style={{ width: rightWidth }}>
           <div
             className="sidebar-grip"
-            title="Потяните, чтобы изменить ширину панели"
+            title={t("app.grip_sidebar")}
             onPointerDown={(e) => {
               const el = e.currentTarget;
               el.setPointerCapture(e.pointerId);
@@ -595,6 +593,7 @@ export default function App() {
             <span className="grip-bar-v" />
           </div>
           <MarkerList
+            t={t}
             markers={markers}
             flags={config.flags}
             selectedId={selectedMarkerId}
@@ -605,6 +604,7 @@ export default function App() {
             onAdd={() => addMarker(currentTime, currentFlag)}
           />
           <ClipQueue
+            t={t}
             clips={clipsFile.clips}
             rendering={rendering}
             progress={renderProgress}
@@ -618,6 +618,7 @@ export default function App() {
 
       {settingsOpen && (
         <Settings
+          t={t}
           config={config}
           onClose={(saved) => {
             setSettingsOpen(false);
@@ -630,6 +631,8 @@ export default function App() {
           }}
         />
       )}
+
+      {helpOpen && <HelpDeps t={t} onClose={() => setHelpOpen(false)} />}
     </div>
   );
 }

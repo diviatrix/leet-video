@@ -1,27 +1,15 @@
-# Публикация релиза Stream Tracker — запускается ТОЛЬКО вручную
-# (Actions → Release → Run workflow).
-#
-# На раннере нужен только Docker: воркфлоу поднимает ОДИН сборочный образ
-# (packaging/ci/Dockerfile) и работает в ОДНОМ переиспользуемом контейнере
-# stream-tracker-builder: создание/старт → сборка всех платформ → публикация
-# архивов из build/ в релиз GitHub → docker stop. Контейнер не удаляется —
-# кэши cargo/npm внутри него сохраняются, повторная сборка не тратит время.
-#
-# Тип релиза выбирается при запуске и передаётся в релиз явно:
-#   full        — полный релиз (помечается как latest);
-#   pre-release — предрелиз (помечается как pre-release, latest не становится).
 name: Release
 
 on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Тег релиза (например v0.1)"
+        description: "Release tag (for example v0.1)"
         type: string
         default: "v0.1"
         required: true
       release_type:
-        description: "Полный релиз или pre-release"
+        description: "Full release or pre-release"
         type: choice
         options:
           - full
@@ -39,12 +27,10 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
-      - name: Поднять сборочное окружение (один Docker-образ и контейнер)
+      - name: Prepare build environment (single Docker image and container)
         run: |
           set -euo pipefail
           docker build -t stream-tracker-builder -f packaging/ci/Dockerfile packaging/ci
-          # Переиспользуем контейнер (кэши cargo/npm остаются в нём); пересоздаём
-          # только если сменился образ.
           if ! docker container inspect stream-tracker-builder >/dev/null 2>&1 || \
              [ "$(docker container inspect -f '{{.Image}}' stream-tracker-builder)" != \
                "$(docker image inspect -f '{{.Id}}' stream-tracker-builder)" ]; then
@@ -55,12 +41,12 @@ jobs:
           fi
           docker start stream-tracker-builder
 
-      - name: Собрать все платформы (Linux, Arch, Windows)
+      - name: Build all platforms (Linux, Arch, Windows)
         run: >
           docker exec stream-tracker-builder
           ci-entrypoint.sh ./scripts/build-release.sh
 
-      - name: "Опубликовать релиз (тип: ${{ inputs.release_type }})"
+      - name: "Publish release (type: ${{ inputs.release_type }})"
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ inputs.tag }}
@@ -71,6 +57,6 @@ jobs:
           stream-tracker-builder
           ci-entrypoint.sh ./scripts/publish-release.sh
 
-      - name: Выключить контейнер
+      - name: Stop container
         if: always()
         run: docker stop stream-tracker-builder || true

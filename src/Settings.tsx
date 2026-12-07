@@ -1,11 +1,9 @@
-// Настройки: вкладки «Основные» (OBS, флаги, экспорт) и «APM».
-// Флаги: имя/эмодзи/хоткей с перехватом клавиш.
 import { useEffect, useState } from "react";
 import { api } from "./api";
 import ApmSettings from "./ApmSettings";
-import type { ApmConfig, Config, FlagDef } from "./types";
+import type { TFn } from "./i18n";
+import type { ApmConfig, Config, FlagDef, Language } from "./types";
 
-// Коды клавиш → токены st-hotkeys::parse_combo (см. docs/schema.md → «Флаг»).
 const CODE_TO_TOKEN: Record<string, string> = {
   Escape: "Escape",
   Space: "Space",
@@ -44,17 +42,17 @@ export function comboFromEvent(e: KeyboardEvent): string | null {
 }
 
 interface Props {
+  t: TFn;
   config: Config;
   onClose: (saved: Config | null) => void;
 }
 
-export default function Settings({ config, onClose }: Props) {
+export default function Settings({ t, config, onClose }: Props) {
   const [draft, setDraft] = useState<Config>(() => JSON.parse(JSON.stringify(config)));
   const [tab, setTab] = useState<"general" | "apm">("general");
   const [capturing, setCapturing] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  // Перехват клавиш при записи хоткея.
   useEffect(() => {
     if (!capturing) return;
     const onKey = (e: KeyboardEvent) => {
@@ -89,7 +87,7 @@ export default function Settings({ config, onClose }: Props) {
         ...d.flags,
         {
           id: `flag_${Date.now().toString(36)}`,
-          name: "Новый флаг",
+          name: t("settings.new_flag"),
           emoji: "⭐",
           hotkey: "",
         },
@@ -97,22 +95,21 @@ export default function Settings({ config, onClose }: Props) {
     }));
 
   const save = async () => {
-    // id уникальны, хоткеи без конфликтов
     const ids = new Set<string>();
     for (const f of draft.flags) {
       if (!/^[a-z0-9_-]+$/.test(f.id)) {
-        setError(`id флага "${f.id}": допустимы только [a-z0-9_-]`);
+        setError(t("settings.err_bad_id", f.id));
         return;
       }
       if (ids.has(f.id)) {
-        setError(`Повторяющийся id флага: "${f.id}"`);
+        setError(t("settings.err_dup_id", f.id));
         return;
       }
       ids.add(f.id);
     }
     const hotkeys = draft.flags.map((f) => f.hotkey.trim().toLowerCase()).filter(Boolean);
     if (new Set(hotkeys).size !== hotkeys.length) {
-      setError("У флагов одинаковые хоткеи — исправьте конфликт");
+      setError(t("settings.err_hotkey_conflict"));
       return;
     }
     try {
@@ -126,174 +123,189 @@ export default function Settings({ config, onClose }: Props) {
   return (
     <div className="modal-backdrop" onClick={() => onClose(null)}>
       <div className="modal" onClick={(e) => e.stopPropagation()}>
-        <h2>Настройки</h2>
+        <h2>{t("settings.title")}</h2>
 
         <div className="tabs">
           <button
             className={tab === "general" ? "tab active" : "tab"}
             onClick={() => setTab("general")}
           >
-            Основные
+            {t("settings.tab_general")}
           </button>
           <button className={tab === "apm" ? "tab active" : "tab"} onClick={() => setTab("apm")}>
-            APM
+            {t("settings.tab_apm")}
           </button>
         </div>
 
         {tab === "general" && (
           <>
-        <section>
-          <h3>obs-websocket</h3>
-          <div className="form-row">
-            <label>
-              хост
-              <input
-                value={draft.obs.host}
-                onChange={(e) => setDraft((d) => ({ ...d, obs: { ...d.obs, host: e.target.value } }))}
-              />
-            </label>
-            <label>
-              порт
-              <input
-                type="number"
-                value={draft.obs.port}
-                onChange={(e) =>
-                  setDraft((d) => ({ ...d, obs: { ...d.obs, port: Number(e.target.value) || 4455 } }))
-                }
-              />
-            </label>
-            <label>
-              пароль
-              <input
-                type="password"
-                value={draft.obs.password}
-                onChange={(e) => setDraft((d) => ({ ...d, obs: { ...d.obs, password: e.target.value } }))}
-              />
-            </label>
-          </div>
-        </section>
+            <section>
+              <h3>{t("settings.obs")}</h3>
+              <div className="form-row">
+                <label>
+                  {t("settings.host")}
+                  <input
+                    value={draft.obs.host}
+                    onChange={(e) => setDraft((d) => ({ ...d, obs: { ...d.obs, host: e.target.value } }))}
+                  />
+                </label>
+                <label>
+                  {t("settings.port")}
+                  <input
+                    type="number"
+                    value={draft.obs.port}
+                    onChange={(e) =>
+                      setDraft((d) => ({ ...d, obs: { ...d.obs, port: Number(e.target.value) || 4455 } }))
+                    }
+                  />
+                </label>
+                <label>
+                  {t("settings.password")}
+                  <input
+                    type="password"
+                    value={draft.obs.password}
+                    onChange={(e) => setDraft((d) => ({ ...d, obs: { ...d.obs, password: e.target.value } }))}
+                  />
+                </label>
+              </div>
+            </section>
 
-        <section>
-          <h3>
-            Флаги <button onClick={addFlag}>+ флаг</button>
-          </h3>
-          {draft.flags.map((f) => (
-            <div className="form-row" key={f.id}>
-              <input
-                className="emoji-input"
-                value={f.emoji}
-                onChange={(e) => patchFlag(f.id, { emoji: e.target.value })}
-              />
-              <input
-                value={f.name}
-                onChange={(e) => patchFlag(f.id, { name: e.target.value })}
-              />
-              <button
-                className={capturing === f.id ? "recording" : ""}
-                onClick={() => setCapturing(capturing === f.id ? null : f.id)}
-              >
-                {capturing === f.id ? "нажмите клавиши… (Esc — отмена)" : f.hotkey || "назначить хоткей"}
-              </button>
-              <button
-                className="icon-btn"
-                title="Удалить флаг"
-                onClick={() => setDraft((d) => ({ ...d, flags: d.flags.filter((x) => x.id !== f.id) }))}
-              >
-                ✕
-              </button>
-            </div>
-          ))}
-        </section>
+            <section>
+              <h3>
+                {t("settings.flags")} <button onClick={addFlag}>{t("settings.add_flag")}</button>
+              </h3>
+              {draft.flags.map((f) => (
+                <div className="form-row" key={f.id}>
+                  <input
+                    className="emoji-input"
+                    value={f.emoji}
+                    onChange={(e) => patchFlag(f.id, { emoji: e.target.value })}
+                  />
+                  <input
+                    value={f.name}
+                    onChange={(e) => patchFlag(f.id, { name: e.target.value })}
+                  />
+                  <button
+                    className={capturing === f.id ? "recording" : ""}
+                    onClick={() => setCapturing(capturing === f.id ? null : f.id)}
+                  >
+                    {capturing === f.id ? t("settings.capture_hotkey") : f.hotkey || t("settings.assign_hotkey")}
+                  </button>
+                  <button
+                    className="icon-btn"
+                    title={t("settings.delete_flag")}
+                    onClick={() => setDraft((d) => ({ ...d, flags: d.flags.filter((x) => x.id !== f.id) }))}
+                  >
+                    ✕
+                  </button>
+                </div>
+              ))}
+            </section>
 
-        <section>
-          <h3>Экспорт</h3>
-          <div className="form-row">
-            <label>
-              папка сохранения клипов (пусто = рядом с видео в /clips)
-              <div className="row">
-                <input
-                  value={draft.export.dir}
-                  placeholder="например, ~/Videos/clips"
-                  onChange={(e) => setDraft((d) => ({ ...d, export: { ...d.export, dir: e.target.value } }))}
-                />
-                <button
-                  type="button"
-                  onClick={() =>
-                    void api.pickFolder().then((p) => {
-                      if (p) setDraft((d) => ({ ...d, export: { ...d.export, dir: p } }));
-                    })
+            <section>
+              <h3>{t("settings.export")}</h3>
+              <div className="form-row">
+                <label>
+                  {t("settings.export_dir")}
+                  <div className="row">
+                    <input
+                      value={draft.export.dir}
+                      onChange={(e) => setDraft((d) => ({ ...d, export: { ...d.export, dir: e.target.value } }))}
+                    />
+                    <button
+                      type="button"
+                      onClick={() =>
+                        void api.pickFolder().then((p) => {
+                          if (p) setDraft((d) => ({ ...d, export: { ...d.export, dir: p } }));
+                        })
+                      }
+                    >
+                      {t("settings.choose")}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setDraft((d) => ({ ...d, export: { ...d.export, dir: "" } }))}
+                    >
+                      {t("settings.reset")}
+                    </button>
+                  </div>
+                </label>
+                <label>
+                  {t("settings.codec")}
+                  <select
+                    value={draft.export.codec}
+                    onChange={(e) =>
+                      setDraft((d) => ({ ...d, export: { ...d.export, codec: e.target.value as "h264" | "h265" } }))
+                    }
+                  >
+                    <option value="h264">h264</option>
+                    <option value="h265">h265</option>
+                  </select>
+                </label>
+                <label>
+                  {t("settings.quality", draft.export.quality)}
+                  <input
+                    type="range"
+                    min={0}
+                    max={100}
+                    value={draft.export.quality}
+                    onChange={(e) =>
+                      setDraft((d) => ({
+                        ...d,
+                        export: { ...d.export, quality: Number(e.target.value) },
+                      }))
+                    }
+                  />
+                  <span className="dim">{t("settings.quality_hint")}</span>
+                </label>
+                <label>
+                  {t("settings.container")}
+                  <select
+                    value={draft.export.container}
+                    onChange={(e) =>
+                      setDraft((d) => ({
+                        ...d,
+                        export: { ...d.export, container: e.target.value as "mp4" | "mkv" },
+                      }))
+                    }
+                  >
+                    <option value="mp4">mp4</option>
+                    <option value="mkv">mkv</option>
+                  </select>
+                </label>
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={draft.export.fast_copy}
+                    onChange={(e) =>
+                      setDraft((d) => ({ ...d, export: { ...d.export, fast_copy: e.target.checked } }))
+                    }
+                  />
+                  {t("settings.fast_copy")}
+                </label>
+              </div>
+            </section>
+
+            <section>
+              <h3>{t("settings.language")}</h3>
+              <div className="form-row">
+                <select
+                  value={draft.ui.language}
+                  onChange={(e) =>
+                    setDraft((d) => ({ ...d, ui: { ...d.ui, language: e.target.value as Language } }))
                   }
                 >
-                  Выбрать…
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setDraft((d) => ({ ...d, export: { ...d.export, dir: "" } }))}
-                >
-                  Сбросить
-                </button>
+                  <option value="en">English</option>
+                  <option value="ru">Русский</option>
+                </select>
               </div>
-            </label>
-            <label>
-              кодек
-              <select
-                value={draft.export.codec}
-                onChange={(e) =>
-                  setDraft((d) => ({ ...d, export: { ...d.export, codec: e.target.value as "h264" | "h265" } }))
-                }
-              >
-                <option value="h264">h264</option>
-                <option value="h265">h265</option>
-              </select>
-            </label>
-            <label>
-              качество энкода: {draft.export.quality}%
-              <input
-                type="range"
-                min={0}
-                max={100}
-                value={draft.export.quality}
-                onChange={(e) =>
-                  setDraft((d) => ({
-                    ...d,
-                    export: { ...d.export, quality: Number(e.target.value) },
-                  }))
-                }
-              />
-              <span className="dim">0 = 1000 кбит/с · 100 = битрейт источника</span>
-            </label>
-            <label>
-              контейнер
-              <select
-                value={draft.export.container}
-                onChange={(e) =>
-                  setDraft((d) => ({
-                    ...d,
-                    export: { ...d.export, container: e.target.value as "mp4" | "mkv" },
-                  }))
-                }
-              >
-                <option value="mp4">mp4</option>
-                <option value="mkv">mkv</option>
-              </select>
-            </label>
-            <label>
-              <input
-                type="checkbox"
-                checked={draft.export.fast_copy}
-                onChange={(e) =>
-                  setDraft((d) => ({ ...d, export: { ...d.export, fast_copy: e.target.checked } }))
-                }
-              />
-              fast_copy (быстро, границы по ключевым кадрам)
-            </label>
-          </div>
-        </section>
+            </section>
           </>
         )}
 
         {tab === "apm" && (
           <ApmSettings
+            t={t}
             apm={draft.apm}
             onChange={(apm: ApmConfig) => setDraft((d) => ({ ...d, apm }))}
           />
@@ -302,9 +314,9 @@ export default function Settings({ config, onClose }: Props) {
         {error && <div className="bad">{error}</div>}
 
         <div className="modal-actions">
-          <button onClick={() => onClose(null)}>Отмена</button>
+          <button onClick={() => onClose(null)}>{t("settings.cancel")}</button>
           <button className="primary" onClick={save}>
-            Сохранить
+            {t("settings.save")}
           </button>
         </div>
       </div>

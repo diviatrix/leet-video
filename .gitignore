@@ -7,3 +7,4 @@
 /src-tauri/gstreamer-plugins/
 /build
 AGENTS.md
+/src-tauri/ffmpeg-bin/

@@ -1,7 +1,4 @@
 #!/bin/sh
-# Запуск команды от пользователя builder с uid/gid владельца /workspace:
-# - makepkg работает только не от root;
-# - файлы в смонтированном каталоге должны доставаться хосту без sudo.
 set -eu
 
 uid=$(stat -c %u /workspace)

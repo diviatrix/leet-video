@@ -1,7 +1,3 @@
-//! Фоновый трекер: obs-websocket + глобальные хоткеи → таймлайн-файлы.
-//!
-//! Логика сессий, таймкодов и крайних случаев — docs/behavior.md → «Трекер».
-
 use std::collections::{BTreeMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
@@ -19,25 +15,24 @@ use st_obs::{self as obs, ObsClient, ObsEvent};
 use crate::AppState;
 
 const RECONNECT_BACKOFF: Duration = Duration::from_secs(3);
-/// Как часто дописываются сэмплы APM в таймлайн (закрытые секунды).
+
 const APM_FLUSH_INTERVAL: Duration = Duration::from_secs(5);
 
-/// Статус трекера для UI (событие `tracker-status`).
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct TrackerStatus {
     pub obs_connected: bool,
     pub recording: bool,
     pub streaming: bool,
-    /// Stem текущей сессии (имя JSON без расширения).
+
     pub session_stem: Option<String>,
     pub markers_written: u32,
     pub hotkeys_active: bool,
     pub hotkeys_supported: bool,
-    /// Какой бэкенд перехвата: "опрос" | "системный портал" | "—".
+
     pub hotkeys_backend: String,
-    /// Идёт ли запись APM (перехват ввода запущен).
+
     pub apm_active: bool,
-    /// Всего действий APM за текущую сессию.
+
     pub apm_actions: u32,
     pub error: Option<String>,
 }
@@ -47,19 +42,10 @@ struct TimelineUpdated {
     stem: String,
 }
 
-/// Активная сессия записи данных.
 enum Session {
     None,
-    Recording {
-        path: PathBuf,
-        /// true — имя файла ещё неизвестно (привязка к идущей записи);
-        /// файл переименуется по реальному stem при остановке.
-        provisional: bool,
-    },
-    Stream {
-        path: PathBuf,
-        started: Instant,
-    },
+    Recording { path: PathBuf, provisional: bool },
+    Stream { path: PathBuf, started: Instant },
 }
 
 enum SessionEnd {
@@ -67,7 +53,6 @@ enum SessionEnd {
     Disconnected(String),
 }
 
-/// Файл таймлайна текущей сессии.
 fn session_path(session: &Session) -> Option<&Path> {
     match session {
         Session::Recording { path, .. } | Session::Stream { path, .. } => Some(path),
@@ -75,8 +60,6 @@ fn session_path(session: &Session) -> Option<&Path> {
     }
 }
 
-/// Таймкод действия APM: активное время записи из OBS (действия на паузе не
-/// считаются) либо время от старта стрима (docs/schema.md → «Время»).
 async fn apm_time(client: &ObsClient, session: &Session) -> Option<f64> {
     match session {
         Session::Recording { .. } => {
@@ -91,25 +74,19 @@ async fn apm_time(client: &ObsClient, session: &Session) -> Option<f64> {
     }
 }
 
-/// Буфер APM текущей сессии: корзины «секунда → действия» дописываются в
-/// таймлайн закрытыми секундами (счётчик финален, см. docs/schema.md →
-/// «Сэмпл APM»).
 struct ApmSink {
-    /// Держит поток перехвата ввода живым до конца сессии.
     engine: Option<hotkeys::apm::ApmEngine>,
-    /// Корзины: целая секунда → число действий.
+
     buckets: BTreeMap<u64, u32>,
-    /// Куда писать: файл таймлайна текущей сессии (фиксируется при записи).
+
     path: Option<PathBuf>,
-    /// Последний учтённый таймкод — по нему определяются закрытые секунды.
+
     last_t: f64,
-    /// Всего действий за сессию (статус в UI).
+
     actions: u32,
 }
 
 impl ApmSink {
-    /// Запускает перехват ввода по конфигу (клавиатура и/или мышь).
-    /// Возвращает буфер и канал событий (None — перехват выключен).
     fn start(
         config: &st_core::Config,
     ) -> (
@@ -142,7 +119,6 @@ impl ApmSink {
         )
     }
 
-    /// Учитывает `n` действий на таймкоде `t`.
     fn record(&mut self, path: &Path, t: f64, n: u32) {
         self.path = Some(path.to_path_buf());
         self.last_t = self.last_t.max(t);
@@ -150,9 +126,6 @@ impl ApmSink {
         self.actions += n;
     }
 
-    /// Дописывает сэмплы в таймлайн сессии. `all = false` — только закрытые
-    /// секунды (текущая ещё может расти). Перезаписывает файл целиком через
-    /// перечитывание — маркеры и сэмплы других сессий не теряются.
     fn flush(&mut self, app: &AppHandle, all: bool) {
         if self.buckets.is_empty() {
             return;
@@ -177,7 +150,7 @@ impl ApmSink {
                 samples.push(ApmSample { t: k as f64, n });
             }
         }
-        // Таймлайн мог быть удалён/переименован — дописывать некуда.
+
         let Ok(Some(mut tl)) = st_core::load_timeline(&path) else {
             return;
         };
@@ -192,7 +165,6 @@ impl ApmSink {
     }
 }
 
-/// Главный цикл трекера: (пере)подключение к OBS, сессии, хоткеи.
 pub async fn run(app: AppHandle, mut restart_rx: mpsc::UnboundedReceiver<()>) {
     loop {
         let config = { app.state::<AppState>().config.lock().unwrap().clone() };
@@ -221,13 +193,12 @@ async fn run_session(
     config: &st_core::Config,
     restart_rx: &mut mpsc::UnboundedReceiver<()>,
 ) -> SessionEnd {
-    // -- хоткеи -------------------------------------------------------------
     let support = hotkeys::support();
     let supported = support != hotkeys::HotkeySupport::None;
     let backend = match support {
-        hotkeys::HotkeySupport::Global => "опрос",
+        hotkeys::HotkeySupport::Global => "polling",
         hotkeys::HotkeySupport::XGrab => "XGrabKey",
-        hotkeys::HotkeySupport::Portal => "системный портал",
+        hotkeys::HotkeySupport::Portal => "system portal",
         hotkeys::HotkeySupport::None => "—",
     };
     let mut bindings: Vec<(String, Combo)> = Vec::new();
@@ -240,7 +211,7 @@ async fn run_session(
             Err(e) => update_status(app, |s| s.error = Some(e.to_string())),
         }
     }
-    // `Some(engine)` держит поток опроса хоткеев живым до конца сессии.
+
     let _engine: Option<HotkeyEngine>;
     let mut key_rx: Option<mpsc::UnboundedReceiver<hotkeys::KeyEvent>> = None;
     if supported && !bindings.is_empty() {
@@ -263,17 +234,15 @@ async fn run_session(
         s.hotkeys_active = key_rx.is_some();
         if !supported {
             s.error = Some(
-                "Хоткеи недоступны: нет системного хэндлера — маркеры ставятся вручную в редакторе"
+                "Hotkeys unavailable: no system handler — markers can only be added in the editor"
                     .into(),
             );
         }
     });
 
-    // -- APM: перехват клавиатуры/мыши → сэмплы в таймлайн ------------------
     let (mut apm, mut apm_rx) = ApmSink::start(config);
     update_status(app, |s| s.apm_active = apm.engine.is_some());
 
-    // -- подключение к OBS с ретраями --------------------------------------
     let mut obs_session = loop {
         tokio::select! {
             res = obs::connect(&config.obs) => match res {
@@ -295,9 +264,6 @@ async fn run_session(
         s.error = None;
     });
 
-    // -- привязка к уже идущей записи/стриму ------------------------------
-    // Имя файла из события приходит только на старте; при перезапуске
-    // приложения во время записи используем временный stem (docs/behavior.md).
     let mut session = Session::None;
     if client
         .get_record_status()
@@ -308,7 +274,6 @@ async fn run_session(
         session = begin_provisional_recording(app, &client).await;
     }
 
-    // -- цикл событий ------------------------------------------------------
     let mut apm_flush = tokio::time::interval(APM_FLUSH_INTERVAL);
     loop {
         let key_event = async {
@@ -327,18 +292,18 @@ async fn run_session(
             incoming = obs_session.events.recv() => {
                 let Some(event) = incoming else {
                     apm.flush(app, true);
-                    return SessionEnd::Disconnected("OBS закрыл соединение".into());
+                    return SessionEnd::Disconnected("OBS closed the connection".into());
                 };
                 let before = session_path(&session).map(Path::to_path_buf);
                 session = handle_obs_event(app, &client, event, session).await;
-                // Сменился файл сессии — дописываем APM старой сессии.
+
                 if session_path(&session).map(Path::to_path_buf) != before {
                     apm.flush(app, true);
                 }
             }
             key = key_event => {
                 let Some(key) = key else {
-                    // канал хоткеев закрыт — движок остановлен, продолжаем без них
+
                     key_rx = None;
                     continue;
                 };
@@ -348,12 +313,11 @@ async fn run_session(
             }
             ev = apm_event => {
                 if ev.is_none() {
-                    // канал перехвата закрыт — пишем без APM
+
                     apm_rx = None;
                     continue;
                 }
-                // Коалесцируем пачку: один запрос таймкода на серию действий
-                // (APM-корзина — секунда, точность запроса ≪ 0.1 с).
+
                 let mut n = 1u32;
                 while apm_rx.as_mut().is_some_and(|rx| rx.try_recv().is_ok()) {
                     n += 1;
@@ -375,7 +339,6 @@ async fn run_session(
     }
 }
 
-/// Событие OBS → переход сессии.
 async fn handle_obs_event(
     app: &AppHandle,
     client: &ObsClient,
@@ -385,7 +348,7 @@ async fn handle_obs_event(
     match event {
         ObsEvent::RecordStarted { path } => match path {
             Some(p) if !p.trim().is_empty() => begin_recording(app, &p),
-            // Имя файла не пришло (старые OBS) — временный stem до стопа.
+
             _ => begin_provisional_recording(app, client).await,
         },
         ObsEvent::RecordFileChanged { path } => {
@@ -410,7 +373,7 @@ async fn handle_obs_event(
         }
         ObsEvent::StreamStarted => match current {
             Session::None => begin_stream(app),
-            other => other, // запись приоритетнее стрим-сессии
+            other => other,
         },
         ObsEvent::StreamStopped => {
             if matches!(current, Session::Stream { .. }) {
@@ -426,7 +389,6 @@ async fn handle_obs_event(
     }
 }
 
-/// Открывает/создаёт таймлайн записи: JSON рядом с видеофайлом (docs/schema.md).
 fn begin_recording(app: &AppHandle, video_path: &str) -> Session {
     let video = PathBuf::from(video_path);
     let stem = video_stem(&video);
@@ -458,8 +420,6 @@ fn begin_recording(app: &AppHandle, video_path: &str) -> Session {
     }
 }
 
-/// Привязка к записи, идущей без нас: имя файла пока неизвестно — временный
-/// stem `rec-<timestamp>` (переименуется по реальному stem при остановке).
 async fn begin_provisional_recording(app: &AppHandle, client: &ObsClient) -> Session {
     let dir = client
         .get_record_directory()
@@ -484,11 +444,9 @@ async fn begin_provisional_recording(app: &AppHandle, client: &ObsClient) -> Ses
     }
 }
 
-/// Финализация временной сессии: переименовывает JSON по реальному stem видео
-/// и проставляет `source.video_file` (docs/behavior.md → «Крайние случаи»).
 fn finalize_provisional(app: &AppHandle, timeline_path: &Path, video_path: Option<&str>) {
     let Some(video_path) = video_path.filter(|p| !p.trim().is_empty()) else {
-        return; // имя так и не узнали — оставляем временный файл
+        return;
     };
     let video = PathBuf::from(video_path);
     let real_stem = video_stem(&video);
@@ -501,8 +459,6 @@ fn finalize_provisional(app: &AppHandle, timeline_path: &Path, video_path: Optio
     };
     tl.source.video_file = video.file_name().map(|f| f.to_string_lossy().into_owned());
     if target != timeline_path {
-        // Файл с реальным stem мог существовать — объединяем маркеры по id,
-        // ничего не теряя.
         if let Ok(Some(mut existing)) = st_core::load_timeline(&target) {
             let known: HashSet<uuid::Uuid> = existing.markers.iter().map(|m| m.id).collect();
             for m in tl.markers {
@@ -523,7 +479,6 @@ fn finalize_provisional(app: &AppHandle, timeline_path: &Path, video_path: Optio
     let _ = app.emit("timeline-updated", TimelineUpdated { stem: real_stem });
 }
 
-/// Стрим без записи: JSON-таймстемп в каталоге трекера (docs/schema.md).
 fn begin_stream(app: &AppHandle) -> Session {
     let stem = Local::now().format("%Y%m%d-%H%M%S").to_string();
     let dir = st_core::tracker_dir().unwrap_or_else(|_| PathBuf::from("."));
@@ -541,7 +496,6 @@ fn begin_stream(app: &AppHandle) -> Session {
     }
 }
 
-/// Грузит существующий таймлайн (не теряя маркеры) или создаёт новый.
 fn ensure_timeline(path: &Path, video_file: Option<String>, kind: SourceKind) -> Timeline {
     if let Ok(Some(tl)) = st_core::load_timeline(path) {
         return tl;
@@ -558,10 +512,6 @@ fn ensure_timeline(path: &Path, video_file: Option<String>, kind: SourceKind) ->
     tl
 }
 
-/// Срабатывание хоткея → новый маркер. Возвращает stem обновлённого файла.
-///
-/// Каждое нажатие даёт обратную связь (лог + уведомление в UI): вне записи
-/// маркер некуда — и это должно быть видно, а не молчать.
 async fn add_marker(
     app: &AppHandle,
     client: &ObsClient,
@@ -570,10 +520,9 @@ async fn add_marker(
 ) -> Option<String> {
     let (path, t, kind) = match session {
         Session::Recording { path, .. } => {
-            // Таймкод — активное время записи из OBS (паузы исключены).
             let status = client.get_record_status().await.ok()?;
             if !status.active {
-                notice(app, "Хоткей вне записи — маркер не сохранён");
+                notice(app, "hotkey_outside_recording", &[]);
                 return None;
             }
             (
@@ -588,10 +537,7 @@ async fn add_marker(
             SourceKind::Stream,
         ),
         Session::None => {
-            notice(
-                app,
-                "Хоткей вне записи — маркер не сохранён (нет активной записи или стрима)",
-            );
+            notice(app, "hotkey_outside_recording", &[]);
             return None;
         }
     };
@@ -605,32 +551,28 @@ async fn add_marker(
     update_status(app, |s| s.markers_written += 1);
     notice(
         app,
-        &format!(
-            "🚩 Маркер '{}' записан: {} → {stem}.json",
-            flag_id,
-            st_core::timefmt::format_hms(t)
-        ),
+        "marker_saved",
+        &[flag_id, &st_core::timefmt::format_hms(t), &stem],
     );
     Some(stem)
 }
 
-/// Уведомление в UI + строка в лог.
-fn notice(app: &AppHandle, text: &str) {
-    eprintln!("[tracker] {text}");
+fn notice(app: &AppHandle, key: &str, args: &[&str]) {
+    eprintln!("[tracker] {key} {args:?}");
     #[derive(Clone, Serialize)]
     struct Notice {
-        text: String,
+        key: String,
+        args: Vec<String>,
     }
     let _ = app.emit(
         "tracker-notice",
         Notice {
-            text: text.to_string(),
+            key: key.to_string(),
+            args: args.iter().map(|s| s.to_string()).collect(),
         },
     );
 }
 
-/// Обновляет статус и шлёт событие `tracker-status` в UI.
-/// При начале/окончании трекинга меняет иконку трея (зелёная = идёт запись в JSON).
 fn update_status(app: &AppHandle, f: impl FnOnce(&mut TrackerStatus)) {
     let state = app.state::<AppState>();
     let (snapshot, was_tracking) = {
@@ -646,7 +588,6 @@ fn update_status(app: &AppHandle, f: impl FnOnce(&mut TrackerStatus)) {
     let _ = app.emit("tracker-status", snapshot);
 }
 
-/// Иконка трея: зелёная — трекинг идёт, обычная (красная) — нет.
 fn set_tray_icon(app: &AppHandle, tracking: bool) {
     let bytes: &[u8] = if tracking {
         include_bytes!("../icons/32x32-green.png")

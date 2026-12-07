@@ -1,4 +1,4 @@
-// Форматирование и разбор таймкодов — зеркало st-core::timefmt.
+
 export function fmtHms(seconds: number): string {
   const totalMs = Math.round(Math.max(0, seconds) * 1000);
   const ms = totalMs % 1000;

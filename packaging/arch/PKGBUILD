@@ -1,26 +1,8 @@
-# PKGBUILD для Arch Linux (x86_64).
-#
-# Сборка и установка (из каталога packaging/arch):
-#   makepkg -si
-#
-# Источник — рабочее дерево репозитория ($startdir/../..), а не git-клон:
-# собирается текущее состояние рабочего каталога (включая незакоммиченные
-# правки), версия берётся из git — сборка не зависит от сети и от того, что уже
-# закоммичено.
-#
-# В отличие от AppImage/deb, GStreamer-плагины не вшиваются: медиастек берётся
-# из системных пакетов (gst-plugins-*, gst-libav). Вшитым остаётся только
-# плагин `asset://` (его нет в системе) — он кладётся в
-# /usr/lib/stream-tracker/gstreamer-plugins, откуда его находит
-# setup_gstreamer_plugins() (src-tauri/src/lib.rs).
-#
-# При публикации тегов можно перейти на канонический вариант:
-# source=("stream-tracker::git+https://github.com/diviatrix/stream-tracker.git#tag=vX.Y.Z").
 
 pkgname=stream-tracker-git
-pkgver=0.1.0.r20.g0db227f
+pkgver=0.1.0.r23.g1717029
 pkgrel=1
-pkgdesc="Трекер стримов: клипы OBS, таймлайн, экспорт"
+pkgdesc="Stream companion: OBS clips, timeline, export"
 arch=('x86_64')
 url="https://github.com/diviatrix/stream-tracker"
 license=('MIT')
@@ -59,13 +41,11 @@ sha256sums=(
   'cdd2bb22ea97890716e202a9bea2d0b4ca9fd64c6b3517f242679ec6ba43c532'
 )
 
-# Корень репозитория: PKGBUILD живёт в packaging/arch/.
 _repo_root="$startdir/../.."
 
 pkgver() {
   local tag
   if tag=$(git -C "$_repo_root" describe --long --tags 2>/dev/null); then
-    # vX.Y.Z-N-gHASH → X.Y.Z.rN.gHASH
     printf '%s' "$tag" | sed 's/^v//;s/-/.r/;s/-/./g'
   else
     printf "0.1.0.r%s.g%s" \
@@ -75,8 +55,6 @@ pkgver() {
 }
 
 prepare() {
-  # node_modules и crates.io качаются из сети (при первом запуске); версии
-  # зафиксированы package-lock.json и Cargo.lock. Кэши общие с dev-сборкой.
   cd "$_repo_root"
   npm ci
   cargo fetch --locked
@@ -84,11 +62,7 @@ prepare() {
 
 build() {
   cd "$_repo_root"
-  # tsc + vite → dist/; каталог вшивается в бинарь при компиляции Tauri-контекста,
-  # поэтому фронтенд собирается ДО cargo. target/ переиспользуется инкрементально.
   npm run build
-  # --features custom-protocol: production-режим Tauri (см. src-tauri/Cargo.toml),
-  # без фичи WebView грузит devUrl вместо вшитых ассетов — белый экран.
   cargo build --frozen --release --package stream-tracker-app --features custom-protocol
 }
 
@@ -98,17 +72,12 @@ package() {
   install -Dm755 target/release/stream-tracker-app \
     "$pkgdir/usr/bin/stream-tracker-app"
 
-  # Плагин asset://: воспроизведение медиа по tauri-протоколу (см. комментарий
-  # в начале файла про каталог поиска плагинов).
   install -Dm644 "$srcdir/libgsttauriasset-x86_64.so" \
     "$pkgdir/usr/lib/stream-tracker/gstreamer-plugins/libgsttauriasset.so"
 
-  # Имя desktop-файла = stream-tracker-app = Wayland app_id окна (имя бинаря):
-  # KDE сопоставляет окно с .desktop по имени файла, иначе окно без иконки.
   install -Dm644 "$srcdir/stream-tracker-app.desktop" \
     "$pkgdir/usr/share/applications/stream-tracker-app.desktop"
 
-  # Иконки в hicolor; имя = stream-tracker-app (см. Icon= в .desktop).
   install -Dm644 src-tauri/icons/32x32.png \
     "$pkgdir/usr/share/icons/hicolor/32x32/apps/stream-tracker-app.png"
   install -Dm644 src-tauri/icons/128x128.png \

@@ -1,4 +1,4 @@
-// Иконки интерфейса (инлайновый SVG — без зависимостей).
+
 
 export function IconIn() {
   return (

@@ -1,8 +1,3 @@
-//! Рендер клипов stream-tracker через ffmpeg (отдельный процесс, sidecar).
-//!
-//! Логика и именование — docs/schema.md → «Рендер», точность границ —
-//! docs/behavior.md → «Клипы и экспорт».
-
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
@@ -17,31 +12,26 @@ use tokio::process::Command;
 
 #[derive(Debug, Error)]
 pub enum ExportError {
-    #[error("ffmpeg не найден: добавьте в PATH или укажите ST_FFMPEG")]
+    #[error("ffmpeg not found: add it to PATH or set ST_FFMPEG")]
     NoFfmpeg,
-    #[error("клип '{name}': в режиме fast_copy кроп недоступен (нужен ре-энкод)")]
+    #[error("clip '{name}': crop is not available in fast_copy mode (re-encode required)")]
     CropWithFastCopy { name: String },
-    #[error("клип '{name}': out ({out}) должен быть больше in ({in_point})")]
+    #[error("clip '{name}': out ({out}) must be greater than in ({in_point})")]
     BadRange {
         name: String,
         in_point: f64,
         out: f64,
     },
-    #[error("ffmpeg завершился с кодом {code}: {stderr}")]
+    #[error("ffmpeg exited with code {code}: {stderr}")]
     FfmpegFailed { code: i32, stderr: String },
-    #[error("рендер отменён")]
+    #[error("render cancelled")]
     Cancelled,
-    #[error("ошибка запуска ffmpeg: {0}")]
+    #[error("failed to run ffmpeg: {0}")]
     Io(#[from] std::io::Error),
 }
 
 type Result<T> = std::result::Result<T, ExportError>;
 
-// ---------------------------------------------------------------------------
-// Задание на рендер
-// ---------------------------------------------------------------------------
-
-/// Одна единица работы очереди.
 #[derive(Debug, Clone)]
 pub struct RenderJob {
     pub input: PathBuf,
@@ -50,7 +40,6 @@ pub struct RenderJob {
     pub settings: ExportConfig,
 }
 
-/// Имя выходного файла без каталога: `<stem>_<имя-клипа>.<container>`.
 pub fn clip_output_name(stem: &str, clip: &Clip, container: Container) -> String {
     let ext = match container {
         Container::Mp4 => "mp4",
@@ -67,7 +56,6 @@ fn sanitize(name: &str) -> String {
             out.push(c);
             last_us = false;
         } else if !last_us && !out.is_empty() {
-            // серия небуквенных символов схлопывается в один '_'
             out.push('_');
             last_us = true;
         }
@@ -80,7 +68,6 @@ fn sanitize(name: &str) -> String {
     }
 }
 
-/// Устраняет коллизии имён: `name.mp4`, `name_2.mp4`, `name_3.mp4`, …
 pub fn unique_output_path(dir: &Path, name: &str, taken: &mut HashSet<PathBuf>) -> PathBuf {
     let mut candidate = dir.join(name);
     let mut n = 2;
@@ -98,17 +85,12 @@ pub fn unique_output_path(dir: &Path, name: &str, taken: &mut HashSet<PathBuf>) 
     candidate
 }
 
-// ---------------------------------------------------------------------------
-// Аргументы ffmpeg
-// ---------------------------------------------------------------------------
-
 fn codec_args(codec: Codec, container: Container, bitrate_kbps: u32) -> Vec<String> {
     let mut args = match codec {
         Codec::H264 => vec!["-c:v".into(), "libx264".into()],
         Codec::H265 => vec!["-c:v".into(), "libx265".into()],
     };
-    // Битрейт ре-энкода — от 1000 кбит/с до битрейта источника
-    // (docs/schema.md → «Рендер»).
+
     args.extend([
         "-preset".into(),
         "medium".into(),
@@ -120,22 +102,15 @@ fn codec_args(codec: Codec, container: Container, bitrate_kbps: u32) -> Vec<Stri
         format!("{}k", bitrate_kbps * 2),
     ]);
     if codec == Codec::H265 && container == Container::Mp4 {
-        args.extend(["-tag:v".into(), "hvc1".into()]); // совместимость mp4/Apple-софта
+        args.extend(["-tag:v".into(), "hvc1".into()]);
     }
     args
 }
 
-/// Минимальный битрейт ре-энкода, кбит/с.
 pub const MIN_BITRATE_KBPS: u32 = 1000;
 
-/// Верхняя граница, если битрейт источника неизвестен, кбит/с.
 pub const FALLBACK_BITRATE_KBPS: u32 = 12_000;
 
-/// Целевой битрейт ре-энкода клипа: от 1000 кбит/с до битрейта источника.
-///
-/// `quality` (0..=100) — положение в этом диапазоне: 0 — минимум (1000 кбит/с),
-/// 100 — битрейт источника. Если битрейт источника неизвестен или ниже
-/// минимума, диапазон сжимается к 1000 кбит/с / берётся фолбэк.
 pub fn target_bitrate_kbps(quality: u8, source_kbps: Option<u32>) -> u32 {
     let source = source_kbps
         .unwrap_or(FALLBACK_BITRATE_KBPS)
@@ -144,14 +119,6 @@ pub fn target_bitrate_kbps(quality: u8, source_kbps: Option<u32>) -> u32 {
     MIN_BITRATE_KBPS + (source - MIN_BITRATE_KBPS) * q / 100
 }
 
-/// Собирает аргументы ffmpeg для одного клипа.
-///
-/// `source_kbps` — битрейт видеопотока источника в кбит/с (верхняя граница
-/// качества ре-энкода); `None` — неизвестен (см. [`target_bitrate_kbps`]).
-///
-/// Точный режим (по умолчанию): `-ss` до `-i` (быстрый seek с докодированием до
-/// точного кадра при ре-энкоде) + `-t` — длительность. `fast_copy`: `-c copy`,
-/// граница сдвигается до ключевого кадра.
 pub fn build_ffmpeg_args(job: &RenderJob, source_kbps: Option<u32>) -> Result<Vec<String>> {
     let clip = &job.clip;
     if clip.out_point <= clip.in_point {
@@ -209,11 +176,6 @@ pub fn build_ffmpeg_args(job: &RenderJob, source_kbps: Option<u32>) -> Result<Ve
     Ok(args)
 }
 
-// ---------------------------------------------------------------------------
-// Поиск ffmpeg / ffprobe
-// ---------------------------------------------------------------------------
-
-/// Путь к утилите: `ST_<NAME>` → `./ffmpeg/<exe>` → PATH.
 fn find_tool(env: &str, exe: &str) -> Result<PathBuf> {
     if let Ok(p) = std::env::var(env) {
         let p = PathBuf::from(p);
@@ -226,9 +188,20 @@ fn find_tool(env: &str, exe: &str) -> Result<PathBuf> {
     } else {
         exe.to_string()
     };
-    let local = PathBuf::from("ffmpeg").join(&exe);
-    if local.exists() {
-        return Ok(local);
+    let mut candidates: Vec<PathBuf> = Vec::new();
+    if let Ok(current) = std::env::current_exe() {
+        if let Some(dir) = current.parent() {
+            candidates.push(dir.join(&exe));
+        }
+    }
+    if let Ok(data) = st_core::app_data_dir() {
+        candidates.push(data.join("ffmpeg").join(&exe));
+    }
+    candidates.push(PathBuf::from("ffmpeg").join(&exe));
+    for candidate in &candidates {
+        if candidate.exists() {
+            return Ok(candidate.clone());
+        }
     }
     if let Some(paths) = std::env::var_os("PATH") {
         for dir in std::env::split_paths(&paths) {
@@ -241,18 +214,14 @@ fn find_tool(env: &str, exe: &str) -> Result<PathBuf> {
     Err(ExportError::NoFfmpeg)
 }
 
-/// Путь к ffmpeg: `ST_FFMPEG` → `./ffmpeg/ffmpeg` → PATH.
 pub fn find_ffmpeg() -> Result<PathBuf> {
     find_tool("ST_FFMPEG", "ffmpeg")
 }
 
-/// Путь к ffprobe: `ST_FFPROBE` → `./ffmpeg/ffprobe` → PATH.
 pub fn find_ffprobe() -> Result<PathBuf> {
     find_tool("ST_FFPROBE", "ffprobe")
 }
 
-/// Битрейт видеопотока источника в кбит/с (`ffprobe`); `None` — определить
-/// не удалось (тогда берётся фолбэк, см. [`target_bitrate_kbps`]).
 pub async fn probe_video_bitrate_kbps(input: &Path) -> Option<u32> {
     let ffprobe = find_ffprobe().ok()?;
     for entries in ["stream=bit_rate", "format=bit_rate"] {
@@ -276,7 +245,7 @@ pub async fn probe_video_bitrate_kbps(input: &Path) -> Option<u32> {
             continue;
         }
         let text = String::from_utf8_lossy(&output.stdout);
-        // bit_rate бывает «N/A» — берём первую строку с числом (бит/с).
+
         if let Some(bps) = text
             .trim()
             .lines()
@@ -290,14 +259,8 @@ pub async fn probe_video_bitrate_kbps(input: &Path) -> Option<u32> {
     None
 }
 
-// ---------------------------------------------------------------------------
-// Очередь
-// ---------------------------------------------------------------------------
-
-/// Прогресс текущего клипа.
 #[derive(Debug, Clone)]
 pub struct RenderProgress {
-    /// Индекс клипа в очереди (0-based), всего — `clip_count`.
     pub clip_index: usize,
     pub clip_count: usize,
     pub clip_name: String,
@@ -305,27 +268,21 @@ pub struct RenderProgress {
     pub duration: f64,
 }
 
-/// Итог рендера очереди.
 #[derive(Debug, Default, Clone)]
 pub struct RenderReport {
     pub outputs: Vec<PathBuf>,
-    /// Ошибки по клипам: (имя, текст). Остальные клипы при этом отрендерены.
+
     pub errors: Vec<(String, String)>,
     pub cancelled: bool,
 }
 
-/// Прогоняет очередь через ffmpeg.
-///
-/// Ошибка одного клипа не останавливает очередь (копится в `report.errors`);
-/// отмена — через `cancel` (останавливает текущий ffmpeg и выходит).
 pub async fn render_queue(
     jobs: Vec<RenderJob>,
     cancel: Arc<AtomicBool>,
     on_progress: &(dyn Fn(RenderProgress) + Send + Sync),
 ) -> Result<RenderReport> {
     let ffmpeg = find_ffmpeg()?;
-    // Битрейт источника — верхняя граница качества ре-энкода; все клипы очереди
-    // режутся из одного видео, опрашиваем один раз.
+
     let source_kbps = match jobs.first() {
         Some(job) => probe_video_bitrate_kbps(&job.input).await,
         None => None,
@@ -387,7 +344,6 @@ async fn render_one(
     let stderr = child.stderr.take().expect("stderr piped");
     let stderr_task = tokio::spawn(read_to_end(stderr));
 
-    // ffmpeg пишет `-progress pipe:1` в stdout: out_time=HH:MM:SS.uuuuuu
     let mut lines = BufReader::new(stdout).lines();
     let mut cancelled = false;
     while let Some(line) = lines.next_line().await.map_err(ExportError::Io)? {
@@ -464,7 +420,7 @@ mod tests {
         assert!(s.contains("-t 7.500"));
         assert!(s.contains("-vf crop=720:1280:100:0"));
         assert!(s.contains("-c:v libx264"));
-        assert!(s.contains("-b:v 8000k")); // quality 100 = битрейт источника
+        assert!(s.contains("-b:v 8000k"));
         assert!(s.contains("-c:a aac"));
         assert!(s.contains("-progress pipe:1"));
         assert!(s.ends_with("/videos/clips/x.mp4"));
@@ -524,15 +480,14 @@ mod tests {
 
     #[test]
     fn bitrate_scales_from_1000k_to_source() {
-        // quality 100 = битрейт источника, 0 = 1000 кбит/с, середина — между ними
         assert_eq!(target_bitrate_kbps(100, Some(8000)), 8000);
         assert_eq!(target_bitrate_kbps(0, Some(8000)), MIN_BITRATE_KBPS);
         assert_eq!(target_bitrate_kbps(50, Some(5000)), 3000);
-        // источник ниже минимума / неизвестен
+
         assert_eq!(target_bitrate_kbps(100, Some(600)), MIN_BITRATE_KBPS);
         assert_eq!(target_bitrate_kbps(100, None), FALLBACK_BITRATE_KBPS);
         assert_eq!(target_bitrate_kbps(0, None), MIN_BITRATE_KBPS);
-        // quality ограничен 100
+
         assert_eq!(target_bitrate_kbps(150, Some(8000)), 8000);
     }
 
@@ -563,7 +518,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let mut taken = HashSet::new();
         let p1 = unique_output_path(dir.path(), "a.mp4", &mut taken);
-        std::fs::write(&p1, b"").unwrap(); // файл существует → коллизия
+        std::fs::write(&p1, b"").unwrap();
         let p2 = unique_output_path(dir.path(), "a.mp4", &mut taken);
         let p3 = unique_output_path(dir.path(), "a.mp4", &mut taken);
         assert_eq!(p1.file_name().unwrap(), "a.mp4");
@@ -573,12 +528,10 @@ mod tests {
 
     #[test]
     fn find_ffmpeg_works_or_fails_cleanly() {
-        // На машине разработки ffmpeg установлен; суть теста — что функция
-        // не паникует и возвращает валидный путь либо понятную ошибку.
         match find_ffmpeg() {
             Ok(p) => assert!(p.exists()),
             Err(ExportError::NoFfmpeg) => {}
-            Err(other) => panic!("неожиданная ошибка: {other}"),
+            Err(other) => panic!("unexpected error: {other}"),
         }
     }
 }

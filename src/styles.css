@@ -618,3 +618,18 @@ button.recording {
   align-items: center;
   cursor: pointer;
 }
+
+.cmd-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin: 4px 0;
+}
+
+.cmd-row code {
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 3px 8px;
+  user-select: all;
+}

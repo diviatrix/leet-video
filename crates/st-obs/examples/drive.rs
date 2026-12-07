@@ -1,12 +1,3 @@
-// Отладочный инструмент: управление OBS через obs-websocket v5.
-//
-// Использование (пароль — из env ST_OBS_PASSWORD, хост/порт — ST_OBS_HOST/ST_OBS_PORT):
-//   cargo run -p st-obs --example drive -- status
-//   cargo run -p st-obs --example drive -- get <категория> <параметр>
-//   cargo run -p st-obs --example drive -- set <категория> <параметр> <значение>
-//   cargo run -p st-obs --example drive -- rec-start | rec-stop
-//   cargo run -p st-obs --example drive -- events [секунды]
-
 use st_core::ObsConfig;
 use st_obs::{connect, ObsEvent};
 
@@ -27,7 +18,7 @@ async fn main() {
     let session = match connect(&config).await {
         Ok(session) => session,
         Err(e) => {
-            eprintln!("нет соединения с OBS: {e}");
+            eprintln!("no OBS connection: {e}");
             std::process::exit(1);
         }
     };
@@ -69,7 +60,7 @@ async fn main() {
         "raw" if args.len() >= 2 => {
             let data = args
                 .get(2)
-                .map(|s| serde_json::from_str(s).expect("JSON аргумента"));
+                .map(|s| serde_json::from_str(s).expect("argument JSON"));
             println!(
                 "{:?}",
                 client
@@ -79,7 +70,7 @@ async fn main() {
         }
         "events" => {
             let seconds: u64 = args.get(1).and_then(|s| s.parse().ok()).unwrap_or(10);
-            println!("слушаю события {seconds} с...");
+            println!("listening to events for {seconds} s...");
             let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(seconds);
             loop {
                 match tokio::time::timeout_at(deadline, events.recv()).await {
@@ -96,15 +87,15 @@ async fn main() {
                         println!("[event] {label}");
                     }
                     Ok(None) => {
-                        println!("OBS закрыл соединение");
+                        println!("OBS closed the connection");
                         break;
                     }
-                    Err(_) => break, // время вышло
+                    Err(_) => break,
                 }
             }
         }
         _ => {
-            eprintln!("неизвестная команда: {args:?}");
+            eprintln!("unknown command: {args:?}");
             std::process::exit(2);
         }
     }

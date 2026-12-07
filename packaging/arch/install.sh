@@ -1,16 +1,4 @@
 #!/usr/bin/env bash
-# Install stream-tracker (Arch Linux / CachyOS / Manjaro) from the
-# stream-tracker-<ver>-linux-x86_64-pacman.tar.gz archive: this script sits
-# next to the package inside the archive.
-#
-#   ./install.sh          — install the package (sudo pacman -U)
-#   ./install.sh remove   — uninstall stream-tracker
-#
-# The package is a regular pacman package, so it can be removed later with
-# `sudo pacman -Rns stream-tracker-git` or any GUI package manager
-# (pamac, octopi). Double-clicking a .pkg.tar.zst does not install anything out
-# of the box: the file opens in an archive manager (Ark) — it is a tarball,
-# not an installer (unlike .deb/.AppImage).
 set -euo pipefail
 cd "$(dirname "$0")"
 

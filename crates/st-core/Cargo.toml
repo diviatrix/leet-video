@@ -3,7 +3,7 @@ name = "st-core"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "Модели данных, JSON-схемы и атомарное чтение/запись stream-tracker"
+description = "stream-tracker data models, JSON schemas, atomic read/write"
 
 [dependencies]
 serde.workspace = true

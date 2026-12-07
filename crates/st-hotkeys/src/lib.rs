@@ -1,18 +1,3 @@
-//! Глобальные хоткеи stream-tracker.
-//!
-//! Три бэкенда (docs/behavior.md → «Хоткеи»):
-//! * **XGrabKey** (Linux, основной) — пассивный захват клавиш X-сервера,
-//!   тот же механизм, что у Guake: без регистрации в DE и диалогов;
-//!   работает на X11 и через XWayland на Wayland (KWin);
-//! * **системный хэндлер** — XDG Desktop Portal `GlobalShortcuts` (Wayland
-//!   без XWayland): комбинации регистрируются в композиторе;
-//! * **опрос клавиатуры** (Windows, Linux/X11, `device_query`, 20 мс) —
-//!   точность ≪ 0.1 с, порог проекта.
-//!
-//! Формат комбинаций — `Ctrl+Alt+1` (см. docs/schema.md → «Флаг»).
-//!
-//! Модуль [`apm`] — перехват клавиатуры и мыши для записи APM.
-
 pub mod apm;
 mod poll;
 pub mod portal;
@@ -29,11 +14,11 @@ use tokio::sync::mpsc;
 
 #[derive(Debug, Error)]
 pub enum HotkeyError {
-    #[error("некорректная комбинация '{0}'")]
+    #[error("invalid combination '{0}'")]
     BadCombo(String),
-    #[error("хоткеи недоступны: ни один способ не поддерживается")]
+    #[error("hotkeys unavailable: no supported method")]
     Unsupported,
-    #[error("системный хэндлер хоткеев: {0}")]
+    #[error("system hotkey handler: {0}")]
     Portal(String),
     #[error("XGrabKey: {0}")]
     XGrab(String),
@@ -41,11 +26,6 @@ pub enum HotkeyError {
 
 type Result<T> = std::result::Result<T, HotkeyError>;
 
-// ---------------------------------------------------------------------------
-// Клавиши и комбинации
-// ---------------------------------------------------------------------------
-
-/// Клавиша в терминах проекта (не зависит от ОС).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Key {
     Control,
@@ -68,7 +48,6 @@ pub enum Key {
     Grave,
 }
 
-/// Комбинация: модификаторы + одна клавиша.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Combo {
     pub ctrl: bool,
@@ -78,11 +57,6 @@ pub struct Combo {
     pub key: Key,
 }
 
-/// Разбирает комбинацию вида `Ctrl+Alt+1` (регистр не важен).
-///
-/// Модификаторы: `Ctrl`, `Alt`, `Shift`, `Super` (синонимы `Win`, `Meta`, `Cmd`).
-/// Клавиша: буква, цифра, `F1`–`F20` или имя (`Escape`, `Space`, `Enter`, `Tab`,
-/// `Backspace`, `Minus`, `Equal`, `Comma`, `Period`, `Slash`, `Grave`).
 pub fn parse_combo(input: &str) -> Result<Combo> {
     let mut combo = Combo {
         ctrl: false,
@@ -140,7 +114,6 @@ fn parse_key(token: &str) -> Option<Key> {
     }
 }
 
-/// Нажата ли комбинация (все её клавиши) — используется бэкендом опроса.
 pub fn combo_pressed(combo: &Combo, pressed: &HashSet<Key>) -> bool {
     let mut keys = HashSet::new();
     if combo.ctrl {
@@ -159,7 +132,6 @@ pub fn combo_pressed(combo: &Combo, pressed: &HashSet<Key>) -> bool {
     keys.iter().all(|k| pressed.contains(k))
 }
 
-/// Ищет конфликты: одинаковые комбинации у разных флагов.
 pub fn find_conflicts(bindings: &[(String, Combo)]) -> Vec<(String, String)> {
     let mut conflicts = Vec::new();
     for (i, (id_a, combo_a)) in bindings.iter().enumerate() {
@@ -172,34 +144,22 @@ pub fn find_conflicts(bindings: &[(String, Combo)]) -> Vec<(String, String)> {
     conflicts
 }
 
-// ---------------------------------------------------------------------------
-// Движок
-// ---------------------------------------------------------------------------
-
-/// Событие срабатывания хоткея: id флага из `config.json`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct KeyEvent {
     pub flag_id: String,
 }
 
-/// Способ перехвата хоткеев на текущей платформе/сессии.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum HotkeySupport {
-    /// Прямой опрос клавиатуры (Windows, Linux/X11).
     Global,
-    /// Пассивный захват X-сервера (Linux: X11 и XWayland) — как у Guake.
+
     XGrab,
-    /// Системный хэндлер: XDG Desktop Portal `GlobalShortcuts` (Wayland).
+
     Portal,
-    /// Ни один способ недоступен.
+
     None,
 }
 
-/// Определяет способ перехвата хоткеев.
-///
-/// На Linux первичен XGrabKey (механизм Guake: работает через XWayland и без
-/// регистрации в DE), затем портал (Wayland без XWayland); Windows — прямой
-/// опрос. `ST_HOTKEYS_FORCE=1` принудительно включает опрос (отладка).
 pub fn support() -> HotkeySupport {
     if std::env::var("ST_HOTKEYS_FORCE").ok().as_deref() == Some("1") {
         return HotkeySupport::Global;
@@ -223,14 +183,12 @@ pub fn support() -> HotkeySupport {
     }
 }
 
-/// Хэндл движка; остановка — `stop()` или drop.
 pub struct HotkeyEngine {
     stop: Arc<AtomicBool>,
     join: Option<JoinHandle<()>>,
 }
 
 impl HotkeyEngine {
-    /// Останавливает движок и дожидается завершения потока.
     pub fn stop(mut self) {
         self.stop.store(true, std::sync::atomic::Ordering::SeqCst);
         if let Some(join) = self.join.take() {
@@ -248,24 +206,16 @@ impl Drop for HotkeyEngine {
     }
 }
 
-/// Запускает движок хоткеев.
-///
-/// `bindings` — пары (id флага, комбинация). `app_id` — идентификатор
-/// приложения (tauri identifier): нужен, чтобы на KDE назначить клавиши
-/// через KGlobalAccel (бэкенд портала там игнорирует preferred_trigger).
-/// Срабатывание — по фронту (комбинация стала нажатой); при удержании
-/// повторов нет. На Wayland комбинации регистрируются в системном хэндлере
-/// и работают глобально, включая фуллскрин-игры (решает композитор).
 pub fn start(
     bindings: Vec<(String, Combo)>,
     app_id: Option<String>,
 ) -> Result<(HotkeyEngine, mpsc::UnboundedReceiver<KeyEvent>)> {
     if bindings.is_empty() {
-        return Err(HotkeyError::BadCombo("нет привязок".into()));
+        return Err(HotkeyError::BadCombo("no bindings".into()));
     }
     if let Some((a, b)) = find_conflicts(&bindings).first() {
         return Err(HotkeyError::BadCombo(format!(
-            "конфликт хоткеев: флаги '{a}' и '{b}'"
+            "hotkey conflict: flags '{a}' and '{b}'"
         )));
     }
 
@@ -284,7 +234,7 @@ pub fn start(
                     eprintln!("[st-hotkeys] XGrabKey: {e}");
                 }
             });
-            // Захват быстрый и без диалогов — если не готов за 5 с, что-то не так.
+
             match ready_rx.recv_timeout(Duration::from_secs(5)) {
                 Ok(Ok(())) => {}
                 Ok(Err(e)) => {
@@ -295,7 +245,7 @@ pub fn start(
                 Err(_) => {
                     stop.store(true, std::sync::atomic::Ordering::SeqCst);
                     let _ = join.join();
-                    return Err(HotkeyError::XGrab("таймаут инициализации".into()));
+                    return Err(HotkeyError::XGrab("initialization timeout".into()));
                 }
             }
             join
@@ -311,7 +261,7 @@ pub fn start(
                         let result =
                             rt.block_on(portal::run(bindings, app_id, tx, stop_thread, ready_tx));
                         if let Err(e) = result {
-                            eprintln!("[st-hotkeys] портал: {e}");
+                            eprintln!("[st-hotkeys] portal: {e}");
                         }
                     }
                     Err(e) => {
@@ -319,8 +269,7 @@ pub fn start(
                     }
                 }
             });
-            // Ждём регистрации; диалог подтверждения может блокировать — тогда
-            // продолжаем в фоне (регистрация завершится после ответа пользователя).
+
             match ready_rx.recv_timeout(Duration::from_secs(30)) {
                 Ok(Ok(())) => {}
                 Ok(Err(e)) => {
@@ -369,8 +318,8 @@ mod tests {
     #[test]
     fn parse_rejects_bad_combos() {
         assert!(parse_combo("").is_err());
-        assert!(parse_combo("Ctrl+Alt").is_err()); // нет клавиши
-        assert!(parse_combo("Ctrl+Alt+A+B").is_err()); // две клавиши
+        assert!(parse_combo("Ctrl+Alt").is_err());
+        assert!(parse_combo("Ctrl+Alt+A+B").is_err());
         assert!(parse_combo("Ctrl+Nope").is_err());
     }
 

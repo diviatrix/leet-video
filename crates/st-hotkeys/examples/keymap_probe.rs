@@ -1,7 +1,3 @@
-// Диагностика опросного бэкенда: печатает нажатые клавиши 5 секунд.
-// Использование: cargo run -p st-hotkeys --example keymap_probe
-// Запускать параллельно с fake_key — проверка, что опрос видит нажатия.
-
 use device_query::{DeviceQuery, DeviceState};
 
 fn main() {
@@ -17,6 +13,6 @@ fn main() {
         std::thread::sleep(std::time::Duration::from_millis(20));
     }
     if !seen {
-        println!("нажатий не увидел");
+        println!("no presses seen");
     }
 }

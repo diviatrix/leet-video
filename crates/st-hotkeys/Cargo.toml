@@ -3,7 +3,7 @@ name = "st-hotkeys"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "Глобальные хоткеи stream-tracker: XGrabKey (Linux, как Guake), XDG GlobalShortcuts portal, опрос (Windows)"
+description = "stream-tracker global hotkeys: XGrabKey (Linux, like Guake), XDG GlobalShortcuts portal, polling (Windows)"
 
 [dependencies]
 thiserror.workspace = true
@@ -14,7 +14,6 @@ futures-util = "0.3"
 zbus = { version = "5", default-features = false, features = ["tokio"] }
 x11rb = "0.13"
 
-# Активное окно (исключения APM по приложениям) на Windows.
 [target.'cfg(windows)'.dependencies]
 windows = { version = "0.58", features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging"] }
 

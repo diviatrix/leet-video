@@ -1,24 +1,22 @@
-// Окно выбора клавиш APM: полная 104-клавишная клавиатура, где тоггл каждой
-// клавиши включает/выключает её трекинг. Подсвечена — трекинг включён, не
-// подсвечена — выключен. Профили (fps/moba) — готовые наборы, «custom» — набор
-// пользователя; любая ручная правка переводит профиль в «custom».
 import { useState } from "react";
+import type { TFn } from "./i18n";
 import { APM_PRESETS, KEY_ROWS, isKey, type KeyDef } from "./keyboardLayout";
 import type { ApmConfig, ApmKeyProfile } from "./types";
 
 interface Props {
+  t: TFn;
   apm: ApmConfig;
   onChange: (apm: ApmConfig) => void;
   onClose: () => void;
 }
 
-const PROFILE_LABEL: Record<ApmKeyProfile, string> = {
-  custom: "кастомный",
-  fps: "FPS — WASD, Ctrl, Shift, Space, Tab, E, F",
-  moba: "MOBA — QWERTASFG, Alt, Ctrl, Space, Tab",
+const PROFILE_KEY: Record<ApmKeyProfile, string> = {
+  custom: "kb.profile_custom",
+  fps: "kb.profile_fps",
+  moba: "kb.profile_moba",
 };
 
-export default function KeyboardPicker({ apm, onChange, onClose }: Props) {
+export default function KeyboardPicker({ t, apm, onChange, onClose }: Props) {
   const [keys, setKeys] = useState<Set<string>>(() => new Set(apm.keys));
   const [profile, setProfile] = useState<ApmKeyProfile>(apm.key_profile);
 
@@ -51,7 +49,7 @@ export default function KeyboardPicker({ apm, onChange, onClose }: Props) {
           width: `calc(var(--kb-u) * ${key.w ?? 1} + var(--kb-gap) * ${(key.w ?? 1) - 1})`,
           height: `calc(var(--kb-u) * ${key.h ?? 1} + var(--kb-gap) * ${key.h ? key.h - 1 : 0})`,
         }}
-        title={`${key.label} — ${on ? "трекается" : "не трекается"}`}
+        title={t(on ? "kb.key_on" : "kb.key_off", key.label)}
         onClick={() => toggleKey(key.code)}
       >
         {key.label}
@@ -62,22 +60,22 @@ export default function KeyboardPicker({ apm, onChange, onClose }: Props) {
   return (
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal modal-kb" onClick={(e) => e.stopPropagation()}>
-        <h2>Клавиши APM</h2>
+        <h2>{t("kb.title")}</h2>
         <div className="kb-toolbar">
           <label>
-            профиль{" "}
+            {t("kb.profile")}{" "}
             <select value={profile} onChange={(e) => onProfile(e.target.value as ApmKeyProfile)}>
-              {(Object.keys(PROFILE_LABEL) as ApmKeyProfile[]).map((p) => (
+              {(Object.keys(PROFILE_KEY) as ApmKeyProfile[]).map((p) => (
                 <option key={p} value={p}>
-                  {PROFILE_LABEL[p]}
+                  {t(PROFILE_KEY[p])}
                 </option>
               ))}
             </select>
           </label>
-          <span className="dim">{keys.size} клавиш отслеживается</span>
+          <span className="dim">{t("kb.tracked_count", keys.size)}</span>
           <span className="spacer" />
           <button type="button" onClick={() => apply(new Set(), "custom")}>
-            Снять все
+            {t("kb.clear_all")}
           </button>
         </div>
         <div className="kb">
@@ -87,7 +85,11 @@ export default function KeyboardPicker({ apm, onChange, onClose }: Props) {
                 isKey(item) ? (
                   keyNode(item)
                 ) : (
-                  <span key={`g${j}`} className="kb-gap" style={{ width: `calc(var(--kb-u) * ${item.gap})` }} />
+                  <span
+                    key={`g${j}`}
+                    className="kb-gap"
+                    style={{ width: `calc(var(--kb-u) * ${item.gap})` }}
+                  />
                 ),
               )}
             </div>
@@ -95,7 +97,7 @@ export default function KeyboardPicker({ apm, onChange, onClose }: Props) {
         </div>
         <div className="modal-actions">
           <button className="primary" onClick={onClose}>
-            Готово
+            {t("kb.done")}
           </button>
         </div>
       </div>

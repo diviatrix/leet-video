@@ -3,7 +3,7 @@ name = "st-obs"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "Минимальный клиент obs-websocket v5 для stream-tracker"
+description = "Minimal obs-websocket v5 client for stream-tracker"
 
 [dependencies]
 st-core.workspace = true

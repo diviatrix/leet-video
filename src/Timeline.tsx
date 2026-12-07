@@ -1,8 +1,5 @@
-// Таймлайн: canvas с линейкой, маркерами-флагами, диапазонами клипов и плейхедом.
-// Прокрутка — колесо; зум — Ctrl+колесо к курсору; пан — drag с Shift/средней
-// кнопкой; клик — перемотка; drag маркера — правка таймкода (commit по отпусканию).
-// Внизу — скроллбар видимого окна (drag бегунка/клик по треку); при
-// воспроизведении вид следует за плейхедом — тот не уходит за окно зума.
+
+
 import { useEffect, useRef } from "react";
 import type { ApmSample, Clip, FlagDef, Marker } from "./types";
 import { fmtShort } from "./time";
@@ -15,11 +12,11 @@ interface Props {
   pxPerSec: number;
   markers: Marker[];
   clips: Clip[];
-  /** Сэмплы APM (тепловая карта), отсортированы по `t`. */
+
   apm: ApmSample[];
-  /** Показывать маркеры-флаги (тоггл отображения, данные не меняются). */
+
   showFlags: boolean;
-  /** Показывать тепловую карту APM. */
+
   showApm: boolean;
   inPoint: number | null;
   outPoint: number | null;
@@ -35,9 +32,7 @@ const RULER_H = 26;
 const CLIP_BAND = 32;
 const MIN_TICK_PX = 80;
 const TICK_STEPS = [0.1, 0.2, 0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 1800, 3600];
-// Тепловая карта APM: столбцы растут от нижнего края таймлайна; самый высокий
-// пик достигает центра высоты таймлайна, остальное скейлится относительно него
-// (и высота, и яркость). Нет действий — столбца нет.
+
 const APM_COL_PX = 4;
 const APM_COLOR = "56, 189, 248";
 
@@ -86,13 +81,11 @@ export default function Timeline(props: Props) {
     const timeToX = (t: number) => (t - viewStart) * pxPerSec;
     const viewEnd = viewStart + w / pxPerSec;
 
-    // фон + линейка
     ctx.fillStyle = "#10141b";
     ctx.fillRect(0, 0, w, h);
     ctx.fillStyle = "#171c26";
     ctx.fillRect(0, 0, w, RULER_H);
 
-    // сетка времени
     const step = TICK_STEPS.find((s) => s * pxPerSec >= MIN_TICK_PX) ?? 3600;
     ctx.font = "11px sans-serif";
     for (let t = Math.ceil(viewStart / step) * step; t <= viewEnd; t += step) {
@@ -106,7 +99,6 @@ export default function Timeline(props: Props) {
       ctx.fillText(fmtShort(t), x + 4, 16);
     }
 
-    // диапазон In → Out (будущий клип)
     const edgeBottom = h - CLIP_BAND - 2;
     if (inPoint !== null && outPoint !== null && outPoint > inPoint) {
       const x1 = timeToX(inPoint);
@@ -132,7 +124,6 @@ export default function Timeline(props: Props) {
     drawEdge(inPoint, "#38bdf8", "IN");
     drawEdge(outPoint, "#fbbf24", "OUT");
 
-    // диапазоны клипов
     const clipTop = h - CLIP_BAND - 2;
     for (const clip of clips) {
       const x1 = timeToX(clip.in);
@@ -148,26 +139,23 @@ export default function Timeline(props: Props) {
       }
     }
 
-    // APM: тепловая карта — столбцы от нижнего края таймлайна; пик = центр
-    // высоты, остальное скейлится относительно пика
     const drawApm = () => {
       if (!showApm || apm.length === 0) return;
-      // Сэмплы хранят действия за секунду [t, t+1); для столбца считаем
-      // среднее число действий в секунду на его интервале.
+
       const values: number[] = [];
       let idx = 0;
       for (let x = 0; x < w; x += APM_COL_PX) {
         const ta = viewStart + x / pxPerSec;
         const tb = viewStart + (x + APM_COL_PX) / pxPerSec;
         while (idx < apm.length && apm[idx].t + 1 <= ta) idx++;
-        let weighted = 0; // действия × перекрытие с интервалом столбца
+        let weighted = 0;
         for (let j = idx; j < apm.length && apm[j].t < tb; j++) {
           const overlap = Math.min(tb, apm[j].t + 1) - Math.max(ta, apm[j].t);
           if (overlap > 0) weighted += apm[j].n * overlap;
         }
         values.push(weighted / (tb - ta));
       }
-      // Пик видимого участка = центр высоты таймлайна.
+
       let peak = 0;
       for (const v of values) peak = Math.max(peak, v);
       if (peak <= 0) return;
@@ -182,7 +170,6 @@ export default function Timeline(props: Props) {
     };
     drawApm();
 
-    // маркеры
     ctx.font = "15px sans-serif";
     if (showFlags) {
       for (const marker of markers) {
@@ -205,7 +192,6 @@ export default function Timeline(props: Props) {
       }
     }
 
-    // плейхед
     const px = timeToX(currentTime);
     if (px >= 0 && px <= w) {
       ctx.strokeStyle = "#f8fafc";
@@ -222,7 +208,6 @@ export default function Timeline(props: Props) {
       ctx.fill();
     }
 
-    // бегунок скроллбара — зеркало видимого окна на общей длине записи
     const thumb = thumbRef.current;
     const track = trackRef.current;
     if (thumb && track && duration > 0) {
@@ -236,13 +221,10 @@ export default function Timeline(props: Props) {
   };
   drawRef.current = draw;
 
-  // перерисовка на каждый рендер
   useEffect(() => {
     draw();
   });
 
-  // Плейхед не теряется за краем видимого окна: при выходе (воспроизведение,
-  // перемотка) окно следует за ним — плейхед на четверти окна.
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
@@ -255,10 +237,9 @@ export default function Timeline(props: Props) {
       clampView(currentTime - width / pxPerSec / 4, pxPerSec, width),
       pxPerSec,
     );
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+
   }, [props.currentTime]);
 
-  // перерисовка при ресайзе
   useEffect(() => {
     const wrap = wrapRef.current;
     if (!wrap) return;
@@ -267,8 +248,6 @@ export default function Timeline(props: Props) {
     return () => observer.disconnect();
   }, []);
 
-  // колесо — прокрутка таймлайна, Ctrl+колесо — зум; с preventDefault, поэтому
-  // нативный слушатель
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
@@ -279,7 +258,7 @@ export default function Timeline(props: Props) {
       const x = e.clientX - rect.left;
       const width = rect.width;
       if (e.ctrlKey || e.metaKey) {
-        // зум к курсору
+
         const cursorT = p.viewStart + x / p.pxPerSec;
         const factor = e.deltaY < 0 ? 1.25 : 0.8;
         const minPps = width / Math.max(1, p.duration);
@@ -288,7 +267,7 @@ export default function Timeline(props: Props) {
         p.onViewChange(vs, pps);
         return;
       }
-      // прокрутка: колесо/трекпад двигают видимое окно по времени
+
       const delta = (e.deltaX !== 0 ? e.deltaX : e.deltaY) * (e.deltaMode === 1 ? 40 : 1);
       p.onViewChange(
         clampView(p.viewStart + delta / p.pxPerSec, p.pxPerSec, width),
@@ -297,12 +276,12 @@ export default function Timeline(props: Props) {
     };
     canvas.addEventListener("wheel", onWheel, { passive: false });
     return () => canvas.removeEventListener("wheel", onWheel);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+
   }, []);
 
   const hitMarker = (x: number): Marker | null => {
     const { markers, viewStart, pxPerSec, showFlags } = propsRef.current;
-    if (!showFlags) return null; // флаги скрыты — перетаскивать их нельзя
+    if (!showFlags) return null;
     let best: Marker | null = null;
     let bestDist = 10;
     for (const marker of markers) {
@@ -364,7 +343,6 @@ export default function Timeline(props: Props) {
     draw();
   };
 
-  // скроллбар: drag бегунка — панорама, клик по треку — прыжок к позиции
   const onBarPointerDown = (e: React.PointerEvent) => {
     const p = propsRef.current;
     const track = trackRef.current;

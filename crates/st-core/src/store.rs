@@ -1,7 +1,3 @@
-//! Размещение файлов и атомарное чтение/запись JSON.
-//!
-//! Расположения файлов описаны в docs/schema.md; правило атомарности — там же.
-
 use std::collections::HashSet;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -15,17 +11,19 @@ use crate::model::{ClipsFile, Config, Timeline};
 
 #[derive(Debug, Error)]
 pub enum StoreError {
-    #[error("не найден каталог документов ОС")]
+    #[error("OS documents directory not found")]
     NoDocumentsDir,
-    #[error("не найден каталог конфига ОС")]
+    #[error("OS config directory not found")]
     NoConfigDir,
-    #[error("ошибка ввода-вывода {path}: {source}")]
+    #[error("OS data directory not found")]
+    NoDataDir,
+    #[error("io error {path}: {source}")]
     Io {
         path: PathBuf,
         #[source]
         source: std::io::Error,
     },
-    #[error("ошибка JSON {path}: {source}")]
+    #[error("json error {path}: {source}")]
     Json {
         path: PathBuf,
         #[source]
@@ -42,24 +40,21 @@ fn io_err(path: &Path, source: std::io::Error) -> StoreError {
     }
 }
 
-// ---------------------------------------------------------------------------
-// Пути
-// ---------------------------------------------------------------------------
-
-/// Каталог данных трекера: `~/Documents/stream-tracker` (Linux) /
-/// `Мои документы\stream-tracker` (Windows).
 pub fn tracker_dir() -> Result<PathBuf> {
     let docs = dirs::document_dir().ok_or(StoreError::NoDocumentsDir)?;
     Ok(docs.join("stream-tracker"))
 }
 
-/// Путь к `config.json`.
 pub fn config_path() -> Result<PathBuf> {
     let cfg = dirs::config_dir().ok_or(StoreError::NoConfigDir)?;
     Ok(cfg.join("stream-tracker").join("config.json"))
 }
 
-/// Stem видеофайла (`movie.mkv` → `movie`).
+pub fn app_data_dir() -> Result<PathBuf> {
+    let data = dirs::data_dir().ok_or(StoreError::NoDataDir)?;
+    Ok(data.join("stream-tracker"))
+}
+
 pub fn video_stem(video: &Path) -> String {
     video
         .file_stem()
@@ -67,17 +62,14 @@ pub fn video_stem(video: &Path) -> String {
         .unwrap_or_default()
 }
 
-/// Путь таймлайна для stem в каталоге.
 pub fn timeline_path(dir: &Path, stem: &str) -> PathBuf {
     dir.join(format!("{stem}.json"))
 }
 
-/// Путь очереди клипов для stem в каталоге.
 pub fn clips_path(dir: &Path, stem: &str) -> PathBuf {
     dir.join(format!("{stem}.clips.json"))
 }
 
-/// Какие файлы проекта нашлись для видео: рядом с видео, затем в каталоге трекера.
 #[derive(Debug, Default, Clone)]
 pub struct ProjectFiles {
     pub timeline: Option<PathBuf>,
@@ -111,11 +103,6 @@ pub fn resolve_project_files(video: &Path) -> ProjectFiles {
     files
 }
 
-// ---------------------------------------------------------------------------
-// Атомарная запись
-// ---------------------------------------------------------------------------
-
-/// Пишет байты атомарно: временный файл рядом + `rename`.
 pub fn atomic_write(path: &Path, bytes: &[u8]) -> Result<()> {
     let dir = path.parent().unwrap_or_else(|| Path::new("."));
     fs::create_dir_all(dir).map_err(|e| io_err(dir, e))?;
@@ -131,7 +118,6 @@ pub fn atomic_write(path: &Path, bytes: &[u8]) -> Result<()> {
     Ok(())
 }
 
-/// Читает JSON. `Ok(None)`, если файла нет.
 pub fn load_json<T: DeserializeOwned>(path: &Path) -> Result<Option<T>> {
     if !path.exists() {
         return Ok(None);
@@ -144,7 +130,6 @@ pub fn load_json<T: DeserializeOwned>(path: &Path) -> Result<Option<T>> {
     Ok(Some(value))
 }
 
-/// Пишет JSON атомарно (pretty, UTF-8).
 pub fn save_json<T: Serialize>(path: &Path, value: &T) -> Result<()> {
     let data = serde_json::to_vec_pretty(value).map_err(|e| StoreError::Json {
         path: path.to_path_buf(),
@@ -153,11 +138,6 @@ pub fn save_json<T: Serialize>(path: &Path, value: &T) -> Result<()> {
     atomic_write(path, &data)
 }
 
-// ---------------------------------------------------------------------------
-// Конфиг
-// ---------------------------------------------------------------------------
-
-/// Загружает конфиг; если файла нет — создаёт с дефолтами.
 pub fn load_or_create_config() -> Result<Config> {
     let path = config_path()?;
     match load_json::<Config>(&path)? {
@@ -170,21 +150,14 @@ pub fn load_or_create_config() -> Result<Config> {
     }
 }
 
-// ---------------------------------------------------------------------------
-// Таймлайн и клипы
-// ---------------------------------------------------------------------------
-
 pub fn load_timeline(path: &Path) -> Result<Option<Timeline>> {
     load_json::<Timeline>(path)
 }
 
-/// Сохраняет таймлайн атомарно. См. `crate::model::merge_timeline_on_save`
-/// для слияния правок редактора с маркерами трекера.
 pub fn save_timeline(path: &Path, timeline: &Timeline) -> Result<()> {
     save_json(path, timeline)
 }
 
-/// Слияние-и-сохранение в один шаг: перечитывает диск, мержит и пишет.
 pub fn save_timeline_merged(
     path: &Path,
     editor: &Timeline,
@@ -226,7 +199,7 @@ mod tests {
         assert_eq!(fs::read(&path).unwrap(), b"{}");
         atomic_write(&path, b"[1]").unwrap();
         assert_eq!(fs::read(&path).unwrap(), b"[1]");
-        // временных файлов не остаётся
+
         let leftovers: Vec<_> = fs::read_dir(dir.path())
             .unwrap()
             .filter_map(|e| e.ok())
@@ -264,12 +237,10 @@ mod tests {
         let known: HashSet<Uuid> = [seen.id].into_iter().collect();
         save_timeline(&path, &editor).unwrap();
 
-        // трекер дописал маркер на диск после загрузки редактора
         let mut disk = load_timeline(&path).unwrap().unwrap();
         disk.add_marker(Marker::new(2.0, "b"));
         save_timeline(&path, &disk).unwrap();
 
-        // редактор сохранился — новый маркер трекера не потерян
         let merged = save_timeline_merged(&path, &editor, &known).unwrap();
         assert_eq!(merged.markers.len(), 2);
         let reloaded = load_timeline(&path).unwrap().unwrap();

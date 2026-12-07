@@ -1,11 +1,3 @@
-//! Минимальный клиент obs-websocket v5.
-//!
-//! Поддерживает ровно то, что нужно трекеру (см. docs/behavior.md):
-//! подключение с auth, события записи/стрима (путь файла приходит в событии
-//! `RecordStateChanged.outputPath`), `GetRecordStatus` (таймкод) и
-//! `GetRecordDirectory` (привязка к идущей записи). Протокол:
-//! <https://github.com/obsproject/obs-websocket/blob/master/docs/generated/protocol.md>.
-
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
@@ -23,24 +15,24 @@ use tokio_tungstenite::{connect_async, MaybeTlsStream, WebSocketStream};
 use st_core::ObsConfig;
 
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(5);
-/// General | Outputs — события записи/стрима; 2047 = All (InputVolumeMeters не входит).
+
 const EVENT_SUBSCRIPTIONS: u32 = 2047;
 
 #[derive(Debug, Error)]
 pub enum ObsError {
-    #[error("не удалось подключиться к OBS {addr}: {source}")]
+    #[error("failed to connect to OBS {addr}: {source}")]
     Connect {
         addr: String,
         #[source]
         source: tokio_tungstenite::tungstenite::Error,
     },
-    #[error("таймаут операции с OBS")]
+    #[error("OBS operation timeout")]
     Timeout,
-    #[error("ошибка протокола OBS: {0}")]
+    #[error("OBS protocol error: {0}")]
     Protocol(String),
-    #[error("OBS закрыл соединение")]
+    #[error("OBS closed the connection")]
     Disconnected,
-    #[error("запрос {request_type} отклонён: {message}")]
+    #[error("request {request_type} rejected: {message}")]
     RequestRejected {
         request_type: String,
         message: String,
@@ -49,7 +41,6 @@ pub enum ObsError {
 
 type Result<T> = std::result::Result<T, ObsError>;
 
-/// Событие, связанной с сессией записи/стрима.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ObsEvent {
     RecordStarted { path: Option<String> },
@@ -59,18 +50,13 @@ pub enum ObsEvent {
     StreamStopped,
 }
 
-/// Состояние записи (`GetRecordStatus`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct RecordStatus {
     pub active: bool,
     pub paused: bool,
-    /// Активное время записи, мс (паузы исключены).
+
     pub duration_ms: u64,
 }
-
-// ---------------------------------------------------------------------------
-// Клиент
-// ---------------------------------------------------------------------------
 
 struct Request {
     request_type: &'static str,
@@ -78,14 +64,12 @@ struct Request {
     reply: oneshot::Sender<Result<Value>>,
 }
 
-/// Клиент запросов к OBS (клонируется, используется параллельно с событиями).
 #[derive(Clone)]
 pub struct ObsClient {
     requests: mpsc::UnboundedSender<Request>,
 }
 
 impl ObsClient {
-    /// `GetRecordStatus` — используется трекером для таймкода маркера.
     pub async fn get_record_status(&self) -> Result<RecordStatus> {
         let d = self.request("GetRecordStatus", None).await?;
         Ok(RecordStatus {
@@ -95,14 +79,11 @@ impl ObsClient {
         })
     }
 
-    /// `GetRecordDirectory` — каталог записи (для привязки к текущей сессии,
-    /// когда имя файла ещё неизвестно).
     pub async fn get_record_directory(&self) -> Result<String> {
         let d = self.request("GetRecordDirectory", None).await?;
         Ok(d["recordDirectory"].as_str().unwrap_or_default().to_owned())
     }
 
-    /// Сырой запрос к obs-websocket (служебные и отладочные нужды).
     pub async fn call(&self, request_type: &'static str, data: Option<Value>) -> Result<Value> {
         self.request(request_type, data).await
     }
@@ -124,16 +105,13 @@ impl ObsClient {
     }
 }
 
-/// Подключённый OBS: поток событий + клиент запросов.
 pub struct ObsSession {
-    /// Приём событий. `None` из `recv()` = соединение закрыто.
     pub events: mpsc::UnboundedReceiver<ObsEvent>,
     pub client: ObsClient,
 }
 
 type WsStream = WebSocketStream<MaybeTlsStream<TcpStream>>;
 
-/// Подключается к OBS и запускает фоновый цикл обмена сообщениями.
 pub async fn connect(cfg: &ObsConfig) -> Result<ObsSession> {
     let addr = format!("ws://{}:{}", cfg.host, cfg.port);
     let (ws, _) = timeout(REQUEST_TIMEOUT, connect_async(&addr))
@@ -144,28 +122,27 @@ pub async fn connect(cfg: &ObsConfig) -> Result<ObsSession> {
             source,
         })?;
 
-    // Hello → Identify (с auth при наличии пароля) → Identified
     let mut ws = ws;
     let hello = timeout(REQUEST_TIMEOUT, ws.next())
         .await
         .map_err(|_| ObsError::Timeout)?
-        .ok_or_else(|| ObsError::Protocol("нет Hello".into()))?
+        .ok_or_else(|| ObsError::Protocol("no Hello".into()))?
         .map_err(|e| ObsError::Protocol(e.to_string()))?;
     let hello: Value = parse_text(&hello)?;
     if hello["op"].as_i64() != Some(0) {
         return Err(ObsError::Protocol(format!(
-            "ожидался Hello (op 0), получено: {hello}"
+            "expected Hello (op 0), got: {hello}"
         )));
     }
     let auth = build_auth(&cfg.password, &hello["d"]["authentication"]);
-    // Если сервер требует auth, а пароль не задан — понятная ошибка вместо отказа OBS.
+
     let challenge_required = !hello["d"]["authentication"]["challenge"]
         .as_str()
         .unwrap_or("")
         .is_empty();
     if challenge_required && cfg.password.is_empty() {
         return Err(ObsError::Protocol(
-            "OBS требует пароль websocket, а он не задан в config.json".into(),
+            "OBS requires a websocket password, none set in config.json".into(),
         ));
     }
 
@@ -184,12 +161,12 @@ pub async fn connect(cfg: &ObsConfig) -> Result<ObsSession> {
     let identified = timeout(REQUEST_TIMEOUT, ws.next())
         .await
         .map_err(|_| ObsError::Timeout)?
-        .ok_or_else(|| ObsError::Protocol("нет Identified".into()))?
+        .ok_or_else(|| ObsError::Protocol("no Identified".into()))?
         .map_err(|e| ObsError::Protocol(e.to_string()))?;
     let identified: Value = parse_text(&identified)?;
     if identified["op"].as_i64() != Some(2) {
         return Err(ObsError::Protocol(format!(
-            "ожидался Identified (op 2), получено: {identified}"
+            "expected Identified (op 2), got: {identified}"
         )));
     }
 
@@ -203,8 +180,6 @@ pub async fn connect(cfg: &ObsConfig) -> Result<ObsSession> {
     })
 }
 
-/// Формирует поле `authentication` для Identify; `Null`, если пароль пуст
-/// или сервер не запрашивает auth.
 fn build_auth(password: &str, authentication: &Value) -> Value {
     if password.is_empty() {
         return Value::Null;
@@ -224,9 +199,9 @@ fn build_auth(password: &str, authentication: &Value) -> Value {
 fn parse_text(msg: &Message) -> Result<Value> {
     match msg {
         Message::Text(text) => {
-            serde_json::from_str(text).map_err(|e| ObsError::Protocol(format!("не JSON: {e}")))
+            serde_json::from_str(text).map_err(|e| ObsError::Protocol(format!("not JSON: {e}")))
         }
-        other => Err(ObsError::Protocol(format!("не текстовый кадр: {other:?}"))),
+        other => Err(ObsError::Protocol(format!("not a text frame: {other:?}"))),
     }
 }
 
@@ -236,13 +211,13 @@ async fn run_loop(
     events: mpsc::UnboundedSender<ObsEvent>,
 ) {
     let counter = AtomicU64::new(1);
-    // Соответствие requestId → ожидающий ответа oneshot.
+
     let mut pending: std::collections::HashMap<String, oneshot::Sender<Result<Value>>> =
         std::collections::HashMap::new();
     loop {
         tokio::select! {
             incoming = ws.next() => {
-                let Some(incoming) = incoming else { break; }; // соединение закрыто
+                let Some(incoming) = incoming else { break; };
                 let Ok(msg) = incoming else { break; };
                 if matches!(msg, Message::Close(_)) { break; }
                 if !matches!(msg, Message::Text(_)) { continue; }
@@ -254,7 +229,7 @@ async fn run_loop(
                         }
                     }
                     Some(7) => {
-                        // Ответ на запрос — пробрасываем ожидающему oneshot.
+
                         let request_id = v["d"]["requestId"].as_str().unwrap_or_default().to_owned();
                         if let Some(reply) = pending.remove(&request_id) {
                             let _ = reply.send(map_response(&v["d"]));
@@ -277,18 +252,17 @@ async fn run_loop(
                     let _ = req.reply.send(Err(ObsError::Disconnected));
                     break;
                 }
-                // Ответ придёт в ветке события op 7.
+
                 pending.insert(request_id, req.reply);
             }
         }
     }
-    // Соединение закрыто — отклоняем все ожидающие запросы.
+
     for (_, reply) in pending.drain() {
         let _ = reply.send(Err(ObsError::Disconnected));
     }
 }
 
-/// Превращает `eventData` в `ObsEvent`.
 fn map_event(d: &Value) -> Option<ObsEvent> {
     let event_type = d["eventType"].as_str()?;
     let data = &d["eventData"];
@@ -312,7 +286,6 @@ fn map_event(d: &Value) -> Option<ObsEvent> {
     }
 }
 
-/// Превращает ответ (`op 7`) в `Result<Value>`.
 fn map_response(d: &Value) -> Result<Value> {
     let status = &d["requestStatus"];
     if status["result"].as_bool().unwrap_or(false) {
@@ -322,7 +295,7 @@ fn map_response(d: &Value) -> Result<Value> {
             request_type: d["requestType"].as_str().unwrap_or_default().to_owned(),
             message: status["comment"]
                 .as_str()
-                .unwrap_or("без комментария")
+                .unwrap_or("no comment")
                 .to_owned(),
         })
     }
@@ -395,8 +368,6 @@ mod tests {
 
     #[test]
     fn auth_matches_protocol_example() {
-        // Пример из специикации obs-websocket:
-        // secret = base64(sha256(password + salt)), auth = base64(sha256(secret + challenge))
         let auth = build_auth(
             "supersecret",
             &json!({

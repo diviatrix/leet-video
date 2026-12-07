@@ -1,9 +1,10 @@
-// Мост к Tauri-командам (src-tauri/src/lib.rs).
+
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import type {
   ClipsFile,
   Clip,
   Config,
+  DepsStatus,
   ProjectDto,
   RenderProgress,
   RenderReport,
@@ -29,6 +30,8 @@ export const api = {
   cancelRender: () => invoke<void>("cancel_render"),
   getStartupPath: () => invoke<string | null>("get_startup_path"),
   logError: (message: string) => invoke<void>("log_error", { message }),
+  depsStatus: () => invoke<DepsStatus>("deps_status"),
+  installFfmpeg: () => invoke<string>("install_ffmpeg"),
 };
 
 export { convertFileSrc };

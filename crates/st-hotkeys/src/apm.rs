@@ -1,21 +1,3 @@
-//! Перехват ввода для записи APM (docs/behavior.md → «APM»).
-//!
-//! Опрос клавиатуры и мыши раз в 20 мс (`device_query`), точность ≪ 0.1 с —
-//! порог проекта. Считаются только фронты нажатий (удержание и автоповтор не
-//! засчитываются). Клавиши фильтруются по набору пользователя (`keys`), мышь
-//! фильтров не имеет — считаются клики левой/правой/средней кнопок, колесо не
-//! считается.
-//!
-//! Приватность: опрашивается только то, что включено. Выключенный тоггл
-//! клавиатуры/мыши — устройство вообще не опрашивается; без обоих тогглов
-//! перехват не запускается вовсе (см. docs/behavior.md → «APM»).
-//!
-//! Исключения по приложениям: активное окно опрашивается раз в 500 мс; пока
-//! оно совпадает с `excluded_apps` (подстрока, без учёта регистра), действия
-//! не отправляются. Сопоставление идёт с классом и заголовком окна
-//! (`active_window`); если активное окно определить нельзя, действия считается
-//! (лучше лишние данные, чем пропавшие).
-
 use std::collections::HashSet;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -28,42 +10,35 @@ use tokio::sync::mpsc;
 const POLL_INTERVAL: Duration = Duration::from_millis(20);
 const WINDOW_POLL: Duration = Duration::from_millis(500);
 
-/// Настройки перехвата APM.
 #[derive(Debug, Clone, Default)]
 pub struct ApmSettings {
-    /// Считать нажатия клавиш.
     pub keyboard: bool,
-    /// Считать клики мыши.
+
     pub mouse: bool,
-    /// Отслеживаемые клавиши — коды DOM `KeyboardEvent.code`.
+
     pub keys: HashSet<String>,
-    /// Имена/классы окон, в которых действия игнорируются.
+
     pub excluded_apps: Vec<String>,
 }
 
-/// Действие пользователя.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ApmAction {
-    /// Нажатие клавиши; `code` — код DOM `KeyboardEvent.code`.
     Key { code: String },
-    /// Клик кнопки мыши: 1 — левая, 2 — правая, 3 — средняя.
+
     Mouse { button: u8 },
 }
 
-/// Событие перехваченного действия.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ApmEvent {
     pub action: ApmAction,
 }
 
-/// Хэндл перехвата; остановка — `stop()` или drop.
 pub struct ApmEngine {
     stop: Arc<AtomicBool>,
     join: Option<JoinHandle<()>>,
 }
 
 impl ApmEngine {
-    /// Останавливает перехват и дожидается завершения потока.
     pub fn stop(mut self) {
         self.stop.store(true, Ordering::SeqCst);
         if let Some(join) = self.join.take() {
@@ -81,7 +56,6 @@ impl Drop for ApmEngine {
     }
 }
 
-/// Запускает перехват ввода для APM. Остановка — drop `ApmEngine`.
 pub fn start_apm(settings: ApmSettings) -> (ApmEngine, mpsc::UnboundedReceiver<ApmEvent>) {
     let (tx, rx) = mpsc::unbounded_channel();
     let stop = Arc::new(AtomicBool::new(false));
@@ -96,7 +70,6 @@ pub fn start_apm(settings: ApmSettings) -> (ApmEngine, mpsc::UnboundedReceiver<A
     )
 }
 
-/// Совпадает ли активное окно с исключениями (подстрока, без учёта регистра).
 fn is_excluded(active: &str, patterns: &[String]) -> bool {
     let active = active.to_lowercase();
     patterns
@@ -112,7 +85,7 @@ fn run(settings: ApmSettings, tx: mpsc::UnboundedSender<ApmEvent>, stop: Arc<Ato
         active_window::Watcher::new()
     };
     let mut prev_keys: HashSet<Keycode> = HashSet::new();
-    let mut prev_buttons = [false; 4]; // индексы 1..=3
+    let mut prev_buttons = [false; 4];
     let mut excluded = false;
     let mut next_window_poll = Instant::now();
 
@@ -126,8 +99,6 @@ fn run(settings: ApmSettings, tx: mpsc::UnboundedSender<ApmEvent>, stop: Arc<Ato
             next_window_poll = now + WINDOW_POLL;
         }
 
-        // Устройства опрашиваются только когда включён их учёт — выключенный
-        // тоггл означает, что за устройством вообще не следим.
         let keys: HashSet<Keycode> = if settings.keyboard {
             state.get_keys().into_iter().collect()
         } else {
@@ -153,7 +124,7 @@ fn run(settings: ApmSettings, tx: mpsc::UnboundedSender<ApmEvent>, stop: Arc<Ato
                             },
                         };
                         if tx.send(ev).is_err() {
-                            return; // приёмник закрыт
+                            return;
                         }
                     }
                 }
@@ -175,8 +146,6 @@ fn run(settings: ApmSettings, tx: mpsc::UnboundedSender<ApmEvent>, stop: Arc<Ato
             }
         }
 
-        // Предыдущее состояние обновляем всегда (и в исключённых окнах):
-        // нажатие, начатое в Telegram, не должно засчитаться после переключения.
         prev_keys = keys;
         if let Some(mouse) = &mouse {
             for (button, was) in prev_buttons.iter_mut().enumerate().skip(1) {
@@ -187,11 +156,6 @@ fn run(settings: ApmSettings, tx: mpsc::UnboundedSender<ApmEvent>, stop: Arc<Ato
     }
 }
 
-/// Код клавиши в терминах DOM `KeyboardEvent.code` (см. docs/schema.md → «APM»).
-///
-/// Не все клавиши 104-клавишной раскладки видит опросный бэкенд:
-/// `PrintScreen`, `ScrollLock`, `Pause`, `NumLock`, `ContextMenu` не имеют
-/// представления в `device_query` — их нажатия не считаются ни на одной ОС.
 pub fn key_code(kc: Keycode) -> Option<&'static str> {
     use Keycode::*;
     Some(match kc {
@@ -308,11 +272,6 @@ pub fn key_code(kc: Keycode) -> Option<&'static str> {
     })
 }
 
-// ---------------------------------------------------------------------------
-// Активное окно (для исключений по приложениям)
-// ---------------------------------------------------------------------------
-
-/// Имя активного окна: класс + заголовок.
 #[cfg(not(windows))]
 mod active_window {
     use x11rb::connection::Connection;
@@ -323,7 +282,7 @@ mod active_window {
         conn: RustConnection,
         root: u32,
         atom_active: Atom,
-        /// Свойства окна с именем: `WM_CLASS`, `_NET_WM_NAME`, `WM_NAME`.
+
         atom_names: [Atom; 3],
     }
 
@@ -373,8 +332,7 @@ mod active_window {
                     continue;
                 };
                 let Ok(reply) = cookie.reply() else { continue };
-                // WM_CLASS — два имени через \0, остальное — строки; всё в одну
-                // строку: сопоставление с исключениями идёт по подстроке.
+
                 let text = String::from_utf8_lossy(&reply.value).replace('\0', " ");
                 let text = text.trim();
                 if !text.is_empty() {
@@ -386,7 +344,6 @@ mod active_window {
     }
 }
 
-/// Имя активного окна (Windows: класс + заголовок foreground-окна).
 #[cfg(windows)]
 mod active_window {
     use windows::Win32::UI::WindowsAndMessaging::{
@@ -435,15 +392,13 @@ mod tests {
     fn exclusion_matches_substring_case_insensitive() {
         let patterns = vec!["Telegram".to_string(), "Discord".to_string()];
         assert!(is_excluded("telegram-desktop Telegram", &patterns));
-        assert!(is_excluded("Discord — дружеский чат", &patterns));
+        assert!(is_excluded("Discord — a friendly chat", &patterns));
         assert!(!is_excluded("Steam", &patterns));
         assert!(!is_excluded("anything", &[]));
     }
 
     #[test]
     fn presets_only_use_capturable_codes() {
-        // Все клавиши профилей обязаны быть видны перехвату: сверяем с полным
-        // набором кодов, который умеет опрашивать бэкенд (все Keycode).
         let known: HashSet<&str> = [
             Keycode::Key0,
             Keycode::Key1,
@@ -564,7 +519,7 @@ mod tests {
             .iter()
             .chain(st_core::APM_PRESET_MOBA)
         {
-            assert!(known.contains(code), "клавиша {code} не видна перехвату");
+            assert!(known.contains(code), "key {code} is not visible to capture");
         }
     }
 }

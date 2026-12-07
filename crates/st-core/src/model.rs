@@ -1,20 +1,9 @@
-//! Модели данных stream-tracker.
-//!
-//! Источник истины по форматам — `docs/schema.md`. Любое изменение полей или их
-//! семантики сначала фиксируется там (см. правило актуализации доков).
-
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-/// Текущая версия всех JSON-схем проекта.
 pub const SCHEMA_VERSION: u32 = 1;
 
-// ---------------------------------------------------------------------------
-// config.json
-// ---------------------------------------------------------------------------
-
-/// Подключение к obs-websocket v5.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ObsConfig {
     pub host: String,
@@ -32,20 +21,15 @@ impl Default for ObsConfig {
     }
 }
 
-/// Определение флага: хоткей + эмодзи + имя.
-///
-/// Маркеры ссылаются на `id` (стабильный), а не на `name` — переименование
-/// флага не ломает старые данные.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct FlagDef {
     pub id: String,
     pub name: String,
     pub emoji: String,
-    /// Комбинация вида `Ctrl+Alt+1`; пусто — хоткей не назначен.
+
     pub hotkey: String,
 }
 
-/// Кодек экспорта.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "lowercase")]
 pub enum Codec {
@@ -54,7 +38,6 @@ pub enum Codec {
     H265,
 }
 
-/// Контейнер выходного файла.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "lowercase")]
 pub enum Container {
@@ -63,17 +46,14 @@ pub enum Container {
     Mkv,
 }
 
-/// Настройки экспорта клипов.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ExportConfig {
-    /// Каталог экспорта; пусто = `<каталог видео>/clips`.
     pub dir: String,
     pub codec: Codec,
-    /// Качество ре-энкода, 0..=100: 0 — 1000 кбит/с, 100 — битрейт источника.
-    /// Итоговый битрейт = `1000 + (битрейт источника - 1000) * quality / 100`.
+
     pub quality: u8,
     pub container: Container,
-    /// Stream copy: быстро, но граница клипа сдвигается до ключевого кадра.
+
     pub fast_copy: bool,
 }
 
@@ -89,10 +69,6 @@ impl Default for ExportConfig {
     }
 }
 
-/// Профиль набора клавиш APM.
-///
-/// `fps`/`moba` — готовые наборы (см. docs/schema.md → «APM»); `custom` —
-/// набор, отмеченный пользователем вручную.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "lowercase")]
 pub enum ApmKeyProfile {
@@ -102,7 +78,6 @@ pub enum ApmKeyProfile {
     Moba,
 }
 
-/// Клавиши профиля `fps`: WASD, Ctrl, Shift, Space, Tab, E, F.
 pub const APM_PRESET_FPS: &[&str] = &[
     "KeyW",
     "KeyA",
@@ -118,7 +93,6 @@ pub const APM_PRESET_FPS: &[&str] = &[
     "KeyF",
 ];
 
-/// Клавиши профиля `moba`: QWERTASFG, Alt, Ctrl, Space, Tab.
 pub const APM_PRESET_MOBA: &[&str] = &[
     "KeyQ",
     "KeyW",
@@ -138,7 +112,6 @@ pub const APM_PRESET_MOBA: &[&str] = &[
 ];
 
 impl ApmKeyProfile {
-    /// Готовый набор клавиш профиля; `custom` — нет (набор пользователя).
     pub fn keys(self) -> Option<&'static [&'static str]> {
         match self {
             ApmKeyProfile::Custom => None,
@@ -148,21 +121,16 @@ impl ApmKeyProfile {
     }
 }
 
-/// Настройки записи APM (`config.json` → `apm`).
-///
-/// Клавиши фильтруются по `keys`; мышь фильтров не имеет — считаются все
-/// клики (когда `mouse` включён).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ApmConfig {
-    /// Считать нажатия клавиш.
     pub keyboard: bool,
-    /// Считать клики мыши.
+
     pub mouse: bool,
-    /// Имена/классы окон (подстрока, без учёта регистра), в которых действия не считаются.
+
     pub excluded_apps: Vec<String>,
-    /// Профиль набора клавиш.
+
     pub key_profile: ApmKeyProfile,
-    /// Отслеживаемые клавиши — коды клавиш DOM `KeyboardEvent.code`.
+
     pub keys: Vec<String>,
 }
 
@@ -178,16 +146,39 @@ impl Default for ApmConfig {
     }
 }
 
-/// `config.json`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum Language {
+    #[default]
+    En,
+    Ru,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct UiConfig {
+    pub language: Language,
+}
+
+impl Default for UiConfig {
+    fn default() -> Self {
+        Self {
+            language: Language::En,
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Config {
     pub version: u32,
     pub obs: ObsConfig,
     pub flags: Vec<FlagDef>,
     pub export: ExportConfig,
-    /// Запись APM; у старых конфигов поля нет — берётся дефолт.
+
     #[serde(default)]
     pub apm: ApmConfig,
+
+    #[serde(default)]
+    pub ui: UiConfig,
 }
 
 impl Default for Config {
@@ -197,42 +188,35 @@ impl Default for Config {
             obs: ObsConfig::default(),
             flags: vec![FlagDef {
                 id: "mark".into(),
-                name: "Метка".into(),
+                name: "Mark".into(),
                 emoji: "🚩".into(),
                 hotkey: "Ctrl+Alt+M".into(),
             }],
             export: ExportConfig::default(),
             apm: ApmConfig::default(),
+            ui: UiConfig::default(),
         }
     }
 }
 
 impl Config {
-    /// Ищет флаг по id.
     pub fn flag(&self, id: &str) -> Option<&FlagDef> {
         self.flags.iter().find(|f| f.id == id)
     }
 }
 
-// ---------------------------------------------------------------------------
-// <stem>.json — таймлайн
-// ---------------------------------------------------------------------------
-
-/// Источник таймлайна.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum SourceKind {
-    /// Запись видео — таймкоды от старта активного времени записи.
     Recording,
-    /// Стрим без записи — таймкоды от старта стрима.
+
     Stream,
 }
 
-/// `source` таймлайна.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SourceInfo {
     pub kind: SourceKind,
-    /// Имя видеофайла; null для стрима без записи.
+
     #[serde(default)]
     pub video_file: Option<String>,
     #[serde(default)]
@@ -241,13 +225,12 @@ pub struct SourceInfo {
     pub recording_started_at: Option<DateTime<Utc>>,
 }
 
-/// Маркер-флаг на таймлайне.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Marker {
     pub id: Uuid,
-    /// Таймкод, сек от начала активного времени (паузы исключены).
+
     pub t: f64,
-    /// **id** флага из `config.json` (не имя).
+
     pub flag: String,
     #[serde(default)]
     pub note: String,
@@ -266,23 +249,20 @@ impl Marker {
     }
 }
 
-/// Сэмпл APM: число действий за секунду, начиная с `t`.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct ApmSample {
-    /// Начало секунды, сек от начала активного времени (как у маркеров).
     pub t: f64,
-    /// Число действий (нажатия клавиш + клики мыши) за секунду `[t, t+1)`.
+
     pub n: u32,
 }
 
-/// `<stem>.json` — таймлайн сессии.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Timeline {
     pub version: u32,
     pub created: DateTime<Utc>,
     pub source: SourceInfo,
     pub markers: Vec<Marker>,
-    /// Сэмплы APM, отсортированы по `t`, без дублей (см. docs/schema.md).
+
     #[serde(default)]
     pub apm: Vec<ApmSample>,
 }
@@ -298,7 +278,6 @@ impl Timeline {
         }
     }
 
-    /// Добавляет маркер, сохраняя сортировку по `t`.
     pub fn add_marker(&mut self, marker: Marker) {
         let pos = self
             .markers
@@ -308,28 +287,21 @@ impl Timeline {
         self.markers.insert(pos, marker);
     }
 
-    /// Вставляет или обновляет маркер по `id`, сохраняя сортировку по `t`.
     pub fn upsert_marker(&mut self, marker: Marker) {
         self.markers.retain(|m| m.id != marker.id);
         self.add_marker(marker);
     }
 
-    /// Удаляет маркер по `id`. Возвращает `true`, если маркер был.
     pub fn remove_marker(&mut self, id: Uuid) -> bool {
         let before = self.markers.len();
         self.markers.retain(|m| m.id != id);
         self.markers.len() != before
     }
 
-    /// Сортирует маркеры по `t` (стабильно, одинаковые `t` не переставляет).
     pub fn sort_markers(&mut self) {
         self.markers.sort_by(|a, b| a.t.total_cmp(&b.t));
     }
 
-    /// Вставляет или заменяет сэмпл APM по `t`, сохраняя сортировку.
-    ///
-    /// Трекер пишет закрытые секунды — счётчик финален, повторная запись
-    /// той же секунды заменяет значение, а не суммирует.
     pub fn upsert_apm(&mut self, sample: ApmSample) {
         match self.apm.binary_search_by(|s| s.t.total_cmp(&sample.t)) {
             Ok(i) => self.apm[i] = sample,
@@ -338,17 +310,6 @@ impl Timeline {
     }
 }
 
-/// Слияние при сохранении из редактора: см. docs/behavior.md → «Конфликт правок».
-///
-/// * `editor` — состояние редактора (авторитетно для правок и удалений);
-/// * `disk` — то, что сейчас лежит на диске (пишет и трекер);
-/// * `known_ids` — id маркеров, которые редактор видел на момент загрузки.
-///
-/// Маркеры с диска, которых редактор не видел (`known_ids`), — добавленные трекером
-/// после загрузки: они сохраняются. Всё остальное берётся из `editor`.
-///
-/// Сэмплы APM редактор не правит: значения с диска (пишет трекер) вытесняют
-/// устаревшие копии редактора, сэмплы, которых нет на диске, сохраняются.
 pub fn merge_timeline_on_save(
     editor: &Timeline,
     disk: Option<Timeline>,
@@ -369,11 +330,6 @@ pub fn merge_timeline_on_save(
     merged
 }
 
-// ---------------------------------------------------------------------------
-// <stem>.clips.json — очередь клипов
-// ---------------------------------------------------------------------------
-
-/// Прямоугольник кропа в пикселях исходника.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Crop {
     pub x: u32,
@@ -382,24 +338,23 @@ pub struct Crop {
     pub h: u32,
 }
 
-/// Клип в очереди на рендер.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Clip {
     pub id: Uuid,
     pub name: String,
-    /// Начало клипа, сек.
+
     #[serde(rename = "in")]
     pub in_point: f64,
-    /// Конец клипа, сек; `out > in`.
+
     #[serde(rename = "out")]
     pub out_point: f64,
-    /// Кроп; null = весь кадр.
+
     #[serde(default)]
     pub crop: Option<Crop>,
-    /// Опциональная привязка к флагу.
+
     #[serde(default)]
     pub flag: Option<String>,
-    /// false = пропустить при рендере.
+
     #[serde(default = "default_true")]
     pub enabled: bool,
 }
@@ -426,7 +381,6 @@ impl Clip {
     }
 }
 
-/// `<stem>.clips.json` — очередь клипов.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ClipsFile {
     pub version: u32,
@@ -490,16 +444,15 @@ mod tests {
         };
         let m_seen = Marker::new(1.0, "a");
         let m_deleted = Marker::new(2.0, "b");
-        let m_new = Marker::new(3.0, "c"); // добавлен трекером после загрузки
+        let m_new = Marker::new(3.0, "c");
 
         let known: std::collections::HashSet<Uuid> =
             [m_seen.id, m_deleted.id].into_iter().collect();
 
         let mut editor = Timeline::new(source.clone());
         let mut edited = m_seen.clone();
-        edited.t = 100.0; // правка редактора
+        edited.t = 100.0;
         editor.upsert_marker(edited);
-        // m_deleted удалён редактором
 
         let mut disk = Timeline::new(source);
         disk.add_marker(m_seen.clone());
@@ -512,7 +465,7 @@ mod tests {
         assert!(ids.contains(&m_seen.id));
         assert!(ids.contains(&m_new.id));
         assert!(!ids.contains(&m_deleted.id));
-        assert_eq!(merged.markers[0].t, 3.0); // сортировка по t
+        assert_eq!(merged.markers[0].t, 3.0);
         assert_eq!(merged.markers[1].t, 100.0);
     }
 
@@ -525,19 +478,19 @@ mod tests {
             recording_started_at: None,
         };
         let mut editor = Timeline::new(source.clone());
-        // устаревшая копия секунды 10 (трекер дописал больше)
+
         editor.upsert_apm(ApmSample { t: 10.0, n: 2 });
-        editor.upsert_apm(ApmSample { t: 30.0, n: 7 }); // только у редактора
+        editor.upsert_apm(ApmSample { t: 30.0, n: 7 });
 
         let mut disk = Timeline::new(source);
         disk.upsert_apm(ApmSample { t: 10.0, n: 5 });
-        disk.upsert_apm(ApmSample { t: 20.0, n: 1 }); // добавлен трекером
+        disk.upsert_apm(ApmSample { t: 20.0, n: 1 });
 
         let merged = merge_timeline_on_save(&editor, Some(disk), &std::collections::HashSet::new());
         assert_eq!(
             merged.apm,
             vec![
-                ApmSample { t: 10.0, n: 5 }, // значение диска вытесняет
+                ApmSample { t: 10.0, n: 5 },
                 ApmSample { t: 20.0, n: 1 },
                 ApmSample { t: 30.0, n: 7 },
             ]
@@ -554,7 +507,7 @@ mod tests {
         });
         tl.upsert_apm(ApmSample { t: 2.0, n: 1 });
         tl.upsert_apm(ApmSample { t: 1.0, n: 3 });
-        tl.upsert_apm(ApmSample { t: 2.0, n: 9 }); // замена, не сумма
+        tl.upsert_apm(ApmSample { t: 2.0, n: 9 });
         assert_eq!(
             tl.apm,
             vec![ApmSample { t: 1.0, n: 3 }, ApmSample { t: 2.0, n: 9 }]
@@ -563,7 +516,6 @@ mod tests {
 
     #[test]
     fn timeline_serde_matches_schema_doc() {
-        // Пример из docs/schema.md (поля in/out, даты RFC3339, version).
         let json = r#"{
           "version": 1,
           "created": "2025-06-11T20:30:00Z",
@@ -596,7 +548,7 @@ mod tests {
             tl.apm,
             vec![ApmSample { t: 123.0, n: 4 }, ApmSample { t: 124.0, n: 11 }]
         );
-        // round-trip: повторная сериализация даёт валидный JSON с теми же данными
+
         let back: Timeline = serde_json::from_str(&serde_json::to_string(&tl).unwrap()).unwrap();
         assert_eq!(tl, back);
     }
@@ -650,7 +602,6 @@ mod tests {
 
     #[test]
     fn config_without_apm_gets_defaults() {
-        // Старый конфиг (без apm) читается и получает дефолт записи APM.
         let json = r#"{
           "version": 1,
           "obs": { "host": "localhost", "port": 4455, "password": "" },

@@ -41,7 +41,9 @@
     "linux": {
       "appimage": {
         "files": {
-          "usr/lib/gstreamer-1.0": "gstreamer-plugins"
+          "usr/lib/gstreamer-1.0": "gstreamer-plugins",
+          "usr/bin/ffmpeg": "ffmpeg-bin/ffmpeg",
+          "usr/bin/ffprobe": "ffmpeg-bin/ffprobe"
         }
       },
       "deb": {

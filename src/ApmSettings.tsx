@@ -1,22 +1,21 @@
-// Вкладка «APM» настроек: тогглы мыши/клавиатуры, таблица исключённых
-// приложений (Telegram/Discord по умолчанию — их можно удалять) и кнопка
-// «Клавиши» — окно с 104-клавишной клавиатурой и профилями (KeyboardPicker).
 import { useState } from "react";
+import type { TFn } from "./i18n";
 import KeyboardPicker from "./KeyboardPicker";
 import type { ApmConfig, ApmKeyProfile } from "./types";
 
 interface Props {
+  t: TFn;
   apm: ApmConfig;
   onChange: (apm: ApmConfig) => void;
 }
 
 const PROFILE_NAME: Record<ApmKeyProfile, string> = {
-  custom: "кастомный",
-  fps: "FPS",
-  moba: "MOBA",
+  custom: "apm.profile_custom",
+  fps: "apm.profile_fps",
+  moba: "apm.profile_moba",
 };
 
-export default function ApmSettings({ apm, onChange }: Props) {
+export default function ApmSettings({ t, apm, onChange }: Props) {
   const [pickerOpen, setPickerOpen] = useState(false);
   const [newApp, setNewApp] = useState("");
 
@@ -30,7 +29,7 @@ export default function ApmSettings({ apm, onChange }: Props) {
 
   return (
     <section>
-      <h3>APM (запись действий в таймлайн)</h3>
+      <h3>{t("apm.title")}</h3>
       <div className="form-row">
         <label className="switch">
           <input
@@ -39,7 +38,7 @@ export default function ApmSettings({ apm, onChange }: Props) {
             onChange={(e) => onChange({ ...apm, keyboard: e.target.checked })}
           />
           <span className="switch-track" />
-          Клавиатура
+          {t("apm.keyboard")}
         </label>
         <label className="switch">
           <input
@@ -48,14 +47,12 @@ export default function ApmSettings({ apm, onChange }: Props) {
             onChange={(e) => onChange({ ...apm, mouse: e.target.checked })}
           />
           <span className="switch-track" />
-          Мышь
+          {t("apm.mouse")}
         </label>
       </div>
 
-      <h4>Исключённые приложения</h4>
-      <p className="dim">
-        Действия в окнах этих приложений не считаются (сопоставление по классу и заголовку окна).
-      </p>
+      <h4>{t("apm.excluded")}</h4>
+      <p className="dim">{t("apm.excluded_hint")}</p>
       <table className="app-table">
         <tbody>
           {apm.excluded_apps.map((app, i) => (
@@ -64,7 +61,7 @@ export default function ApmSettings({ apm, onChange }: Props) {
               <td className="cell-btn">
                 <button
                   className="icon-btn"
-                  title="Убрать из исключений"
+                  title={t("apm.remove")}
                   onClick={() =>
                     onChange({ ...apm, excluded_apps: apm.excluded_apps.filter((_, j) => j !== i) })
                   }
@@ -76,7 +73,7 @@ export default function ApmSettings({ apm, onChange }: Props) {
           ))}
           {apm.excluded_apps.length === 0 && (
             <tr>
-              <td className="dim">список пуст</td>
+              <td className="dim">{t("apm.empty_list")}</td>
               <td />
             </tr>
           )}
@@ -84,7 +81,7 @@ export default function ApmSettings({ apm, onChange }: Props) {
       </table>
       <div className="form-row">
         <input
-          placeholder="имя приложения"
+          placeholder={t("app_placeholder")}
           value={newApp}
           onChange={(e) => setNewApp(e.target.value)}
           onKeyDown={(e) => {
@@ -92,26 +89,28 @@ export default function ApmSettings({ apm, onChange }: Props) {
           }}
         />
         <button type="button" onClick={addApp}>
-          Добавить
+          {t("apm.add")}
         </button>
       </div>
 
-      <h4>Клавиши</h4>
+      <h4>{t("apm.keys")}</h4>
       <div className="form-row">
         <button type="button" onClick={() => setPickerOpen(true)}>
-          Клавиши
+          {t("apm.keys_button")}
         </button>
         <span className="dim">
-          профиль: {PROFILE_NAME[apm.key_profile]} · отслеживается клавиш: {apm.keys.length}
+          {t("apm.keys_summary", t(PROFILE_NAME[apm.key_profile]), apm.keys.length)}
         </span>
       </div>
-      <p className="dim">
-        Мышь считается всегда целиком (все клики, кроме колеса) — профили и список клавиш
-        применяются только к клавиатуре.
-      </p>
+      <p className="dim">{t("apm.mouse_hint")}</p>
 
       {pickerOpen && (
-        <KeyboardPicker apm={apm} onChange={onChange} onClose={() => setPickerOpen(false)} />
+        <KeyboardPicker
+          t={t}
+          apm={apm}
+          onChange={onChange}
+          onClose={() => setPickerOpen(false)}
+        />
       )}
     </section>
   );

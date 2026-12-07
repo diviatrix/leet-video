@@ -1,9 +1,10 @@
-// Список маркеров: переход по клику, правка таймкода/флага/подписи, удаление.
 import { useState } from "react";
+import type { TFn } from "./i18n";
 import type { FlagDef, Marker } from "./types";
 import { fmtHms, parseHms } from "./time";
 
 interface Props {
+  t: TFn;
   markers: Marker[];
   flags: FlagDef[];
   selectedId: string | null;
@@ -15,7 +16,7 @@ interface Props {
 }
 
 export default function MarkerList(props: Props) {
-  const { markers, flags, selectedId } = props;
+  const { t, markers, flags, selectedId } = props;
   const [timeDraft, setTimeDraft] = useState<Record<string, string>>({});
 
   const flagById = new Map(flags.map((f) => [f.id, f]));
@@ -23,11 +24,11 @@ export default function MarkerList(props: Props) {
   return (
     <div className="panel">
       <div className="panel-head">
-        <span>🚩 Маркеры ({markers.length})</span>
-        <button onClick={props.onAdd}>+ в текущей позиции</button>
+        <span>{t("markers.title", markers.length)}</span>
+        <button onClick={props.onAdd}>{t("markers.add")}</button>
       </div>
       <div className="panel-body">
-        {markers.length === 0 && <div className="dim pad">Маркеров нет. Поставьте флаг хоткеем или кнопкой.</div>}
+        {markers.length === 0 && <div className="dim pad">{t("markers.empty")}</div>}
         {markers.map((m) => {
           const flag = flagById.get(m.flag);
           const known = Boolean(flag);
@@ -46,14 +47,14 @@ export default function MarkerList(props: Props) {
                 value={timeDraft[m.id] ?? fmtHms(m.t)}
                 onChange={(e) => setTimeDraft((d) => ({ ...d, [m.id]: e.target.value }))}
                 onBlur={(e) => {
-                  const t = parseHms(e.target.value);
-                  if (t === null) {
+                  const parsed = parseHms(e.target.value);
+                  if (parsed === null) {
                     setTimeDraft((d) => {
                       const { [m.id]: _drop, ...rest } = d;
                       return rest;
                     });
                   } else {
-                    props.onPatch(m.id, { t });
+                    props.onPatch(m.id, { t: parsed });
                     setTimeDraft((d) => {
                       const { [m.id]: _drop, ...rest } = d;
                       return rest;
@@ -67,7 +68,7 @@ export default function MarkerList(props: Props) {
                 onClick={(e) => e.stopPropagation()}
                 onChange={(e) => props.onPatch(m.id, { flag: e.target.value })}
               >
-                {!known && <option value="">? (флаг удалён)</option>}
+                {!known && <option value="">{t("markers.deleted_flag")}</option>}
                 {flags.map((f) => (
                   <option key={f.id} value={f.id}>
                     {f.emoji} {f.name}
@@ -76,14 +77,14 @@ export default function MarkerList(props: Props) {
               </select>
               <input
                 className="note-input"
-                placeholder="подпись"
+                placeholder={t("markers.note")}
                 value={m.note}
                 onClick={(e) => e.stopPropagation()}
                 onChange={(e) => props.onPatch(m.id, { note: e.target.value })}
               />
               <button
                 className="icon-btn"
-                title="Удалить маркер"
+                title={t("markers.delete")}
                 onClick={(e) => {
                   e.stopPropagation();
                   props.onDelete(m.id);

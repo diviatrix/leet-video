@@ -1,26 +1,19 @@
-// Ручная проверка системного хэндлера хоткеев (docs/behavior.md → «Хоткеи»).
-//
-// Запуск: `cargo run -p st-hotkeys --example portal_probe`
-// Регистрирует `Ctrl+Alt+P` (при первом запуске DE покажет диалог согласия),
-// печатает фактически зарегистрированные триггеры и срабатывания.
-// Выход — Ctrl+C.
-
 use st_hotkeys::{parse_combo, start, support};
 
 fn main() {
     println!("support = {:?}", support());
-    let combo = parse_combo("Ctrl+Alt+P").expect("корректная комбинация");
+    let combo = parse_combo("Ctrl+Alt+P").expect("valid combination");
     let (_engine, mut rx) = match start(
         vec![("probe".to_string(), combo)],
         Some("dev.streamtracker.app".into()),
     ) {
         Ok(started) => started,
         Err(e) => {
-            eprintln!("не удалось стартовать: {e}");
+            eprintln!("failed to start: {e}");
             std::process::exit(1);
         }
     };
-    println!("ожидаю Ctrl+Alt+P... (Ctrl+C — выход)");
+    println!("waiting for Ctrl+Alt+P... (Ctrl+C to quit)");
     let rt = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()

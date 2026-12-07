@@ -1,5 +1,4 @@
-// Типы фронтенда. Зеркало docs/schema.md (модели st-core) — при изменении
-// схем править оба места.
+
 
 export interface ObsConfig {
   host: string;
@@ -17,23 +16,28 @@ export interface FlagDef {
 export interface ExportConfig {
   dir: string;
   codec: "h264" | "h265";
-  /** Качество ре-энкода 0..100: 0 — 1000 кбит/с, 100 — битрейт источника. */
+
   quality: number;
   container: "mp4" | "mkv";
   fast_copy: boolean;
 }
 
-/** Профиль набора клавиш APM (см. docs/schema.md → «APM»). */
 export type ApmKeyProfile = "custom" | "fps" | "moba";
 
 export interface ApmConfig {
   keyboard: boolean;
   mouse: boolean;
-  /** Имена/классы окон (подстрока), в которых действия не считаются. */
+
   excluded_apps: string[];
   key_profile: ApmKeyProfile;
-  /** Клавиши — коды DOM KeyboardEvent.code. */
+
   keys: string[];
+}
+
+export type Language = "en" | "ru";
+
+export interface UiConfig {
+  language: Language;
 }
 
 export interface Config {
@@ -42,6 +46,7 @@ export interface Config {
   flags: FlagDef[];
   export: ExportConfig;
   apm: ApmConfig;
+  ui: UiConfig;
 }
 
 export type SourceKind = "recording" | "stream";
@@ -61,7 +66,6 @@ export interface Marker {
   updated: string;
 }
 
-/** Сэмпл APM: число действий за секунду [t, t+1). */
 export interface ApmSample {
   t: number;
   n: number;
@@ -114,11 +118,11 @@ export interface TrackerStatus {
   markers_written: number;
   hotkeys_active: boolean;
   hotkeys_supported: boolean;
-  /** "опрос" | "системный портал" | "—" */
+
   hotkeys_backend: string;
-  /** Идёт ли запись APM (перехват ввода запущен). */
+
   apm_active: boolean;
-  /** Всего действий APM за текущую сессию. */
+
   apm_actions: number;
   error: string | null;
 }
@@ -135,4 +139,12 @@ export interface RenderReport {
   outputs: string[];
   errors: [string, string][];
   cancelled: boolean;
+}
+
+export interface DepsStatus {
+  ffmpeg: boolean;
+  ffmpeg_path: string | null;
+  os: "windows" | "linux" | "other";
+  packaging: "appimage" | "other";
+  distro: string;
 }

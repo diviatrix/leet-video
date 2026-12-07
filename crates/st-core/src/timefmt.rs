@@ -1,9 +1,3 @@
-//! Форматирование и разбор таймкодов.
-//!
-//! Канонический формат отображения — `HH:MM:SS.mmm`. При разборе принимаются
-//! `SS(.mmm)`, `MM:SS(.mmm)`, `HH:MM:SS(.mmm)` (см. docs/schema.md → «Время»).
-
-/// Форматирует секунды в `HH:MM:SS.mmm`.
 pub fn format_hms(seconds: f64) -> String {
     let total_ms = (seconds.max(0.0) * 1000.0).round() as u64;
     let ms = total_ms % 1000;
@@ -14,20 +8,19 @@ pub fn format_hms(seconds: f64) -> String {
     format!("{h:02}:{m:02}:{s:02}.{ms:03}")
 }
 
-/// Разбирает таймкод в секунды. Принимает `SS(.mmm)`, `MM:SS(.mmm)`, `HH:MM:SS(.mmm)`.
 pub fn parse_hms(input: &str) -> Result<f64, String> {
     let input = input.trim();
     if input.is_empty() {
-        return Err("пустой таймкод".into());
+        return Err("empty timecode".into());
     }
     let mut parts: Vec<f64> = Vec::new();
     for part in input.split(':') {
         let part = part.trim();
         let v: f64 = part
             .parse()
-            .map_err(|_| format!("не число в таймкоде: '{part}'"))?;
+            .map_err(|_| format!("not a number in timecode: '{part}'"))?;
         if v < 0.0 {
-            return Err(format!("отрицательная компонента: '{part}'"));
+            return Err(format!("negative component: '{part}'"));
         }
         parts.push(v);
     }
@@ -35,7 +28,7 @@ pub fn parse_hms(input: &str) -> Result<f64, String> {
         1 => parts[0],
         2 => parts[0] * 60.0 + parts[1],
         3 => parts[0] * 3600.0 + parts[1] * 60.0 + parts[2],
-        n => return Err(format!("слишком много компонент: {n}")),
+        n => return Err(format!("too many components: {n}")),
     };
     Ok(seconds)
 }
