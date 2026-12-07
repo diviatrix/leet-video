@@ -1,0 +1,115 @@
+# PKGBUILD для Arch Linux (x86_64).
+#
+# Сборка и установка (из каталога packaging/arch):
+#   makepkg -si
+#
+# Источник — рабочее дерево репозитория ($startdir/../..), а не git-клон:
+# репозиторий приватный, а makepkg принудительно игнорирует ~/.gitconfig
+# (GIT_CONFIG_GLOBAL=/dev/null в libmakepkg/source/git.sh) и креды из
+# credential.helper не видит. Поэтому собирается текущее состояние рабочего
+# каталога (включая незакоммиченные правки) — версия берётся из git.
+#
+# В отличие от AppImage/deb, GStreamer-плагины не вшиваются: медиастек берётся
+# из системных пакетов (gst-plugins-*, gst-libav). Вшитым остаётся только
+# плагин `asset://` (его нет в системе) — он кладётся в
+# /usr/lib/stream-tracker/gstreamer-plugins, откуда его находит
+# setup_gstreamer_plugins() (src-tauri/src/lib.rs).
+#
+# При публикации репозитория/тегов перейти на канонический вариант:
+# source=("stream-tracker::git+https://git.hole.icu/1337.plus/stream-tracker.git#tag=vX.Y.Z").
+
+pkgname=stream-tracker-git
+pkgver=0.1.0.r2.g8f145e0
+pkgrel=1
+pkgdesc="Трекер стримов: клипы OBS, таймлайн, экспорт"
+arch=('x86_64')
+url="https://git.hole.icu/1337.plus/stream-tracker"
+license=('MIT')
+depends=(
+  'webkit2gtk-4.1'
+  'gtk3'
+  'gstreamer'
+  'gst-plugins-base'
+  'gst-plugins-good'
+  'gst-plugins-bad'
+  'gst-libav'
+  'libayatana-appindicator'
+  'hicolor-icon-theme'
+)
+optdepends=(
+  'ffmpeg: экспорт клипов'
+  'obs-studio: интеграция с записью OBS (obs-websocket встроен в OBS 28+)'
+)
+makedepends=(
+  'cargo'
+  'nodejs'
+  'npm'
+  'pkgconf'
+  'glib2'
+  'gtk3'
+  'webkit2gtk-4.1'
+  'libsoup3'
+  'libayatana-appindicator'
+)
+source=(
+  "libgsttauriasset-x86_64.so::https://github.com/tauri-apps/tauri-gstreamer-plugin/releases/download/gst-plugin-tauri-v0.0.2/libgsttauriasset-x86_64.so"
+  'stream-tracker.desktop'
+)
+sha256sums=(
+  '7e94585bd146e20022df4fee574f10967840bae9ded3b5099a13b182cdb0d2f8'
+  'cdd2bb22ea97890716e202a9bea2d0b4ca9fd64c6b3517f242679ec6ba43c532'
+)
+
+# Корень репозитория: PKGBUILD живёт в packaging/arch/.
+_repo_root="$startdir/../.."
+
+pkgver() {
+  local tag
+  if tag=$(git -C "$_repo_root" describe --long --tags 2>/dev/null); then
+    # vX.Y.Z-N-gHASH → X.Y.Z.rN.gHASH
+    printf '%s' "$tag" | sed 's/^v//;s/-/.r/;s/-/./g'
+  else
+    printf "0.1.0.r%s.g%s" \
+      "$(git -C "$_repo_root" rev-list --count HEAD)" \
+      "$(git -C "$_repo_root" rev-parse --short HEAD)"
+  fi
+}
+
+prepare() {
+  # node_modules и crates.io качаются из сети (при первом запуске); версии
+  # зафиксированы package-lock.json и Cargo.lock. Кэши общие с dev-сборкой.
+  cd "$_repo_root"
+  npm ci
+  cargo fetch --locked
+}
+
+build() {
+  cd "$_repo_root"
+  # tsc + vite → dist/; каталог вшивается в бинарь при компиляции Tauri-контекста,
+  # поэтому фронтенд собирается ДО cargo. target/ переиспользуется инкрементально.
+  npm run build
+  cargo build --frozen --release --package stream-tracker-app
+}
+
+package() {
+  cd "$_repo_root"
+
+  install -Dm755 target/release/stream-tracker-app \
+    "$pkgdir/usr/bin/stream-tracker-app"
+
+  # Плагин asset://: воспроизведение медиа по tauri-протоколу (см. комментарий
+  # в начале файла про каталог поиска плагинов).
+  install -Dm644 "$srcdir/libgsttauriasset-x86_64.so" \
+    "$pkgdir/usr/lib/stream-tracker/gstreamer-plugins/libgsttauriasset.so"
+
+  install -Dm644 "$srcdir/stream-tracker.desktop" \
+    "$pkgdir/usr/share/applications/stream-tracker.desktop"
+
+  # Иконки в hicolor; имя = stream-tracker-app (см. Icon= в .desktop).
+  install -Dm644 src-tauri/icons/32x32.png \
+    "$pkgdir/usr/share/icons/hicolor/32x32/apps/stream-tracker-app.png"
+  install -Dm644 src-tauri/icons/128x128.png \
+    "$pkgdir/usr/share/icons/hicolor/128x128/apps/stream-tracker-app.png"
+  install -Dm644 "src-tauri/icons/128x128@2x.png" \
+    "$pkgdir/usr/share/icons/hicolor/256x256/apps/stream-tracker-app.png"
+}

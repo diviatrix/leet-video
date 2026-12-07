@@ -1,0 +1,5 @@
+# Артефакты makepkg и кэшированные источники (не коммитятся)
+src/
+pkg/
+*.pkg.tar.zst
+libgsttauriasset-x86_64.so

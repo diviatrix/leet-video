@@ -11,7 +11,7 @@
 | Таймлайн | свой canvas-компонент | зум/пан/флаги — готовых либ под такой таймлайн нет |
 | Превью видео | HTML5 `<video>` | точность до кадра при перемотке, порог проекта — 0.1 с |
 | Экспорт | ffmpeg CLI sidecar (вызов процессом) | не линкуем ffmpeg: лицензия (GPL-сборки) не заражает код, обновляется независимо |
-| Упаковка | Windows: NSIS/MSI; Linux: AppImage, .deb | macOS отложен |
+| Упаковка | Windows: NSIS/MSI; Linux: AppImage, .deb, pacman (packaging/arch/PKGBUILD) | macOS отложен |
 
 ## Компоненты (cargo workspace)
 
@@ -96,7 +96,10 @@ stream-tracker/
   и кладём в `usr/lib/gstreamer-1.0` бандла — GStreamer ищет плагины
   относительно расположения libgstreamer (relocated), поэтому env не требуется.
   В AppImage это самодостаточно; deb объявляет зависимости на
-  `gstreamer1.0-{plugins-base,good,libav}`.
+  `gstreamer1.0-{plugins-base,good,libav}`. В pacman-пакете (packaging/arch)
+  медиастек — системные `gst-plugins-{base,good,bad}` + `gst-libav`, вшивается
+  только плагин `asset://` (кладётся в `/usr/lib/stream-tracker/gstreamer-plugins`,
+  каталог находит `setup_gstreamer_plugins()` в src-tauri/src/lib.rs).
 - **Remux в OBS**: при «авто-перекодировании в mp4» запись идёт в `.mkv`, файл становится
   `.mp4`. Сопоставление по stem (имя без расширения), не по полному имени.
 - **Точность экспорта**: stream copy режет по ключевым кадрам (2–10 с). Точная граница

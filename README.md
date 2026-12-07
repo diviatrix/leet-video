@@ -22,6 +22,7 @@ crates/st-hotkeys/  # глобальные хоткеи
 crates/st-export/   # рендер клипов через ffmpeg (sidecar)
 src-tauri/          # Tauri-приложение (трей + мост для UI)
 src/                # фронтенд (React + TypeScript + Vite)
+packaging/arch/     # PKGBUILD для Arch Linux (pacman-пакет)
 docs/               # документация
 ```
 
@@ -43,6 +44,18 @@ npm run tauri build
 # тесты ядра
 cargo test --workspace
 ```
+
+### Arch Linux (pacman)
+
+```bash
+cd packaging/arch
+makepkg -si
+```
+
+Собирает и ставит пакет `stream-tracker-git` из рабочего дерева репозитория
+(включая незакоммиченные правки; версия — из git). Медиастек — системные
+пакеты `gst-plugins-{base,good,bad}` и `gst-libav`; вшивается только плагин
+`asset://`. Опционально: `ffmpeg` (экспорт), `obs-studio` (интеграция записи).
 
 ### Кросс-сборка Windows из Linux
 
