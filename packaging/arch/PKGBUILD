@@ -4,10 +4,9 @@
 #   makepkg -si
 #
 # Источник — рабочее дерево репозитория ($startdir/../..), а не git-клон:
-# репозиторий приватный, а makepkg принудительно игнорирует ~/.gitconfig
-# (GIT_CONFIG_GLOBAL=/dev/null в libmakepkg/source/git.sh) и креды из
-# credential.helper не видит. Поэтому собирается текущее состояние рабочего
-# каталога (включая незакоммиченные правки) — версия берётся из git.
+# собирается текущее состояние рабочего каталога (включая незакоммиченные
+# правки), версия берётся из git — сборка не зависит от сети и от того, что уже
+# закоммичено.
 #
 # В отличие от AppImage/deb, GStreamer-плагины не вшиваются: медиастек берётся
 # из системных пакетов (gst-plugins-*, gst-libav). Вшитым остаётся только
@@ -15,15 +14,15 @@
 # /usr/lib/stream-tracker/gstreamer-plugins, откуда его находит
 # setup_gstreamer_plugins() (src-tauri/src/lib.rs).
 #
-# При публикации репозитория/тегов перейти на канонический вариант:
-# source=("stream-tracker::git+https://git.hole.icu/1337.plus/stream-tracker.git#tag=vX.Y.Z").
+# При публикации тегов можно перейти на канонический вариант:
+# source=("stream-tracker::git+https://github.com/diviatrix/stream-tracker.git#tag=vX.Y.Z").
 
 pkgname=stream-tracker-git
-pkgver=0.1.0.r10.g99303cf
+pkgver=0.1.0.r11.g0bb809d
 pkgrel=1
 pkgdesc="Трекер стримов: клипы OBS, таймлайн, экспорт"
 arch=('x86_64')
-url="https://git.hole.icu/1337.plus/stream-tracker"
+url="https://github.com/diviatrix/stream-tracker"
 license=('MIT')
 depends=(
   'webkit2gtk-4.1'
