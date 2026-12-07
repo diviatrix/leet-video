@@ -1,0 +1,53 @@
+# Публикация релиза Stream Tracker — запускается ТОЛЬКО вручную
+# (Actions → Release → Run workflow).
+#
+# Собирает билды всех платформ (scripts/build-release.sh) на self-hosted раннере
+# и публикует архивы из build/ в релиз GitHub.
+#
+# Тип релиза выбирается при запуске и передаётся в релиз явно:
+#   full       — полный релиз (помечается как latest);
+#   pre-release — предрелиз (помечается как pre-release, latest не становится).
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Тег релиза (например v0.1)"
+        type: string
+        default: "v0.1"
+        required: true
+      release_type:
+        description: "Полный релиз или pre-release"
+        type: choice
+        options:
+          - full
+          - pre-release
+        default: full
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: self-hosted
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Собрать все платформы (Linux, Arch, Windows)
+        run: ./scripts/build-release.sh
+
+      - name: "Опубликовать релиз (тип: ${{ inputs.release_type }})"
+        uses: softprops/action-gh-release@v3
+        with:
+          tag_name: ${{ inputs.tag }}
+          name: "Stream Tracker ${{ inputs.tag }}"
+          # Тип релиза из запуска: pre-release помечается в GitHub явно,
+          # полный релиз становится latest.
+          prerelease: ${{ inputs.release_type == 'pre-release' }}
+          make_latest: ${{ inputs.release_type == 'full' }}
+          generate_release_notes: true
+          fail_on_unmatched_files: true
+          files: build/*.tar.gz
