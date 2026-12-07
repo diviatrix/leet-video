@@ -25,3 +25,12 @@ st-export.workspace = true
 [lib]
 name = "stream_tracker_app_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
+
+# custom-protocol — production-режим Tauri: без неё tauri собирается как dev
+# (DEP_TAURI_DEV=true → cfg(dev)) и WebView грузит devUrl (localhost:5173)
+# вместо вшитых ассетов — белый экран при запуске. tauri-cli включает фичу
+# сам при `tauri build`, при сборке cargo напрямую (packaging/arch/PKGBUILD)
+# её нужно передавать явно: --features custom-protocol. В default не включать —
+# сломает `npm run tauri dev` (dev-режим должен грузить devUrl).
+[features]
+custom-protocol = ["tauri/custom-protocol"]

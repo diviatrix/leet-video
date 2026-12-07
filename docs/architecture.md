@@ -69,6 +69,12 @@ stream-tracker/
    16-bit PNG декодируется в `w*h*8` байт, конверсия `Image → tray_icon::Icon`
    молча отбрасывается (проверка `w*h*4`) — иконка трея и иконка окна пропадают
    без единой ошибки.
+8. **Production-режим Tauri включается фичей `custom-protocol`** (см.
+   `src-tauri/Cargo.toml`). Без неё tauri собирается как dev (`cfg(dev)`) и
+   WebView грузит `devUrl` (`http://localhost:5173`) вместо вшитых ассетов —
+   белый экран с «Could not connect to localhost». tauri-cli включает фичу сам
+   при `tauri build`; при сборке cargo напрямую (`packaging/arch/PKGBUILD`)
+   передавать `--features custom-protocol` явно.
 
 ## Отказы
 

@@ -19,7 +19,7 @@
 # source=("stream-tracker::git+https://git.hole.icu/1337.plus/stream-tracker.git#tag=vX.Y.Z").
 
 pkgname=stream-tracker-git
-pkgver=0.1.0.r2.g8f145e0
+pkgver=0.1.0.r4.g8bc4c44
 pkgrel=1
 pkgdesc="Трекер стримов: клипы OBS, таймлайн, экспорт"
 arch=('x86_64')
@@ -88,7 +88,9 @@ build() {
   # tsc + vite → dist/; каталог вшивается в бинарь при компиляции Tauri-контекста,
   # поэтому фронтенд собирается ДО cargo. target/ переиспользуется инкрементально.
   npm run build
-  cargo build --frozen --release --package stream-tracker-app
+  # --features custom-protocol: production-режим Tauri (см. src-tauri/Cargo.toml),
+  # без фичи WebView грузит devUrl вместо вшитых ассетов — белый экран.
+  cargo build --frozen --release --package stream-tracker-app --features custom-protocol
 }
 
 package() {

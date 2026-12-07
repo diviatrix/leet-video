@@ -45,6 +45,10 @@ npm run tauri build
 cargo test --workspace
 ```
 
+При сборке через cargo напрямую (без tauri-cli) нужен production-режим:
+`cargo build --release --package stream-tracker-app --features custom-protocol`.
+Без фичи WebView грузит devUrl вместо вшитых ассетов — белый экран.
+
 ### Arch Linux (pacman)
 
 ```bash
