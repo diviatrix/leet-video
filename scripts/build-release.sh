@@ -21,6 +21,13 @@ ver=$(node -p "require('$repo_root/src-tauri/tauri.conf.json').version")
 
 # -- Подготовка окружения (важно для чистого чекаута CI) ---------------------
 echo "== Подготовка окружения"
+# Инструменты ставятся в ~/.cargo/bin (rustup, cargo install) и ~/.local/bin —
+# в неинтерактивном шелле CI их нет в PATH, добавляем явно.
+export PATH="$HOME/.cargo/bin:$HOME/.local/bin:$PATH"
+if [ -f "$HOME/.cargo/env" ]; then
+  # shellcheck disable=SC1091
+  . "$HOME/.cargo/env"
+fi
 for tool in node npm cargo makepkg cargo-xwin makensis; do
   command -v "$tool" >/dev/null || {
     echo "не найден '$tool' — сборка невозможна" >&2
