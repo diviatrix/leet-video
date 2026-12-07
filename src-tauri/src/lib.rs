@@ -413,7 +413,11 @@ pub fn run() {
                     .default_window_icon()
                     .cloned()
                     .expect("иконка приложения задана в tauri.conf.json");
-                let _tray = TrayIconBuilder::with_id("tray")
+                // TrayIcon удаляется из трея при дропе последней ссылки
+                // (tauri::tray::TrayIcon: "the icon is removed when the last
+                // instance is dropped"), поэтому держим его в состоянии
+                // приложения, а не в локальной переменной.
+                let tray = TrayIconBuilder::with_id("tray")
                     .icon(icon)
                     .tooltip("stream-tracker")
                     .menu(&menu)
@@ -424,6 +428,7 @@ pub fn run() {
                         _ => {}
                     })
                     .build(app)?;
+                app.manage(tray);
                 Ok(())
             })
             .on_window_event(|window, event| {

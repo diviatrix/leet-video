@@ -53,7 +53,7 @@ makedepends=(
 )
 source=(
   "libgsttauriasset-x86_64.so::https://github.com/tauri-apps/tauri-gstreamer-plugin/releases/download/gst-plugin-tauri-v0.0.2/libgsttauriasset-x86_64.so"
-  'stream-tracker.desktop'
+  'stream-tracker-app.desktop'
 )
 sha256sums=(
   '7e94585bd146e20022df4fee574f10967840bae9ded3b5099a13b182cdb0d2f8'
@@ -102,8 +102,10 @@ package() {
   install -Dm644 "$srcdir/libgsttauriasset-x86_64.so" \
     "$pkgdir/usr/lib/stream-tracker/gstreamer-plugins/libgsttauriasset.so"
 
-  install -Dm644 "$srcdir/stream-tracker.desktop" \
-    "$pkgdir/usr/share/applications/stream-tracker.desktop"
+  # Имя desktop-файла = stream-tracker-app = Wayland app_id окна (имя бинаря):
+  # KDE сопоставляет окно с .desktop по имени файла, иначе окно без иконки.
+  install -Dm644 "$srcdir/stream-tracker-app.desktop" \
+    "$pkgdir/usr/share/applications/stream-tracker-app.desktop"
 
   # Иконки в hicolor; имя = stream-tracker-app (см. Icon= в .desktop).
   install -Dm644 src-tauri/icons/32x32.png \
