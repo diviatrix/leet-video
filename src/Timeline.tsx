@@ -35,10 +35,10 @@ const RULER_H = 26;
 const CLIP_BAND = 32;
 const MIN_TICK_PX = 80;
 const TICK_STEPS = [0.1, 0.2, 0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 1800, 3600];
-// Тепловая карта APM: столбец фиксированной ширины, цвет — голубой; высота и
-// яркость пропорциональны числу действий на интервале (нет действий — пусто).
+// Тепловая карта APM: столбцы растут от нижнего края таймлайна; самый высокий
+// пик достигает центра высоты таймлайна, остальное скейлится относительно него
+// (и высота, и яркость). Нет действий — столбца нет.
 const APM_COL_PX = 4;
-const APM_REF = 10; // действий в секунду — «полная» высота и яркость
 const APM_COLOR = "56, 189, 248";
 
 type Drag =
@@ -148,14 +148,13 @@ export default function Timeline(props: Props) {
       }
     }
 
-    // APM: тепловая карта — столбцы растут вверх от плашки клипов
+    // APM: тепловая карта — столбцы от нижнего края таймлайна; пик = центр
+    // высоты, остальное скейлится относительно пика
     const drawApm = () => {
       if (!showApm || apm.length === 0) return;
-      const bandBottom = h - CLIP_BAND - 2;
-      const maxH = Math.min(64, (bandBottom - RULER_H) * 0.55);
-      if (maxH < 8) return;
       // Сэмплы хранят действия за секунду [t, t+1); для столбца считаем
       // среднее число действий в секунду на его интервале.
+      const values: number[] = [];
       let idx = 0;
       for (let x = 0; x < w; x += APM_COL_PX) {
         const ta = viewStart + x / pxPerSec;
@@ -166,11 +165,19 @@ export default function Timeline(props: Props) {
           const overlap = Math.min(tb, apm[j].t + 1) - Math.max(ta, apm[j].t);
           if (overlap > 0) weighted += apm[j].n * overlap;
         }
-        const level = Math.min(1, weighted / (tb - ta) / APM_REF);
+        values.push(weighted / (tb - ta));
+      }
+      // Пик видимого участка = центр высоты таймлайна.
+      let peak = 0;
+      for (const v of values) peak = Math.max(peak, v);
+      if (peak <= 0) return;
+      const peakH = h / 2;
+      for (let i = 0; i < values.length; i++) {
+        const level = values[i] / peak;
         if (level <= 0) continue;
-        const barH = Math.max(2, level * maxH);
+        const barH = Math.max(2, level * peakH);
         ctx.fillStyle = `rgba(${APM_COLOR}, ${(0.2 + 0.75 * level).toFixed(3)})`;
-        ctx.fillRect(x, bandBottom - barH, APM_COL_PX - 1, barH);
+        ctx.fillRect(i * APM_COL_PX, h - barH, APM_COL_PX - 1, barH);
       }
     };
     drawApm();
