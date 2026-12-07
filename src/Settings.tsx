@@ -247,16 +247,20 @@ export default function Settings({ config, onClose }: Props) {
               </select>
             </label>
             <label>
-              crf
+              качество энкода: {draft.export.quality}%
               <input
-                type="number"
+                type="range"
                 min={0}
-                max={51}
-                value={draft.export.crf}
+                max={100}
+                value={draft.export.quality}
                 onChange={(e) =>
-                  setDraft((d) => ({ ...d, export: { ...d.export, crf: Number(e.target.value) || 18 } }))
+                  setDraft((d) => ({
+                    ...d,
+                    export: { ...d.export, quality: Number(e.target.value) },
+                  }))
                 }
               />
+              <span className="dim">0 = 1000 кбит/с · 100 = битрейт источника</span>
             </label>
             <label>
               контейнер

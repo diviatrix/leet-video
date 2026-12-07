@@ -69,8 +69,9 @@ pub struct ExportConfig {
     /// Каталог экспорта; пусто = `<каталог видео>/clips`.
     pub dir: String,
     pub codec: Codec,
-    /// CRF ре-энкода (меньше = лучше качество).
-    pub crf: u8,
+    /// Качество ре-энкода, 0..=100: 0 — 1000 кбит/с, 100 — битрейт источника.
+    /// Итоговый битрейт = `1000 + (битрейт источника - 1000) * quality / 100`.
+    pub quality: u8,
     pub container: Container,
     /// Stream copy: быстро, но граница клипа сдвигается до ключевого кадра.
     pub fast_copy: bool,
@@ -81,7 +82,7 @@ impl Default for ExportConfig {
         Self {
             dir: String::new(),
             codec: Codec::default(),
-            crf: 18,
+            quality: 100,
             container: Container::default(),
             fast_copy: false,
         }
@@ -654,7 +655,7 @@ mod tests {
           "version": 1,
           "obs": { "host": "localhost", "port": 4455, "password": "" },
           "flags": [],
-          "export": { "dir": "", "codec": "h264", "crf": 18, "container": "mp4", "fast_copy": false }
+          "export": { "dir": "", "codec": "h264", "quality": 100, "container": "mp4", "fast_copy": false }
         }"#;
         let cfg: Config = serde_json::from_str(json).unwrap();
         assert_eq!(cfg.apm, ApmConfig::default());

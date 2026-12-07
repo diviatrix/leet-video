@@ -17,7 +17,8 @@ export interface FlagDef {
 export interface ExportConfig {
   dir: string;
   codec: "h264" | "h265";
-  crf: number;
+  /** Качество ре-энкода 0..100: 0 — 1000 кбит/с, 100 — битрейт источника. */
+  quality: number;
   container: "mp4" | "mkv";
   fast_copy: boolean;
 }

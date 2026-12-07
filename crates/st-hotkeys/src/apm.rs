@@ -6,6 +6,10 @@
 //! фильтров не имеет — считаются клики левой/правой/средней кнопок, колесо не
 //! считается.
 //!
+//! Приватность: опрашивается только то, что включено. Выключенный тоггл
+//! клавиатуры/мыши — устройство вообще не опрашивается; без обоих тогглов
+//! перехват не запускается вовсе (см. docs/behavior.md → «APM»).
+//!
 //! Исключения по приложениям: активное окно опрашивается раз в 500 мс; пока
 //! оно совпадает с `excluded_apps` (подстрока, без учёта регистра), действия
 //! не отправляются. Сопоставление идёт с классом и заголовком окна
@@ -122,8 +126,18 @@ fn run(settings: ApmSettings, tx: mpsc::UnboundedSender<ApmEvent>, stop: Arc<Ato
             next_window_poll = now + WINDOW_POLL;
         }
 
-        let keys: HashSet<Keycode> = state.get_keys().into_iter().collect();
-        let mouse = state.get_mouse();
+        // Устройства опрашиваются только когда включён их учёт — выключенный
+        // тоггл означает, что за устройством вообще не следим.
+        let keys: HashSet<Keycode> = if settings.keyboard {
+            state.get_keys().into_iter().collect()
+        } else {
+            HashSet::new()
+        };
+        let mouse = if settings.mouse {
+            Some(state.get_mouse())
+        } else {
+            None
+        };
 
         if !excluded {
             if settings.keyboard {
@@ -144,7 +158,7 @@ fn run(settings: ApmSettings, tx: mpsc::UnboundedSender<ApmEvent>, stop: Arc<Ato
                     }
                 }
             }
-            if settings.mouse {
+            if let Some(mouse) = &mouse {
                 for (button, was) in prev_buttons.iter().enumerate().skip(1) {
                     let pressed = mouse.button_pressed.get(button).copied().unwrap_or(false);
                     if pressed && !*was {
@@ -164,8 +178,10 @@ fn run(settings: ApmSettings, tx: mpsc::UnboundedSender<ApmEvent>, stop: Arc<Ato
         // Предыдущее состояние обновляем всегда (и в исключённых окнах):
         // нажатие, начатое в Telegram, не должно засчитаться после переключения.
         prev_keys = keys;
-        for (button, was) in prev_buttons.iter_mut().enumerate().skip(1) {
-            *was = mouse.button_pressed.get(button).copied().unwrap_or(false);
+        if let Some(mouse) = &mouse {
+            for (button, was) in prev_buttons.iter_mut().enumerate().skip(1) {
+                *was = mouse.button_pressed.get(button).copied().unwrap_or(false);
+            }
         }
         std::thread::sleep(POLL_INTERVAL);
     }

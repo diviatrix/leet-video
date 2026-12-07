@@ -102,16 +102,22 @@ pub fn unique_output_path(dir: &Path, name: &str, taken: &mut HashSet<PathBuf>) 
 // Аргументы ffmpeg
 // ---------------------------------------------------------------------------
 
-fn codec_args(codec: Codec, container: Container, crf: u8) -> Vec<String> {
+fn codec_args(codec: Codec, container: Container, bitrate_kbps: u32) -> Vec<String> {
     let mut args = match codec {
         Codec::H264 => vec!["-c:v".into(), "libx264".into()],
         Codec::H265 => vec!["-c:v".into(), "libx265".into()],
     };
+    // Битрейт ре-энкода — от 1000 кбит/с до битрейта источника
+    // (docs/schema.md → «Рендер»).
     args.extend([
         "-preset".into(),
         "medium".into(),
-        "-crf".into(),
-        crf.to_string(),
+        "-b:v".into(),
+        format!("{bitrate_kbps}k"),
+        "-maxrate".into(),
+        format!("{bitrate_kbps}k"),
+        "-bufsize".into(),
+        format!("{}k", bitrate_kbps * 2),
     ]);
     if codec == Codec::H265 && container == Container::Mp4 {
         args.extend(["-tag:v".into(), "hvc1".into()]); // совместимость mp4/Apple-софта
@@ -119,12 +125,34 @@ fn codec_args(codec: Codec, container: Container, crf: u8) -> Vec<String> {
     args
 }
 
+/// Минимальный битрейт ре-энкода, кбит/с.
+pub const MIN_BITRATE_KBPS: u32 = 1000;
+
+/// Верхняя граница, если битрейт источника неизвестен, кбит/с.
+pub const FALLBACK_BITRATE_KBPS: u32 = 12_000;
+
+/// Целевой битрейт ре-энкода клипа: от 1000 кбит/с до битрейта источника.
+///
+/// `quality` (0..=100) — положение в этом диапазоне: 0 — минимум (1000 кбит/с),
+/// 100 — битрейт источника. Если битрейт источника неизвестен или ниже
+/// минимума, диапазон сжимается к 1000 кбит/с / берётся фолбэк.
+pub fn target_bitrate_kbps(quality: u8, source_kbps: Option<u32>) -> u32 {
+    let source = source_kbps
+        .unwrap_or(FALLBACK_BITRATE_KBPS)
+        .max(MIN_BITRATE_KBPS);
+    let q = u32::from(quality.min(100));
+    MIN_BITRATE_KBPS + (source - MIN_BITRATE_KBPS) * q / 100
+}
+
 /// Собирает аргументы ffmpeg для одного клипа.
+///
+/// `source_kbps` — битрейт видеопотока источника в кбит/с (верхняя граница
+/// качества ре-энкода); `None` — неизвестен (см. [`target_bitrate_kbps`]).
 ///
 /// Точный режим (по умолчанию): `-ss` до `-i` (быстрый seek с докодированием до
 /// точного кадра при ре-энкоде) + `-t` — длительность. `fast_copy`: `-c copy`,
 /// граница сдвигается до ключевого кадра.
-pub fn build_ffmpeg_args(job: &RenderJob) -> Result<Vec<String>> {
+pub fn build_ffmpeg_args(job: &RenderJob, source_kbps: Option<u32>) -> Result<Vec<String>> {
     let clip = &job.clip;
     if clip.out_point <= clip.in_point {
         return Err(ExportError::BadRange {
@@ -165,7 +193,7 @@ pub fn build_ffmpeg_args(job: &RenderJob) -> Result<Vec<String>> {
         args.extend(codec_args(
             job.settings.codec,
             job.settings.container,
-            job.settings.crf,
+            target_bitrate_kbps(job.settings.quality, source_kbps),
         ));
         args.extend(["-c:a".into(), "aac".into(), "-b:a".into(), "192k".into()]);
     }
@@ -182,35 +210,84 @@ pub fn build_ffmpeg_args(job: &RenderJob) -> Result<Vec<String>> {
 }
 
 // ---------------------------------------------------------------------------
-// Поиск ffmpeg
+// Поиск ffmpeg / ffprobe
 // ---------------------------------------------------------------------------
 
-/// Путь к ffmpeg: `ST_FFMPEG` → `./ffmpeg/ffmpeg` → PATH.
-pub fn find_ffmpeg() -> Result<PathBuf> {
-    if let Ok(p) = std::env::var("ST_FFMPEG") {
+/// Путь к утилите: `ST_<NAME>` → `./ffmpeg/<exe>` → PATH.
+fn find_tool(env: &str, exe: &str) -> Result<PathBuf> {
+    if let Ok(p) = std::env::var(env) {
         let p = PathBuf::from(p);
         if p.exists() {
             return Ok(p);
         }
     }
     let exe = if cfg!(windows) {
-        "ffmpeg.exe"
+        format!("{exe}.exe")
     } else {
-        "ffmpeg"
+        exe.to_string()
     };
-    let local = PathBuf::from("ffmpeg").join(exe);
+    let local = PathBuf::from("ffmpeg").join(&exe);
     if local.exists() {
         return Ok(local);
     }
     if let Some(paths) = std::env::var_os("PATH") {
         for dir in std::env::split_paths(&paths) {
-            let candidate = dir.join(exe);
+            let candidate = dir.join(&exe);
             if candidate.exists() {
                 return Ok(candidate);
             }
         }
     }
     Err(ExportError::NoFfmpeg)
+}
+
+/// Путь к ffmpeg: `ST_FFMPEG` → `./ffmpeg/ffmpeg` → PATH.
+pub fn find_ffmpeg() -> Result<PathBuf> {
+    find_tool("ST_FFMPEG", "ffmpeg")
+}
+
+/// Путь к ffprobe: `ST_FFPROBE` → `./ffmpeg/ffprobe` → PATH.
+pub fn find_ffprobe() -> Result<PathBuf> {
+    find_tool("ST_FFPROBE", "ffprobe")
+}
+
+/// Битрейт видеопотока источника в кбит/с (`ffprobe`); `None` — определить
+/// не удалось (тогда берётся фолбэк, см. [`target_bitrate_kbps`]).
+pub async fn probe_video_bitrate_kbps(input: &Path) -> Option<u32> {
+    let ffprobe = find_ffprobe().ok()?;
+    for entries in ["stream=bit_rate", "format=bit_rate"] {
+        let output = Command::new(&ffprobe)
+            .args([
+                "-v",
+                "error",
+                "-select_streams",
+                "v:0",
+                "-show_entries",
+                entries,
+                "-of",
+                "default=nw=1:nk=1",
+            ])
+            .arg(input)
+            .stdin(Stdio::null())
+            .output()
+            .await
+            .ok()?;
+        if !output.status.success() {
+            continue;
+        }
+        let text = String::from_utf8_lossy(&output.stdout);
+        // bit_rate бывает «N/A» — берём первую строку с числом (бит/с).
+        if let Some(bps) = text
+            .trim()
+            .lines()
+            .find_map(|l| l.trim().parse::<u64>().ok())
+        {
+            if bps >= 1000 {
+                return Some((bps / 1000) as u32);
+            }
+        }
+    }
+    None
 }
 
 // ---------------------------------------------------------------------------
@@ -247,6 +324,12 @@ pub async fn render_queue(
     on_progress: &(dyn Fn(RenderProgress) + Send + Sync),
 ) -> Result<RenderReport> {
     let ffmpeg = find_ffmpeg()?;
+    // Битрейт источника — верхняя граница качества ре-энкода; все клипы очереди
+    // режутся из одного видео, опрашиваем один раз.
+    let source_kbps = match jobs.first() {
+        Some(job) => probe_video_bitrate_kbps(&job.input).await,
+        None => None,
+    };
     let mut report = RenderReport::default();
     let clip_count = jobs.len();
     for (clip_index, job) in jobs.into_iter().enumerate() {
@@ -254,7 +337,7 @@ pub async fn render_queue(
             report.cancelled = true;
             break;
         }
-        let args = match build_ffmpeg_args(&job) {
+        let args = match build_ffmpeg_args(&job, source_kbps) {
             Ok(args) => args,
             Err(e) => {
                 report.errors.push((job.clip.name.clone(), e.to_string()));
@@ -375,12 +458,13 @@ mod tests {
             w: 720,
             h: 1280,
         });
-        let args = build_ffmpeg_args(&job(clip, ExportConfig::default())).unwrap();
+        let args = build_ffmpeg_args(&job(clip, ExportConfig::default()), Some(8000)).unwrap();
         let s = args.join(" ");
         assert!(s.contains("-ss 120.000"));
         assert!(s.contains("-t 7.500"));
         assert!(s.contains("-vf crop=720:1280:100:0"));
         assert!(s.contains("-c:v libx264"));
+        assert!(s.contains("-b:v 8000k")); // quality 100 = битрейт источника
         assert!(s.contains("-c:a aac"));
         assert!(s.contains("-progress pipe:1"));
         assert!(s.ends_with("/videos/clips/x.mp4"));
@@ -400,7 +484,7 @@ mod tests {
             ..Default::default()
         };
         assert!(matches!(
-            build_ffmpeg_args(&job(clip, cfg)),
+            build_ffmpeg_args(&job(clip, cfg), None),
             Err(ExportError::CropWithFastCopy { .. })
         ));
     }
@@ -412,7 +496,7 @@ mod tests {
             fast_copy: true,
             ..Default::default()
         };
-        let s = build_ffmpeg_args(&job(clip, cfg)).unwrap().join(" ");
+        let s = build_ffmpeg_args(&job(clip, cfg), None).unwrap().join(" ");
         assert!(s.contains("-c copy"));
         assert!(!s.contains("-c:v"));
     }
@@ -421,7 +505,7 @@ mod tests {
     fn args_reject_bad_range() {
         let clip = Clip::new("c", 5.0, 5.0);
         assert!(matches!(
-            build_ffmpeg_args(&job(clip, ExportConfig::default())),
+            build_ffmpeg_args(&job(clip, ExportConfig::default()), None),
             Err(ExportError::BadRange { .. })
         ));
     }
@@ -433,9 +517,35 @@ mod tests {
             codec: Codec::H265,
             ..Default::default()
         };
-        let s = build_ffmpeg_args(&job(clip, cfg)).unwrap().join(" ");
+        let s = build_ffmpeg_args(&job(clip, cfg), None).unwrap().join(" ");
         assert!(s.contains("-c:v libx265"));
         assert!(s.contains("-tag:v hvc1"));
+    }
+
+    #[test]
+    fn bitrate_scales_from_1000k_to_source() {
+        // quality 100 = битрейт источника, 0 = 1000 кбит/с, середина — между ними
+        assert_eq!(target_bitrate_kbps(100, Some(8000)), 8000);
+        assert_eq!(target_bitrate_kbps(0, Some(8000)), MIN_BITRATE_KBPS);
+        assert_eq!(target_bitrate_kbps(50, Some(5000)), 3000);
+        // источник ниже минимума / неизвестен
+        assert_eq!(target_bitrate_kbps(100, Some(600)), MIN_BITRATE_KBPS);
+        assert_eq!(target_bitrate_kbps(100, None), FALLBACK_BITRATE_KBPS);
+        assert_eq!(target_bitrate_kbps(0, None), MIN_BITRATE_KBPS);
+        // quality ограничен 100
+        assert_eq!(target_bitrate_kbps(150, Some(8000)), 8000);
+    }
+
+    #[test]
+    fn args_use_bitrate_not_crf() {
+        let clip = Clip::new("c", 0.0, 1.0);
+        let s = build_ffmpeg_args(&job(clip, ExportConfig::default()), Some(6000))
+            .unwrap()
+            .join(" ");
+        assert!(s.contains("-b:v 6000k"));
+        assert!(s.contains("-maxrate 6000k"));
+        assert!(s.contains("-bufsize 12000k"));
+        assert!(!s.contains("-crf"));
     }
 
     #[test]
