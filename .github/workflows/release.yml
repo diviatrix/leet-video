@@ -1,11 +1,14 @@
 # Публикация релиза Stream Tracker — запускается ТОЛЬКО вручную
 # (Actions → Release → Run workflow).
 #
-# Собирает билды всех платформ (scripts/build-release.sh) на self-hosted раннере
-# и публикует архивы из build/ в релиз GitHub.
+# На раннере нужен только Docker: воркфлоу поднимает ОДИН сборочный образ
+# (packaging/ci/Dockerfile) и работает в ОДНОМ переиспользуемом контейнере
+# stream-tracker-builder: создание/старт → сборка всех платформ → публикация
+# архивов из build/ в релиз GitHub → docker stop. Контейнер не удаляется —
+# кэши cargo/npm внутри него сохраняются, повторная сборка не тратит время.
 #
 # Тип релиза выбирается при запуске и передаётся в релиз явно:
-#   full       — полный релиз (помечается как latest);
+#   full        — полный релиз (помечается как latest);
 #   pre-release — предрелиз (помечается как pre-release, latest не становится).
 name: Release
 
@@ -36,31 +39,38 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
+      - name: Поднять сборочное окружение (один Docker-образ и контейнер)
+        run: |
+          set -euo pipefail
+          docker build -t stream-tracker-builder -f packaging/ci/Dockerfile packaging/ci
+          # Переиспользуем контейнер (кэши cargo/npm остаются в нём); пересоздаём
+          # только если сменился образ.
+          if ! docker container inspect stream-tracker-builder >/dev/null 2>&1 || \
+             [ "$(docker container inspect -f '{{.Image}}' stream-tracker-builder)" != \
+               "$(docker image inspect -f '{{.Id}}' stream-tracker-builder)" ]; then
+            docker rm -f stream-tracker-builder >/dev/null 2>&1 || true
+            docker create --name stream-tracker-builder \
+              -v "$GITHUB_WORKSPACE:/workspace" \
+              stream-tracker-builder sleep infinity
+          fi
+          docker start stream-tracker-builder
+
       - name: Собрать все платформы (Linux, Arch, Windows)
-        run: ./scripts/build-release.sh
+        run: >
+          docker exec stream-tracker-builder
+          ci-entrypoint.sh ./scripts/build-release.sh
 
       - name: "Опубликовать релиз (тип: ${{ inputs.release_type }})"
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ inputs.tag }}
           RELEASE_TYPE: ${{ inputs.release_type }}
-        run: |
-          set -euo pipefail
-          command -v gh >/dev/null || { echo "gh CLI не найден на раннере" >&2; exit 1; }
-          # Тип релиза из запуска передаётся в GitHub явно: pre-release
-          # помечается как pre-release, полный релиз становится latest.
-          if [ "$RELEASE_TYPE" = "pre-release" ]; then
-            flags=(--prerelease)
-          else
-            flags=(--latest)
-          fi
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            # релиз уже есть (повторный запуск) — перезаливаем архивы
-            gh release upload "$TAG" build/*.tar.gz --clobber
-            gh release edit "$TAG" "${flags[@]}"
-          else
-            gh release create "$TAG" build/*.tar.gz \
-              --title "Stream Tracker $TAG" \
-              --generate-notes \
-              "${flags[@]}"
-          fi
+        run: >
+          docker exec
+          -e GH_TOKEN -e TAG -e RELEASE_TYPE
+          stream-tracker-builder
+          ci-entrypoint.sh ./scripts/publish-release.sh
+
+      - name: Выключить контейнер
+        if: always()
+        run: docker stop stream-tracker-builder || true

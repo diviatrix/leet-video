@@ -49,7 +49,11 @@ npm run tauri build -- --bundles appimage,deb
 # -- Arch: pacman-пакет (makepkg собирает из рабочего дерева) ----------------
 echo "== Arch (pacman)"
 rm -f "$repo_root"/target/stream-tracker-git-*-x86_64.pkg.tar.zst
-(cd packaging/arch && PKGDEST="$repo_root/target" makepkg -f --noconfirm)
+# -d (nodeps): зависимости готовит сборочное окружение (packaging/ci/Dockerfile),
+# а не база пакетов — makepkg проверяет их через pacman, которого нет у
+# rustup-тулчейна и в Debian; PKGBUILD остаётся корректным для ручного
+# `makepkg -si` на Arch.
+(cd packaging/arch && PKGDEST="$repo_root/target" makepkg -f -d --noconfirm)
 
 # -- Windows: NSIS-инсталлятор (кросс-сборка cargo-xwin) ---------------------
 echo "== Windows (NSIS, кросс-сборка)"
