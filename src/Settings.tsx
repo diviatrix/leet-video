@@ -1,7 +1,9 @@
-// Настройки: OBS, флаги (имя/эмодзи/хоткей с перехватом клавиш), экспорт.
+// Настройки: вкладки «Основные» (OBS, флаги, экспорт) и «APM».
+// Флаги: имя/эмодзи/хоткей с перехватом клавиш.
 import { useEffect, useState } from "react";
 import { api } from "./api";
-import type { Config, FlagDef } from "./types";
+import ApmSettings from "./ApmSettings";
+import type { ApmConfig, Config, FlagDef } from "./types";
 
 // Коды клавиш → токены st-hotkeys::parse_combo (см. docs/schema.md → «Флаг»).
 const CODE_TO_TOKEN: Record<string, string> = {
@@ -48,6 +50,7 @@ interface Props {
 
 export default function Settings({ config, onClose }: Props) {
   const [draft, setDraft] = useState<Config>(() => JSON.parse(JSON.stringify(config)));
+  const [tab, setTab] = useState<"general" | "apm">("general");
   const [capturing, setCapturing] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -125,6 +128,20 @@ export default function Settings({ config, onClose }: Props) {
       <div className="modal" onClick={(e) => e.stopPropagation()}>
         <h2>Настройки</h2>
 
+        <div className="tabs">
+          <button
+            className={tab === "general" ? "tab active" : "tab"}
+            onClick={() => setTab("general")}
+          >
+            Основные
+          </button>
+          <button className={tab === "apm" ? "tab active" : "tab"} onClick={() => setTab("apm")}>
+            APM
+          </button>
+        </div>
+
+        {tab === "general" && (
+          <>
         <section>
           <h3>obs-websocket</h3>
           <div className="form-row">
@@ -268,6 +285,15 @@ export default function Settings({ config, onClose }: Props) {
             </label>
           </div>
         </section>
+          </>
+        )}
+
+        {tab === "apm" && (
+          <ApmSettings
+            apm={draft.apm}
+            onChange={(apm: ApmConfig) => setDraft((d) => ({ ...d, apm }))}
+          />
+        )}
 
         {error && <div className="bad">{error}</div>}
 

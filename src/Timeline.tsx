@@ -4,7 +4,7 @@
 // Внизу — скроллбар видимого окна (drag бегунка/клик по треку); при
 // воспроизведении вид следует за плейхедом — тот не уходит за окно зума.
 import { useEffect, useRef } from "react";
-import type { Clip, FlagDef, Marker } from "./types";
+import type { ApmSample, Clip, FlagDef, Marker } from "./types";
 import { fmtShort } from "./time";
 
 interface Props {
@@ -15,6 +15,12 @@ interface Props {
   pxPerSec: number;
   markers: Marker[];
   clips: Clip[];
+  /** Сэмплы APM (тепловая карта), отсортированы по `t`. */
+  apm: ApmSample[];
+  /** Показывать маркеры-флаги (тоггл отображения, данные не меняются). */
+  showFlags: boolean;
+  /** Показывать тепловую карту APM. */
+  showApm: boolean;
   inPoint: number | null;
   outPoint: number | null;
   flags: Map<string, FlagDef>;
@@ -29,6 +35,11 @@ const RULER_H = 26;
 const CLIP_BAND = 32;
 const MIN_TICK_PX = 80;
 const TICK_STEPS = [0.1, 0.2, 0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 1800, 3600];
+// Тепловая карта APM: столбец фиксированной ширины, цвет — голубой; высота и
+// яркость пропорциональны числу действий на интервале (нет действий — пусто).
+const APM_COL_PX = 4;
+const APM_REF = 10; // действий в секунду — «полная» высота и яркость
+const APM_COLOR = "56, 189, 248";
 
 type Drag =
   | { mode: "pan"; startX: number; startView: number }
@@ -60,7 +71,7 @@ export default function Timeline(props: Props) {
     if (!ctx) return;
     const { currentTime, viewStart, pxPerSec, markers, clips, flags, selectedMarkerId } =
       propsRef.current;
-    const { inPoint, outPoint, duration } = propsRef.current;
+    const { inPoint, outPoint, duration, apm, showFlags, showApm } = propsRef.current;
 
     const dpr = window.devicePixelRatio || 1;
     const w = wrap.clientWidth;
@@ -137,25 +148,54 @@ export default function Timeline(props: Props) {
       }
     }
 
+    // APM: тепловая карта — столбцы растут вверх от плашки клипов
+    const drawApm = () => {
+      if (!showApm || apm.length === 0) return;
+      const bandBottom = h - CLIP_BAND - 2;
+      const maxH = Math.min(64, (bandBottom - RULER_H) * 0.55);
+      if (maxH < 8) return;
+      // Сэмплы хранят действия за секунду [t, t+1); для столбца считаем
+      // среднее число действий в секунду на его интервале.
+      let idx = 0;
+      for (let x = 0; x < w; x += APM_COL_PX) {
+        const ta = viewStart + x / pxPerSec;
+        const tb = viewStart + (x + APM_COL_PX) / pxPerSec;
+        while (idx < apm.length && apm[idx].t + 1 <= ta) idx++;
+        let weighted = 0; // действия × перекрытие с интервалом столбца
+        for (let j = idx; j < apm.length && apm[j].t < tb; j++) {
+          const overlap = Math.min(tb, apm[j].t + 1) - Math.max(ta, apm[j].t);
+          if (overlap > 0) weighted += apm[j].n * overlap;
+        }
+        const level = Math.min(1, weighted / (tb - ta) / APM_REF);
+        if (level <= 0) continue;
+        const barH = Math.max(2, level * maxH);
+        ctx.fillStyle = `rgba(${APM_COLOR}, ${(0.2 + 0.75 * level).toFixed(3)})`;
+        ctx.fillRect(x, bandBottom - barH, APM_COL_PX - 1, barH);
+      }
+    };
+    drawApm();
+
     // маркеры
     ctx.font = "15px sans-serif";
-    for (const marker of markers) {
-      const drag = dragRef.current;
-      const t =
-        drag && drag.mode === "marker" && drag.id === marker.id ? drag.t : marker.t;
-      const x = timeToX(t);
-      if (x < -20 || x > w + 20) continue;
-      const selected = marker.id === selectedMarkerId;
-      ctx.strokeStyle = selected ? "#f59e0b" : "#ef4444";
-      ctx.lineWidth = selected ? 2 : 1;
-      ctx.beginPath();
-      ctx.moveTo(x, RULER_H);
-      ctx.lineTo(x, clipTop);
-      ctx.stroke();
-      ctx.lineWidth = 1;
-      const flag = flags.get(marker.flag);
-      ctx.fillStyle = selected ? "#fde68a" : "#fca5a5";
-      ctx.fillText(flag?.emoji ?? "❓", x - 7, RULER_H + 16);
+    if (showFlags) {
+      for (const marker of markers) {
+        const drag = dragRef.current;
+        const t =
+          drag && drag.mode === "marker" && drag.id === marker.id ? drag.t : marker.t;
+        const x = timeToX(t);
+        if (x < -20 || x > w + 20) continue;
+        const selected = marker.id === selectedMarkerId;
+        ctx.strokeStyle = selected ? "#f59e0b" : "#ef4444";
+        ctx.lineWidth = selected ? 2 : 1;
+        ctx.beginPath();
+        ctx.moveTo(x, RULER_H);
+        ctx.lineTo(x, clipTop);
+        ctx.stroke();
+        ctx.lineWidth = 1;
+        const flag = flags.get(marker.flag);
+        ctx.fillStyle = selected ? "#fde68a" : "#fca5a5";
+        ctx.fillText(flag?.emoji ?? "❓", x - 7, RULER_H + 16);
+      }
     }
 
     // плейхед
@@ -254,7 +294,8 @@ export default function Timeline(props: Props) {
   }, []);
 
   const hitMarker = (x: number): Marker | null => {
-    const { markers, viewStart, pxPerSec } = propsRef.current;
+    const { markers, viewStart, pxPerSec, showFlags } = propsRef.current;
+    if (!showFlags) return null; // флаги скрыты — перетаскивать их нельзя
     let best: Marker | null = null;
     let bestDist = 10;
     for (const marker of markers) {

@@ -2,7 +2,7 @@
 //!
 //! Логика сессий, таймкодов и крайних случаев — docs/behavior.md → «Трекер».
 
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
@@ -12,13 +12,15 @@ use tauri::{AppHandle, Emitter, Manager};
 use tokio::sync::mpsc;
 use tokio::time::sleep;
 
-use st_core::{video_stem, Marker, SourceInfo, SourceKind, Timeline};
+use st_core::{video_stem, ApmSample, Marker, SourceInfo, SourceKind, Timeline};
 use st_hotkeys::{self as hotkeys, Combo, HotkeyEngine};
 use st_obs::{self as obs, ObsClient, ObsEvent};
 
 use crate::AppState;
 
 const RECONNECT_BACKOFF: Duration = Duration::from_secs(3);
+/// Как часто дописываются сэмплы APM в таймлайн (закрытые секунды).
+const APM_FLUSH_INTERVAL: Duration = Duration::from_secs(5);
 
 /// Статус трекера для UI (событие `tracker-status`).
 #[derive(Debug, Clone, Default, Serialize)]
@@ -33,6 +35,10 @@ pub struct TrackerStatus {
     pub hotkeys_supported: bool,
     /// Какой бэкенд перехвата: "опрос" | "системный портал" | "—".
     pub hotkeys_backend: String,
+    /// Идёт ли запись APM (перехват ввода запущен).
+    pub apm_active: bool,
+    /// Всего действий APM за текущую сессию.
+    pub apm_actions: u32,
     pub error: Option<String>,
 }
 
@@ -59,6 +65,131 @@ enum Session {
 enum SessionEnd {
     Restart,
     Disconnected(String),
+}
+
+/// Файл таймлайна текущей сессии.
+fn session_path(session: &Session) -> Option<&Path> {
+    match session {
+        Session::Recording { path, .. } | Session::Stream { path, .. } => Some(path),
+        Session::None => None,
+    }
+}
+
+/// Таймкод действия APM: активное время записи из OBS (действия на паузе не
+/// считаются) либо время от старта стрима (docs/schema.md → «Время»).
+async fn apm_time(client: &ObsClient, session: &Session) -> Option<f64> {
+    match session {
+        Session::Recording { .. } => {
+            let status = client.get_record_status().await.ok()?;
+            if !status.active || status.paused {
+                return None;
+            }
+            Some(status.duration_ms as f64 / 1000.0)
+        }
+        Session::Stream { started, .. } => Some(started.elapsed().as_secs_f64()),
+        Session::None => None,
+    }
+}
+
+/// Буфер APM текущей сессии: корзины «секунда → действия» дописываются в
+/// таймлайн закрытыми секундами (счётчик финален, см. docs/schema.md →
+/// «Сэмпл APM»).
+struct ApmSink {
+    /// Держит поток перехвата ввода живым до конца сессии.
+    engine: Option<hotkeys::apm::ApmEngine>,
+    /// Корзины: целая секунда → число действий.
+    buckets: BTreeMap<u64, u32>,
+    /// Куда писать: файл таймлайна текущей сессии (фиксируется при записи).
+    path: Option<PathBuf>,
+    /// Последний учтённый таймкод — по нему определяются закрытые секунды.
+    last_t: f64,
+    /// Всего действий за сессию (статус в UI).
+    actions: u32,
+}
+
+impl ApmSink {
+    /// Запускает перехват ввода по конфигу (клавиатура и/или мышь).
+    /// Возвращает буфер и канал событий (None — перехват выключен).
+    fn start(
+        config: &st_core::Config,
+    ) -> (
+        Self,
+        Option<mpsc::UnboundedReceiver<hotkeys::apm::ApmEvent>>,
+    ) {
+        let apm = &config.apm;
+        let mut engine = None;
+        let mut rx = None;
+        if apm.keyboard || apm.mouse {
+            let settings = hotkeys::apm::ApmSettings {
+                keyboard: apm.keyboard,
+                mouse: apm.mouse,
+                keys: apm.keys.iter().cloned().collect(),
+                excluded_apps: apm.excluded_apps.clone(),
+            };
+            let (e, r) = hotkeys::apm::start_apm(settings);
+            engine = Some(e);
+            rx = Some(r);
+        }
+        (
+            Self {
+                engine,
+                buckets: BTreeMap::new(),
+                path: None,
+                last_t: 0.0,
+                actions: 0,
+            },
+            rx,
+        )
+    }
+
+    /// Учитывает `n` действий на таймкоде `t`.
+    fn record(&mut self, path: &Path, t: f64, n: u32) {
+        self.path = Some(path.to_path_buf());
+        self.last_t = self.last_t.max(t);
+        *self.buckets.entry(t.floor() as u64).or_insert(0) += n;
+        self.actions += n;
+    }
+
+    /// Дописывает сэмплы в таймлайн сессии. `all = false` — только закрытые
+    /// секунды (текущая ещё может расти). Перезаписывает файл целиком через
+    /// перечитывание — маркеры и сэмплы других сессий не теряются.
+    fn flush(&mut self, app: &AppHandle, all: bool) {
+        if self.buckets.is_empty() {
+            return;
+        }
+        let Some(path) = self.path.clone() else {
+            self.buckets.clear();
+            return;
+        };
+        let floor_t = self.last_t.floor() as u64;
+        let closed: Vec<u64> = self
+            .buckets
+            .keys()
+            .copied()
+            .filter(|k| all || *k < floor_t)
+            .collect();
+        if closed.is_empty() {
+            return;
+        }
+        let mut samples: Vec<ApmSample> = Vec::with_capacity(closed.len());
+        for k in closed {
+            if let Some(n) = self.buckets.remove(&k) {
+                samples.push(ApmSample { t: k as f64, n });
+            }
+        }
+        // Таймлайн мог быть удалён/переименован — дописывать некуда.
+        let Ok(Some(mut tl)) = st_core::load_timeline(&path) else {
+            return;
+        };
+        for s in &samples {
+            tl.upsert_apm(*s);
+        }
+        if st_core::save_timeline(&path, &tl).is_ok() {
+            let stem = video_stem(&path);
+            let _ = app.emit("timeline-updated", TimelineUpdated { stem });
+            update_status(app, |s| s.apm_actions = self.actions);
+        }
+    }
 }
 
 /// Главный цикл трекера: (пере)подключение к OBS, сессии, хоткеи.
@@ -138,6 +269,10 @@ async fn run_session(
         }
     });
 
+    // -- APM: перехват клавиатуры/мыши → сэмплы в таймлайн ------------------
+    let (mut apm, mut apm_rx) = ApmSink::start(config);
+    update_status(app, |s| s.apm_active = apm.engine.is_some());
+
     // -- подключение к OBS с ретраями --------------------------------------
     let mut obs_session = loop {
         tokio::select! {
@@ -174,6 +309,7 @@ async fn run_session(
     }
 
     // -- цикл событий ------------------------------------------------------
+    let mut apm_flush = tokio::time::interval(APM_FLUSH_INTERVAL);
     loop {
         let key_event = async {
             match key_rx.as_mut() {
@@ -181,12 +317,24 @@ async fn run_session(
                 None => std::future::pending().await,
             }
         };
+        let apm_event = async {
+            match apm_rx.as_mut() {
+                Some(rx) => rx.recv().await,
+                None => std::future::pending().await,
+            }
+        };
         tokio::select! {
             incoming = obs_session.events.recv() => {
                 let Some(event) = incoming else {
+                    apm.flush(app, true);
                     return SessionEnd::Disconnected("OBS закрыл соединение".into());
                 };
+                let before = session_path(&session).map(Path::to_path_buf);
                 session = handle_obs_event(app, &client, event, session).await;
+                // Сменился файл сессии — дописываем APM старой сессии.
+                if session_path(&session).map(Path::to_path_buf) != before {
+                    apm.flush(app, true);
+                }
             }
             key = key_event => {
                 let Some(key) = key else {
@@ -198,7 +346,29 @@ async fn run_session(
                     let _ = app.emit("timeline-updated", TimelineUpdated { stem: updated });
                 }
             }
+            ev = apm_event => {
+                if ev.is_none() {
+                    // канал перехвата закрыт — пишем без APM
+                    apm_rx = None;
+                    continue;
+                }
+                // Коалесцируем пачку: один запрос таймкода на серию действий
+                // (APM-корзина — секунда, точность запроса ≪ 0.1 с).
+                let mut n = 1u32;
+                while apm_rx.as_mut().is_some_and(|rx| rx.try_recv().is_ok()) {
+                    n += 1;
+                }
+                if let (Some(t), Some(path)) =
+                    (apm_time(&client, &session).await, session_path(&session))
+                {
+                    apm.record(path, t, n);
+                }
+            }
+            _ = apm_flush.tick() => {
+                apm.flush(app, false);
+            }
             _ = restart_rx.recv() => {
+                apm.flush(app, true);
                 return SessionEnd::Restart;
             }
         }

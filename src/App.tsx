@@ -48,6 +48,9 @@ export default function App() {
     const saved = Number(localStorage.getItem("rightWidth"));
     return Number.isFinite(saved) && saved >= 300 ? saved : 420;
   });
+  // Тогглы отображения таймлайна: флаги и тепловая карта APM.
+  const [showFlags, setShowFlags] = useState(() => localStorage.getItem("showFlags") !== "0");
+  const [showApm, setShowApm] = useState(() => localStorage.getItem("showApm") !== "0");
 
   const projectRef = useRef<ProjectDto | null>(null);
   projectRef.current = project;
@@ -151,6 +154,11 @@ export default function App() {
     localStorage.setItem("rightWidth", String(rightWidth));
   }, [rightWidth]);
 
+  useEffect(() => {
+    localStorage.setItem("showFlags", showFlags ? "1" : "0");
+    localStorage.setItem("showApm", showApm ? "1" : "0");
+  }, [showFlags, showApm]);
+
   // ---------------------------------------------------------------- таймлайн
   const persistTimeline = useCallback(async (next: TimelineFile) => {
     const p = projectRef.current;
@@ -186,6 +194,7 @@ export default function App() {
             recording_started_at: null,
           },
           markers: [],
+          apm: [],
         };
       void persistTimeline(fn(base));
     },
@@ -371,6 +380,7 @@ export default function App() {
               ? `хоткеи ✓ (${status.hotkeys_backend})`
               : "хоткеи ✗"
             : "хоткеи недоступны (нет системного хэндлера)",
+          status.apm_active ? `APM ✓ (${status.apm_actions})` : null,
           status.markers_written > 0 ? `маркеров: ${status.markers_written}` : null,
         ]
           .filter(Boolean)
@@ -515,6 +525,25 @@ export default function App() {
               {outPoint !== null ? fmtHms(outPoint) : "—"}
             </span>
           </div>
+          <div className="timeline-toggles">
+            <span className="dim">показать:</span>
+            <label>
+              <input
+                type="checkbox"
+                checked={showFlags}
+                onChange={(e) => setShowFlags(e.target.checked)}
+              />
+              Флаги
+            </label>
+            <label>
+              <input
+                type="checkbox"
+                checked={showApm}
+                onChange={(e) => setShowApm(e.target.checked)}
+              />
+              APM
+            </label>
+          </div>
           <Timeline
             height={timelineHeight}
             duration={duration}
@@ -523,6 +552,9 @@ export default function App() {
             pxPerSec={pxPerSec}
             markers={markers}
             clips={clipsFile.clips}
+            apm={project?.timeline?.apm ?? []}
+            showFlags={showFlags}
+            showApm={showApm}
             inPoint={inPoint}
             outPoint={outPoint}
             flags={flagsMap}

@@ -453,3 +453,168 @@ button.recording {
   outline: 3px solid var(--ok);
   outline-offset: -3px;
 }
+
+/* ------------------------------------------------------------- вкладки настроек */
+.tabs {
+  display: flex;
+  gap: 4px;
+  margin: 0 0 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+.tab {
+  background: none;
+  border: none;
+  border-bottom: 2px solid transparent;
+  color: var(--dim);
+  padding: 6px 12px;
+  cursor: pointer;
+}
+
+.tab.active {
+  color: var(--text);
+  border-bottom-color: var(--accent);
+}
+
+.modal h4 {
+  margin: 14px 0 4px;
+  font-size: 13px;
+}
+
+/* тумблеры (Тогглы Мышь/Клавиатура) */
+.switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  color: var(--text);
+}
+
+.switch input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.switch-track {
+  width: 34px;
+  height: 18px;
+  border-radius: 9px;
+  background: var(--border);
+  position: relative;
+  transition: background 0.15s;
+}
+
+.switch-track::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--dim);
+  transition: transform 0.15s, background 0.15s;
+}
+
+.switch input:checked + .switch-track {
+  background: var(--accent);
+}
+
+.switch input:checked + .switch-track::after {
+  transform: translateX(16px);
+  background: #fff;
+}
+
+/* таблица исключённых приложений */
+.app-table {
+  border-collapse: collapse;
+  margin: 4px 0 8px;
+  min-width: 260px;
+}
+
+.app-table td {
+  padding: 3px 8px 3px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.app-table .cell-btn {
+  text-align: right;
+}
+
+/* ------------------------------------------- экранная клавиатура APM (104 клавиши) */
+.modal-kb {
+  width: min(1040px, 94vw);
+}
+
+.kb-toolbar {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  margin-bottom: 10px;
+  flex-wrap: wrap;
+}
+
+.kb {
+  --kb-u: 36px;
+  --kb-gap: 4px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--kb-gap);
+  overflow-x: auto;
+  padding-bottom: 6px;
+}
+
+.kb-row {
+  display: flex;
+  gap: var(--kb-gap);
+  height: var(--kb-u);
+  align-items: flex-start;
+}
+
+.kb-gap {
+  display: inline-block;
+  height: var(--kb-u);
+  flex: none;
+}
+
+/* Клавиша: не подсвечена — трекинг выключен, подсвечена — включён. */
+.key {
+  flex: none;
+  padding: 0;
+  border-radius: 5px;
+  border: 1px solid var(--border);
+  background: var(--panel-2);
+  color: var(--dim);
+  font-size: 11px;
+  cursor: pointer;
+  overflow: hidden;
+}
+
+.key:hover {
+  border-color: var(--accent);
+  color: var(--text);
+}
+
+.key-on {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+
+/* тогглы отображения таймлайна (Флаги, APM) */
+.timeline-toggles {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  padding: 2px 12px 4px;
+  background: var(--panel-2);
+  border-top: 1px solid var(--border);
+}
+
+.timeline-toggles label {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+  cursor: pointer;
+}

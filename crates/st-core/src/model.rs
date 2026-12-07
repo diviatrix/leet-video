@@ -88,6 +88,95 @@ impl Default for ExportConfig {
     }
 }
 
+/// Профиль набора клавиш APM.
+///
+/// `fps`/`moba` — готовые наборы (см. docs/schema.md → «APM»); `custom` —
+/// набор, отмеченный пользователем вручную.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum ApmKeyProfile {
+    #[default]
+    Custom,
+    Fps,
+    Moba,
+}
+
+/// Клавиши профиля `fps`: WASD, Ctrl, Shift, Space, Tab, E, F.
+pub const APM_PRESET_FPS: &[&str] = &[
+    "KeyW",
+    "KeyA",
+    "KeyS",
+    "KeyD",
+    "ControlLeft",
+    "ControlRight",
+    "ShiftLeft",
+    "ShiftRight",
+    "Space",
+    "Tab",
+    "KeyE",
+    "KeyF",
+];
+
+/// Клавиши профиля `moba`: QWERTASFG, Alt, Ctrl, Space, Tab.
+pub const APM_PRESET_MOBA: &[&str] = &[
+    "KeyQ",
+    "KeyW",
+    "KeyE",
+    "KeyR",
+    "KeyT",
+    "KeyA",
+    "KeyS",
+    "KeyF",
+    "KeyG",
+    "AltLeft",
+    "AltRight",
+    "ControlLeft",
+    "ControlRight",
+    "Space",
+    "Tab",
+];
+
+impl ApmKeyProfile {
+    /// Готовый набор клавиш профиля; `custom` — нет (набор пользователя).
+    pub fn keys(self) -> Option<&'static [&'static str]> {
+        match self {
+            ApmKeyProfile::Custom => None,
+            ApmKeyProfile::Fps => Some(APM_PRESET_FPS),
+            ApmKeyProfile::Moba => Some(APM_PRESET_MOBA),
+        }
+    }
+}
+
+/// Настройки записи APM (`config.json` → `apm`).
+///
+/// Клавиши фильтруются по `keys`; мышь фильтров не имеет — считаются все
+/// клики (когда `mouse` включён).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ApmConfig {
+    /// Считать нажатия клавиш.
+    pub keyboard: bool,
+    /// Считать клики мыши.
+    pub mouse: bool,
+    /// Имена/классы окон (подстрока, без учёта регистра), в которых действия не считаются.
+    pub excluded_apps: Vec<String>,
+    /// Профиль набора клавиш.
+    pub key_profile: ApmKeyProfile,
+    /// Отслеживаемые клавиши — коды клавиш DOM `KeyboardEvent.code`.
+    pub keys: Vec<String>,
+}
+
+impl Default for ApmConfig {
+    fn default() -> Self {
+        Self {
+            keyboard: true,
+            mouse: true,
+            excluded_apps: vec!["Telegram".into(), "Discord".into()],
+            key_profile: ApmKeyProfile::Fps,
+            keys: APM_PRESET_FPS.iter().map(|s| s.to_string()).collect(),
+        }
+    }
+}
+
 /// `config.json`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Config {
@@ -95,6 +184,9 @@ pub struct Config {
     pub obs: ObsConfig,
     pub flags: Vec<FlagDef>,
     pub export: ExportConfig,
+    /// Запись APM; у старых конфигов поля нет — берётся дефолт.
+    #[serde(default)]
+    pub apm: ApmConfig,
 }
 
 impl Default for Config {
@@ -109,6 +201,7 @@ impl Default for Config {
                 hotkey: "Ctrl+Alt+M".into(),
             }],
             export: ExportConfig::default(),
+            apm: ApmConfig::default(),
         }
     }
 }
@@ -172,6 +265,15 @@ impl Marker {
     }
 }
 
+/// Сэмпл APM: число действий за секунду, начиная с `t`.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct ApmSample {
+    /// Начало секунды, сек от начала активного времени (как у маркеров).
+    pub t: f64,
+    /// Число действий (нажатия клавиш + клики мыши) за секунду `[t, t+1)`.
+    pub n: u32,
+}
+
 /// `<stem>.json` — таймлайн сессии.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Timeline {
@@ -179,6 +281,9 @@ pub struct Timeline {
     pub created: DateTime<Utc>,
     pub source: SourceInfo,
     pub markers: Vec<Marker>,
+    /// Сэмплы APM, отсортированы по `t`, без дублей (см. docs/schema.md).
+    #[serde(default)]
+    pub apm: Vec<ApmSample>,
 }
 
 impl Timeline {
@@ -188,6 +293,7 @@ impl Timeline {
             created: Utc::now(),
             source,
             markers: Vec::new(),
+            apm: Vec::new(),
         }
     }
 
@@ -218,6 +324,17 @@ impl Timeline {
     pub fn sort_markers(&mut self) {
         self.markers.sort_by(|a, b| a.t.total_cmp(&b.t));
     }
+
+    /// Вставляет или заменяет сэмпл APM по `t`, сохраняя сортировку.
+    ///
+    /// Трекер пишет закрытые секунды — счётчик финален, повторная запись
+    /// той же секунды заменяет значение, а не суммирует.
+    pub fn upsert_apm(&mut self, sample: ApmSample) {
+        match self.apm.binary_search_by(|s| s.t.total_cmp(&sample.t)) {
+            Ok(i) => self.apm[i] = sample,
+            Err(i) => self.apm.insert(i, sample),
+        }
+    }
 }
 
 /// Слияние при сохранении из редактора: см. docs/behavior.md → «Конфликт правок».
@@ -228,6 +345,9 @@ impl Timeline {
 ///
 /// Маркеры с диска, которых редактор не видел (`known_ids`), — добавленные трекером
 /// после загрузки: они сохраняются. Всё остальное берётся из `editor`.
+///
+/// Сэмплы APM редактор не правит: значения с диска (пишет трекер) вытесняют
+/// устаревшие копии редактора, сэмплы, которых нет на диске, сохраняются.
 pub fn merge_timeline_on_save(
     editor: &Timeline,
     disk: Option<Timeline>,
@@ -239,6 +359,9 @@ pub fn merge_timeline_on_save(
             if !known_ids.contains(&m.id) && !merged.markers.iter().any(|e| e.id == m.id) {
                 merged.markers.push(m);
             }
+        }
+        for s in disk.apm {
+            merged.upsert_apm(s);
         }
         merged.sort_markers();
     }
@@ -393,6 +516,51 @@ mod tests {
     }
 
     #[test]
+    fn merge_keeps_tracker_apm_samples() {
+        let source = SourceInfo {
+            kind: SourceKind::Recording,
+            video_file: None,
+            stream_started_at: None,
+            recording_started_at: None,
+        };
+        let mut editor = Timeline::new(source.clone());
+        // устаревшая копия секунды 10 (трекер дописал больше)
+        editor.upsert_apm(ApmSample { t: 10.0, n: 2 });
+        editor.upsert_apm(ApmSample { t: 30.0, n: 7 }); // только у редактора
+
+        let mut disk = Timeline::new(source);
+        disk.upsert_apm(ApmSample { t: 10.0, n: 5 });
+        disk.upsert_apm(ApmSample { t: 20.0, n: 1 }); // добавлен трекером
+
+        let merged = merge_timeline_on_save(&editor, Some(disk), &std::collections::HashSet::new());
+        assert_eq!(
+            merged.apm,
+            vec![
+                ApmSample { t: 10.0, n: 5 }, // значение диска вытесняет
+                ApmSample { t: 20.0, n: 1 },
+                ApmSample { t: 30.0, n: 7 },
+            ]
+        );
+    }
+
+    #[test]
+    fn upsert_apm_replaces_by_t_and_keeps_sorted() {
+        let mut tl = Timeline::new(SourceInfo {
+            kind: SourceKind::Stream,
+            video_file: None,
+            stream_started_at: None,
+            recording_started_at: None,
+        });
+        tl.upsert_apm(ApmSample { t: 2.0, n: 1 });
+        tl.upsert_apm(ApmSample { t: 1.0, n: 3 });
+        tl.upsert_apm(ApmSample { t: 2.0, n: 9 }); // замена, не сумма
+        assert_eq!(
+            tl.apm,
+            vec![ApmSample { t: 1.0, n: 3 }, ApmSample { t: 2.0, n: 9 }]
+        );
+    }
+
+    #[test]
     fn timeline_serde_matches_schema_doc() {
         // Пример из docs/schema.md (поля in/out, даты RFC3339, version).
         let json = r#"{
@@ -412,6 +580,10 @@ mod tests {
               "note": "",
               "updated": "2025-06-11T20:32:05Z"
             }
+          ],
+          "apm": [
+            { "t": 123.0, "n": 4 },
+            { "t": 124.0, "n": 11 }
           ]
         }"#;
         let tl: Timeline = serde_json::from_str(json).unwrap();
@@ -419,6 +591,10 @@ mod tests {
         assert_eq!(tl.source.kind, SourceKind::Recording);
         assert_eq!(tl.markers[0].t, 123.456);
         assert_eq!(tl.markers[0].flag, "kill");
+        assert_eq!(
+            tl.apm,
+            vec![ApmSample { t: 123.0, n: 4 }, ApmSample { t: 124.0, n: 11 }]
+        );
         // round-trip: повторная сериализация даёт валидный JSON с теми же данными
         let back: Timeline = serde_json::from_str(&serde_json::to_string(&tl).unwrap()).unwrap();
         assert_eq!(tl, back);
@@ -469,5 +645,29 @@ mod tests {
         let back: Config = serde_json::from_str(&s).unwrap();
         assert_eq!(cfg, back);
         assert_eq!(cfg.flag("mark").unwrap().hotkey, "Ctrl+Alt+M");
+    }
+
+    #[test]
+    fn config_without_apm_gets_defaults() {
+        // Старый конфиг (без apm) читается и получает дефолт записи APM.
+        let json = r#"{
+          "version": 1,
+          "obs": { "host": "localhost", "port": 4455, "password": "" },
+          "flags": [],
+          "export": { "dir": "", "codec": "h264", "crf": 18, "container": "mp4", "fast_copy": false }
+        }"#;
+        let cfg: Config = serde_json::from_str(json).unwrap();
+        assert_eq!(cfg.apm, ApmConfig::default());
+        assert!(cfg.apm.keyboard && cfg.apm.mouse);
+        assert_eq!(cfg.apm.excluded_apps, vec!["Telegram", "Discord"]);
+        assert_eq!(cfg.apm.key_profile, ApmKeyProfile::Fps);
+        assert!(cfg.apm.keys.contains(&"KeyW".to_string()));
+    }
+
+    #[test]
+    fn apm_presets_match_profiles() {
+        assert_eq!(ApmKeyProfile::Fps.keys().unwrap(), APM_PRESET_FPS);
+        assert_eq!(ApmKeyProfile::Moba.keys().unwrap(), APM_PRESET_MOBA);
+        assert!(ApmKeyProfile::Custom.keys().is_none());
     }
 }

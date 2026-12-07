@@ -22,11 +22,25 @@ export interface ExportConfig {
   fast_copy: boolean;
 }
 
+/** Профиль набора клавиш APM (см. docs/schema.md → «APM»). */
+export type ApmKeyProfile = "custom" | "fps" | "moba";
+
+export interface ApmConfig {
+  keyboard: boolean;
+  mouse: boolean;
+  /** Имена/классы окон (подстрока), в которых действия не считаются. */
+  excluded_apps: string[];
+  key_profile: ApmKeyProfile;
+  /** Клавиши — коды DOM KeyboardEvent.code. */
+  keys: string[];
+}
+
 export interface Config {
   version: number;
   obs: ObsConfig;
   flags: FlagDef[];
   export: ExportConfig;
+  apm: ApmConfig;
 }
 
 export type SourceKind = "recording" | "stream";
@@ -46,11 +60,18 @@ export interface Marker {
   updated: string;
 }
 
+/** Сэмпл APM: число действий за секунду [t, t+1). */
+export interface ApmSample {
+  t: number;
+  n: number;
+}
+
 export interface Timeline {
   version: number;
   created: string;
   source: SourceInfo;
   markers: Marker[];
+  apm: ApmSample[];
 }
 
 export interface Crop {
@@ -94,6 +115,10 @@ export interface TrackerStatus {
   hotkeys_supported: boolean;
   /** "опрос" | "системный портал" | "—" */
   hotkeys_backend: string;
+  /** Идёт ли запись APM (перехват ввода запущен). */
+  apm_active: boolean;
+  /** Всего действий APM за текущую сессию. */
+  apm_actions: number;
   error: string | null;
 }
 
