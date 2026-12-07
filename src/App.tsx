@@ -378,8 +378,11 @@ export default function App() {
 
   if (!config) return <div className="boot">Загрузка…</div>;
 
+  // Визуальный индикатор трекинга: идёт запись в JSON (сессия записи/стрима OBS).
+  const tracking = !!status && (status.recording || status.streaming);
+
   return (
-    <div className="app">
+    <div className={tracking ? "app tracking" : "app"}>
       <header className="topbar">
         <button onClick={openVideo}>Открыть видео</button>
         <button onClick={() => setSettingsOpen(true)}>Настройки</button>

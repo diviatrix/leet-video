@@ -460,12 +460,33 @@ fn notice(app: &AppHandle, text: &str) {
 }
 
 /// Обновляет статус и шлёт событие `tracker-status` в UI.
+/// При начале/окончании трекинга меняет иконку трея (зелёная = идёт запись в JSON).
 fn update_status(app: &AppHandle, f: impl FnOnce(&mut TrackerStatus)) {
     let state = app.state::<AppState>();
-    let snapshot = {
+    let (snapshot, was_tracking) = {
         let mut status = state.status.lock().unwrap();
+        let was = status.recording || status.streaming;
         f(&mut status);
-        status.clone()
+        (status.clone(), was)
     };
+    let tracking = snapshot.recording || snapshot.streaming;
+    if tracking != was_tracking {
+        set_tray_icon(app, tracking);
+    }
     let _ = app.emit("tracker-status", snapshot);
+}
+
+/// Иконка трея: зелёная — трекинг идёт, обычная (красная) — нет.
+fn set_tray_icon(app: &AppHandle, tracking: bool) {
+    let bytes: &[u8] = if tracking {
+        include_bytes!("../icons/32x32-green.png")
+    } else {
+        include_bytes!("../icons/32x32.png")
+    };
+    let Ok(image) = tauri::image::Image::from_bytes(bytes) else {
+        return;
+    };
+    if let Some(tray) = app.tray_by_id("tray") {
+        let _ = tray.set_icon(Some(image));
+    }
 }
