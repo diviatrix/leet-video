@@ -1,32 +1,35 @@
-# JSON-схемы (источник истины)
+# JSON schemas (source of truth)
 
-Все файлы — UTF-8, JSON, без комментариев. Код обязан соответствовать этому документу;
-несовпадение — баг, правится либо код, либо схема (с инкрементом версии).
+All files are UTF-8 JSON without comments. The code must match this document;
+a mismatch is a bug fixed either in the code or in the schema (with a version
+increment).
 
-## Версионирование
+## Versioning
 
-- У каждого файла есть поле `version` (целое, начиная с 1).
-- **Совместимое изменение** (новое опциональное поле) — версия не меняется, старые
-  читатели игнорируют неизвестные поля (serde: default-поля, не `deny_unknown_fields`).
-- **Несовместимое изменение** — инкремент `version` + код миграции старых файлов
-  при чтении. Старые версии читаются всегда.
-- Писать файл можно только текущей версией.
-- **До первого публичного релиза миграции не делаются** (решение проекта): релиза
-  ещё не было, формат меняется свободно, старые dev-файлы можно пересоздать.
+- Every file has an integer `version` field starting from 1.
+- **A compatible change** (a new optional field) does not change the version;
+  old readers ignore unknown fields (serde: default fields, not
+  `deny_unknown_fields`).
+- **An incompatible change** increments `version` and adds migration code for
+  old files on read. Old versions are always readable.
+- Files are only written with the current version.
+- **Before the first public release no migrations are made** (project
+  decision): there has been no release yet, the format changes freely, old dev
+  files can be recreated.
 
-## Время
+## Time
 
-- Таймкоды (`t`, `in`, `out`) — **секунды с дробью (float64) относительно старта
-  активного времени записи** (паузы записи исключены). Для стрима без записи —
-  относительно старта стрима.
-- Абсолютные моменты — RFC 3339 с таймзоной (`2025-06-11T20:30:00Z`).
-- При отображении — `HH:MM:SS.mmm`, при вводе принимается и `MM:SS`, `HH:MM:SS`, `SS`.
+- Timecodes (`t`, `in`, `out`) are **seconds with a fraction (float64) from
+  the start of active recording time** (recording pauses excluded). For a
+  stream without recording — from the stream start.
+- Absolute moments are RFC 3339 with a timezone (`2025-06-11T20:30:00Z`).
+- Displayed as `HH:MM:SS.mmm`; input accepts `MM:SS`, `HH:MM:SS`, `SS` too.
 
 ---
 
-## 1. Конфигурация — `config.json`
+## 1. Configuration — `config.json`
 
-**Расположение:** каталог конфига ОС (`dirs::config_dir()/stream-tracker/config.json`):
+**Location:** the OS config directory (`dirs::config_dir()/stream-tracker/config.json`):
 Linux — `~/.config/stream-tracker/config.json`,
 Windows — `%APPDATA%\stream-tracker\config.json`.
 
@@ -39,8 +42,8 @@ Windows — `%APPDATA%\stream-tracker\config.json`.
     "password": ""
   },
   "flags": [
-    { "id": "kill",  "name": "Килл",    "emoji": "💀", "hotkey": "Ctrl+Alt+1" },
-    { "id": "funny", "name": "Смешное", "emoji": "😂", "hotkey": "Ctrl+Alt+2" }
+    { "id": "kill",  "name": "Kill",    "emoji": "💀", "hotkey": "Ctrl+Alt+1" },
+    { "id": "funny", "name": "Funny",   "emoji": "😂", "hotkey": "Ctrl+Alt+2" }
   ],
   "export": {
     "dir": "",
@@ -56,86 +59,97 @@ Windows — `%APPDATA%\stream-tracker\config.json`.
     "key_profile": "fps",
     "keys": ["KeyW", "KeyA", "KeyS", "KeyD", "ControlLeft", "ControlRight",
              "ShiftLeft", "ShiftRight", "Space", "Tab", "KeyE", "KeyF"]
+  },
+  "ui": {
+    "language": "en"
   }
 }
 ```
 
-| Поле | Тип | Описание |
+| Field | Type | Description |
 |---|---|---|
-| `version` | int | текущая: **1** |
-| `obs.host` / `obs.port` | string / int | подключение к obs-websocket v5 |
-| `obs.password` | string | пароль websocket (может быть пустым) |
-| `flags[]` | array | определения флагов (см. ниже) |
-| `export.dir` | string | каталог экспорта; пусто = `<каталог видео>/clips` |
+| `version` | int | current: **1** |
+| `obs.host` / `obs.port` | string / int | obs-websocket v5 connection |
+| `obs.password` | string | websocket password (may be empty) |
+| `flags[]` | array | flag definitions (see below) |
+| `export.dir` | string | clip export directory; empty = `<video dir>/clips` |
 | `export.codec` | string | `h264` \| `h265` |
-| `export.quality` | int | качество ре-энкода, 0..=100: 0 — 1000 кбит/с, 100 — битрейт источника (см. «Рендер») |
+| `export.quality` | int | re-encode quality, 0..=100: 0 — 1000 kbps, 100 — source bitrate (see "Render") |
 | `export.container` | string | `mp4` \| `mkv` |
-| `export.fast_copy` | bool | stream copy (быстро, но граница по ключевым кадрам) |
-| `apm` | object | настройки записи APM (см. ниже); поле добавлено совместимо, у старых файлов — дефолт |
+| `export.fast_copy` | bool | stream copy (fast, but boundaries snap to keyframes) |
+| `apm` | object | APM recording settings (see below); added as a compatible field, old files get the default |
+| `ui.language` | string | interface language: `en` (default) \| `ru` |
 
-### Флаг
+### Flag
 
-| Поле | Тип | Описание |
+| Field | Type | Description |
 |---|---|---|
-| `id` | string | стабильный идентификатор (`[a-z0-9_-]+`), **ссылается из маркеров** |
-| `name` | string | отображаемое имя (можно менять без вреда старым данным) |
-| `emoji` | string | эмодзи-метка для таймлайна |
-| `hotkey` | string | комбинация вида `Ctrl+Alt+1`; пусто = хоткей не назначен |
+| `id` | string | stable identifier (`[a-z0-9_-]+`), **referenced by markers** |
+| `name` | string | display name (can be renamed without breaking old data) |
+| `emoji` | string | emoji label for the timeline |
+| `hotkey` | string | combination like `Ctrl+Alt+1`; empty = no hotkey |
 
-Комбинация хранится в каноническом формате `Ctrl+Alt+1`; для системного
-хэндлера (XDG GlobalShortcuts portal) она конвертируется в триггер XDG
-Shortcuts Spec (`<Control><Alt>1`) внутри `st-hotkeys` — см. behavior.md →
-«Хоткеи».
+The combination is stored in the canonical format `Ctrl+Alt+1`; for the system
+handler (XDG GlobalShortcuts portal) it is converted to an XDG Shortcuts Spec
+trigger (`<Control><Alt>1`) inside `st-hotkeys` — see behavior.md → "Hotkeys".
 
-Хоткей: модификаторы `Ctrl`, `Alt`, `Shift`, `Super` + одна клавиа (буква/цифра/F-клавиша).
-Регистр не важен. Синтаксис разбирается в `st-hotkeys::parse_combo`.
+A hotkey is modifiers `Ctrl`, `Alt`, `Shift`, `Super` plus one key
+(letter/digit/function key). Case does not matter. The syntax is parsed by
+`st-hotkeys::parse_combo`.
 
 ### APM
 
-Запись APM (actions per minute): действия пользователя пишутся в тот же таймлайн-файл
-(`<stem>.json`, см. раздел 2 → `apm[]`).
+Action recording (actions per minute): user actions are written into the same
+timeline file (`<stem>.json` → `apm[]`, see section 2).
 
-| Поле | Тип | Описание |
+| Field | Type | Description |
 |---|---|---|
-| `apm.keyboard` | bool | считать нажатия клавиш |
-| `apm.mouse` | bool | считать клики мыши |
-| `apm.excluded_apps[]` | array | имена/классы окон (подстрока, без учёта регистра), в которых действия не считаются; дефолт — `Telegram`, `Discord`, записи можно удалять |
-| `apm.key_profile` | string | `custom` \| `fps` \| `moba` — профиль набора клавиш (см. ниже) |
-| `apm.keys[]` | array | отслеживаемые клавиши — **коды клавиш DOM `KeyboardEvent.code`** (`KeyW`, `ShiftLeft`, `Space`, `Numpad7`, …) |
+| `apm.keyboard` | bool | count key presses |
+| `apm.mouse` | bool | count mouse clicks |
+| `apm.excluded_apps[]` | array | window names/classes (case-insensitive substring) whose actions are not counted; defaults — `Telegram`, `Discord`, entries can be deleted |
+| `apm.key_profile` | string | `custom` \| `fps` \| `moba` — key set profile (see below) |
+| `apm.keys[]` | array | tracked keys — DOM `KeyboardEvent.code` values (`KeyW`, `ShiftLeft`, `Space`, `Numpad7`, …) |
 
-Профили — готовые наборы клавиш; `custom` — набор, отмеченный пользователем
-вручную на экранной клавиатуре (Настройки → APM → «Клавиши»). Переключение
-профиля перезаписывает `keys`; любая ручная правка клавиш переводит профиль
-в `custom`.
+Profiles are ready-made key sets; `custom` is the set marked by the user on the
+on-screen keyboard (Settings → APM → "Keys"). Switching a profile overwrites
+`keys`; any manual key edit switches the profile to `custom`.
 
-| Профиль | Клавиши (`keys`) |
+| Profile | Keys (`keys`) |
 |---|---|
 | `fps` | `KeyW KeyA KeyS KeyD ControlLeft ControlRight ShiftLeft ShiftRight Space Tab KeyE KeyF` |
 | `moba` | `KeyQ KeyW KeyE KeyR KeyT KeyA KeyS KeyF KeyG AltLeft AltRight ControlLeft ControlRight Space Tab` |
-| `custom` | любой набор пользователя |
+| `custom` | any user set |
 
-Семантика:
+Semantics:
 
-- `keys` применяется **только к клавиатуре**; клики мыши считаются всегда все
-  (левая/правая/средняя кнопки), колесо не считается — отдельного списка кнопок нет.
-- Дефолт: `keyboard: true`, `mouse: true`, `key_profile: "fps"`, `keys` = набор `fps`.
-- Действия считаются только во время активной сессии (запись/стрим); пауза записи —
-  действия не пишутся.
+- `keys` applies **only to the keyboard**; mouse clicks are always counted in
+  full (left/right/middle buttons), the wheel is not counted — there is no
+  per-button list.
+- Defaults: `keyboard: true`, `mouse: true`, `key_profile: "fps"`, `keys` = the
+  `fps` set.
+- Actions are only counted during an active session (recording/stream); during
+  a recording pause nothing is written.
+- If both toggles are off, input capture does not start at all; a disabled
+  device is not polled.
 
 ---
 
-## 2. Таймлайн — `<stem>.json`
+## 2. Timeline — `<stem>.json`
 
-**Расположение:**
-- запись видео — **в той же папке, что и видеофайл** (та же логика, что у OBS-записи);
-- стрим без записи — `~/Documents/stream-tracker/` (Linux: XDG Documents; Windows: Мои
-  документы).
+**Location:**
+- video recording — **in the same folder as the video file** (same logic as an
+  OBS recording);
+- stream without recording — `~/Documents/stream-tracker/` (Linux: XDG
+  Documents; Windows: My Documents).
 
-Имя файла:
-- запись — **stem видеофайла** (например `2025-06-11_20-30-00.mkv` → `2025-06-11_20-30-00.json`);
-- стрим без записи — **таймстемп старта стрима** `YYYYMMDD-HHMMSS.json` (локальное время).
+File name:
+- recording — **the video file stem** (`2025-06-11_20-30-00.mkv` →
+  `2025-06-11_20-30-00.json`);
+- stream without recording — **the stream start timestamp**
+  `YYYYMMDD-HHMMSS.json` (local time).
 
-Поиск при открытии проекта: сначала папка видео, затем `~/Documents/stream-tracker/`.
+Lookup when opening a project: the video folder first, then
+`~/Documents/stream-tracker/`.
 
 ```json
 {
@@ -163,46 +177,47 @@ Shortcuts Spec (`<Control><Alt>1`) внутри `st-hotkeys` — см. behavior.
 }
 ```
 
-| Поле | Тип | Описание |
+| Field | Type | Description |
 |---|---|---|
-| `version` | int | текущая: **1** |
-| `created` | datetime | момент создания файла |
+| `version` | int | current: **1** |
+| `created` | datetime | file creation moment |
 | `source.kind` | string | `recording` \| `stream` |
-| `source.video_file` | string \| null | имя видеофайла; null для стрима без записи и для временных файлов идущей записи (заполняется при остановке, см. behavior.md) |
-| `source.stream_started_at` | datetime \| null | когда стартовал стрим |
-| `source.recording_started_at` | datetime \| null | когда стартовала запись (null для стрима) |
-| `markers[]` | array | маркеры, отсортированы по `t` при записи |
-| `apm[]` | array | сэмплы APM: число действий за секунду; отсортированы по `t`, без дублей по `t`. Поле добавлено совместимо, у старых файлов — пустой массив |
+| `source.video_file` | string \| null | video file name; null for a stream without recording and for provisional files of an ongoing recording (filled on stop, see behavior.md) |
+| `source.stream_started_at` | datetime \| null | when the stream started |
+| `source.recording_started_at` | datetime \| null | when the recording started (null for a stream) |
+| `markers[]` | array | markers, sorted by `t` on write |
+| `apm[]` | array | APM samples: action count per second; sorted by `t`, unique `t`. Added as a compatible field, old files get an empty array |
 
-### Маркер
+### Marker
 
-| Поле | Тип | Описание |
+| Field | Type | Description |
 |---|---|---|
-| `id` | uuid | не меняется при правках |
-| `t` | float64 | таймкод, сек от начала активного времени |
-| `flag` | string | **id флага** из `config.json` (не имя!) |
-| `note` | string | подпись, можно пусто |
-| `updated` | datetime | момент последней правки |
+| `id` | uuid | never changes on edits |
+| `t` | float64 | timecode, seconds from the start of active time |
+| `flag` | string | **flag id** from `config.json` (not the name!) |
+| `note` | string | caption, may be empty |
+| `updated` | datetime | moment of the last edit |
 
-### Сэмпл APM
+Markers are created by the tracker (hotkey) and by the app (manually). The app
+can move `t`, change `flag`/`note`, delete. A flag id may be missing from the
+config (flag deleted) — such markers show as "unknown flag" and are never lost.
 
-| Поле | Тип | Описание |
+### APM sample
+
+| Field | Type | Description |
 |---|---|---|
-| `t` | float64 | начало секунды, сек от начала активного времени (как у маркеров) |
-| `n` | int | число действий (нажатия клавиш + клики мыши) за секунду `[t, t+1)` |
+| `t` | float64 | start of the second, seconds from the start of active time (like markers) |
+| `n` | int | number of actions (key presses + clicks) within `[t, t+1)` |
 
-Трекер пишет сэмплы закрытых секунд: значение `n` финально и дальше не меняется.
-Запись — атомарная, с перечитыванием файла (сэмплы других сессий и маркеры не теряются).
-
-Маркеры создаёт трекер (по хоткею) и приложение (вручную). Приложение может двигать `t`,
-менять `flag`/`note`, удалять. `id` флага может отсутствовать в конфиге (флаг удалён) —
-такие маркеры показываются как «неизвестный флаг» и не теряются.
+The tracker writes closed seconds only: the `n` value is final and never
+changes afterwards. Writes are atomic with re-reading the file (markers and
+samples of other sessions are never lost).
 
 ---
 
-## 3. Очередь клипов — `<stem>.clips.json`
+## 3. Clip queue — `<stem>.clips.json`
 
-**Расположение:** рядом с таймлайном, та же папка.
+**Location:** next to the timeline, same folder.
 
 ```json
 {
@@ -221,39 +236,40 @@ Shortcuts Spec (`<Control><Alt>1`) внутри `st-hotkeys` — см. behavior.
 }
 ```
 
-| Поле | Тип | Описание |
+| Field | Type | Description |
 |---|---|---|
-| `version` | int | текущая: **1** |
-| `clips[].id` | uuid | стабильный id |
-| `clips[].name` | string | имя клипа → имя выходного файла |
-| `clips[].in` / `clips[].out` | float64 | границы, сек; `out > in` |
-| `clips[].crop` | object \| null | прямоугольник кропа в пикселях исходника; null = весь кадр |
-| `clips[].flag` | string \| null | опциональная привязка к флагу (для фильтров/имени) |
-| `clips[].enabled` | bool | false = пропустить при рендере |
+| `version` | int | current: **1** |
+| `clips[].id` | uuid | stable id |
+| `clips[].name` | string | clip name → output file name |
+| `clips[].in` / `clips[].out` | float64 | boundaries, seconds; `out > in` |
+| `clips[].crop` | object \| null | crop rectangle in source pixels; null = full frame |
+| `clips[].flag` | string \| null | optional flag reference (for filters/naming) |
+| `clips[].enabled` | bool | false = skip on render |
 
-### Рендер
+### Render
 
-- Выход: `export.dir` либо `<каталог видео>/clips`.
-- Имя: `<stem>_<name>.<container>`, при коллизии — суффикс `_2`, `_3`, …
-- Точный режим (по умолчанию): ре-энкод (`-ss`/`-to` до `-i`, `crop=` в `-vf`),
-  точность до кадра ≪ 0.1 с.
-- **Качество ре-энкода**: битрейт от **1000 кбит/с** (`quality: 0`) до
-  **битрейта источника** (`quality: 100`):
-  `bitrate_kbps = 1000 + (источник − 1000) × quality / 100`.
-  Битрейт источника определяется через `ffprobe` (видеопоток, затем контейнер);
-  если определить не удалось — верхняя граница 12 Мбит/с. Передаётся в ffmpeg
-  как `-b:v`/`-maxrate` (буфер — двойной битрейт).
-- `fast_copy`: `-c copy`, граница сдвигается до ближайшего ключевого кадра.
+- Output: `export.dir` or `<video dir>/clips`.
+- Name: `<stem>_<name>.<container>`, on collision the suffix `_2`, `_3`, …
+- Precise mode (default): re-encode (`-ss`/`-to` before `-i`, `crop=` in
+  `-vf`), frame-accurate ≪ 0.1 s.
+- **Re-encode quality**: bitrate from **1000 kbps** (`quality: 0`) up to the
+  **source bitrate** (`quality: 100`):
+  `bitrate_kbps = 1000 + (source − 1000) × quality / 100`.
+  The source bitrate is detected with `ffprobe` (video stream, then container);
+  if it cannot be detected — the upper bound is 12 Mbps. Passed to ffmpeg as
+  `-b:v`/`-maxrate` (buffer — double the bitrate).
+- `fast_copy`: `-c copy`, boundaries snap to the nearest keyframe.
 
 ---
 
-## Атомарность записи
+## Atomic writes
 
-Все JSON-файлы пишутся атомарно: запись во временный файл рядом (`<имя>.tmp-<pid>`)
-с последующим `rename`. Читатель никогда не видит полузаписанный файл. Это касается
-и дописывания маркеров трекером, и сохранения из редактора.
+All JSON files are written atomically: write to a temporary file next to the
+target (`<name>.tmp-<pid>`) followed by `rename`. A reader never sees a
+half-written file. This covers both the tracker appending markers and the
+editor saving.
 
-Слияние при сохранении из редактора (см. behavior.md → «Конфликт правок»):
-маркеры — по `id` (редактор авторитетен для правок/удалений); **APM — по `t`,
-значение с диска (пишет трекер) вытесняет копию редактора**, сэмплы, которых
-нет на диске, сохраняются.
+Merge on save from the editor (see behavior.md → "Edit conflicts"): markers —
+by `id` (the editor is authoritative for edits/deletions); **APM — by `t`, the
+disk value (written by the tracker) replaces the editor's stale copy**,
+samples missing from disk are kept.

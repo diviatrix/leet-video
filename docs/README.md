@@ -1,28 +1,31 @@
-# Stream Tracker — документация
+# Stream Tracker — documentation
 
-Проект Stream Tracker: кроссплатформенное приложение (Linux, Windows) для
-трекинга хайлайтов стрима:
-OBS-компаньон пишет таймлайн-флаги в JSON, редактор показывает флаги на видео,
-позволяет править маркеры, собирать клипы (in/out + кроп) и рендерить их через ffmpeg.
+Stream Tracker is a cross-platform app (Linux, Windows) for tracking stream
+highlights: an OBS companion writes timeline flags into JSON, the editor shows
+the flags on the video, lets you edit markers, build clips (in/out + crop) and
+render them with ffmpeg.
 
-## Состав доков
+## Documents
 
-| Документ | Содержание |
+| Document | Content |
 |---|---|
-| [architecture.md](architecture.md) | Стек, компоненты, потоки данных, принятые решения и отказы |
-| [schema.md](schema.md) | **Источник истины** по JSON-схемам: config.json, таймлайн, очередь клипов |
-| [behavior.md](behavior.md) | Сценарии поведения: трекер, редактор, экспорт, крайние случаи |
-| [build.md](build.md) | Сборка и запуск из исходников (для разработчиков) |
+| [architecture.md](architecture.md) | Stack, components, data flows, decisions and rejected options |
+| [schema.md](schema.md) | **Source of truth** for JSON formats: config.json, timeline, clip queue |
+| [behavior.md](behavior.md) | Behavior scenarios: tracker, editor, export, edge cases |
+| [build.md](build.md) | Building and running from sources (for developers) |
 
-## Правило актуализации (обязательное)
+## Documentation rule (mandatory)
 
-Проект на этапе активной разработки меняется часто, поэтому:
+The project is in active development, therefore:
 
-1. **Любое изменение поведения или формата данных = обновить доки в том же коммите.**
-   Доки не «на потом» — устаревшая дока хуже отсутствующей.
-2. `docs/schema.md` — источник истины по форматам. Сначала меняется схема в доке,
-   потом код. Несовпадение кода и схемы — это баг.
-3. Версионирование схем — см. «Версионирование» в [schema.md](schema.md).
-   Несовместимое изменение = инкремент `version`, миграция старых файлов.
-4. Каждый раздел дока, который стал неактуален, правится сразу, даже если задача
-   про другое.
+1. **Any behavior or data format change updates the docs in the same commit.**
+   Stale docs are worse than no docs.
+2. `docs/schema.md` is the source of truth for formats. The schema in the docs
+   changes first, then the code. Code and schema mismatch is a bug.
+3. Schema versioning — see "Versioning" in [schema.md](schema.md).
+   An incompatible change means a `version` increment and migration of old files.
+4. Every outdated section is fixed immediately, even if the task is about
+   something else.
+
+Documentation is written in English. Comments in code and workflows are
+forbidden.

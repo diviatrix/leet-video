@@ -1,134 +1,149 @@
-# Архитектура
+# Architecture
 
-## Стек
+## Stack
 
-| Слой | Технология | Обоснование |
+| Layer | Technology | Rationale |
 |---|---|---|
-| Ядро | Rust (stable), tokio, serde | единый язык, кроссплатформа, надёжность |
-| Связь с OBS | obs-websocket v5 (встроен в OBS 28+), свой минимальный клиент (`st-obs`) | события записи (путь файла), `GetRecordStatus` (таймкод), `GetRecordDirectory`; без нативного плагина |
-| Хоткеи | `st-hotkeys`: XGrabKey (Linux, как в Guake: захват клавиш X-сервера, на Wayland — через XWayland) + XDG GlobalShortcuts portal (Wayland без XWayland) + опрос `device_query` (Windows) | глобальные хоткеи без регистрации в DE; один код проекта на все ОС |
-| Перехват ввода (APM) | `st-hotkeys::apm`: опрос клавиатуры/мыши (`device_query`, 20 мс) + опрос активного окна (X11 `_NET_ACTIVE_WINDOW` / Win32 `GetForegroundWindow`) для исключений | считает действия в играх; фильтр клавиш — коды DOM `KeyboardEvent.code` |
-| UI | Tauri 2 + TypeScript + React + Vite | лёгкий бинарь, нативные диалоги (через `rfd`) |
-| Таймлайн | свой canvas-компонент | зум/пан/флаги — готовых либ под такой таймлайн нет |
-| Превью видео | HTML5 `<video>` | точность до кадра при перемотке, порог проекта — 0.1 с |
-| Экспорт | ffmpeg CLI sidecar (вызов процессом) | не линкуем ffmpeg: лицензия (GPL-сборки) не заражает код, обновляется независимо |
-| Упаковка | Windows: NSIS/MSI; Linux: AppImage, .deb, pacman (packaging/arch/PKGBUILD) | macOS отложен |
+| Core | Rust (stable), tokio, serde | single language, cross-platform, reliability |
+| OBS connection | obs-websocket v5 (built into OBS 28+), own minimal client (`st-obs`) | recording events (file path), `GetRecordStatus` (timecode), `GetRecordDirectory`; no native plugin |
+| Hotkeys | `st-hotkeys`: XGrabKey (Linux, like Guake: X server grabs, on Wayland — through XWayland) + XDG GlobalShortcuts portal (Wayland without XWayland) + `device_query` polling (Windows) | global hotkeys without DE registration; one code base for all OSes |
+| Input capture (APM) | `st-hotkeys::apm`: keyboard/mouse polling (`device_query`, 20 ms) + active window polling (X11 `_NET_ACTIVE_WINDOW` / Win32 `GetForegroundWindow`) for exclusions | counts actions in games; key filtering by DOM `KeyboardEvent.code` |
+| UI | Tauri 2 + TypeScript + React + Vite | lightweight binary, native dialogs (via `rfd`) |
+| Timeline | own canvas component | no ready-made library fits this kind of timeline |
+| Video preview | HTML5 `<video>` | frame-accurate seeking; the project threshold is 0.1 s |
+| Export | ffmpeg CLI sidecar (process invocation) | no ffmpeg linking: GPL builds do not infect the code, updates independently |
+| Packaging | Windows: NSIS/MSI; Linux: AppImage, .deb, pacman (packaging/arch/PKGBUILD) | macOS postponed |
 
-## Компоненты (cargo workspace)
+## Components (cargo workspace)
 
 ```
 stream-tracker/
   crates/
-    st-core/     # модели данных, JSON-схемы, атомарное чтение/запись, пути, время
-    st-obs/      # клиент obs-websocket v5: hello/auth, события записи, GetRecordStatus
-    st-hotkeys/  # глобальные хоткеи (парсинг комбинаций, опрос, события) + перехват ввода для APM
-    st-export/   # сборка аргументов ffmpeg, очередь рендера, прогресс
-  src-tauri/     # Tauri-приложение: трей, фоновый трекер, команды для UI
-  src/           # фронтенд (React + TS): плеер, таймлайн, очереди, настройки
-  docs/          # эта документация
+    st-core/     # data models, JSON schemas, atomic read/write, paths, time
+    st-obs/      # obs-websocket v5 client: hello/auth, recording events, GetRecordStatus
+    st-hotkeys/  # global hotkeys (combo parsing, polling, events) + input capture for APM
+    st-export/   # ffmpeg argument building, render queue, progress
+  src-tauri/     # Tauri app: tray, background tracker, commands for the UI
+  src/           # frontend (React + TS): player, timeline, queues, settings
+  docs/          # this documentation
 ```
 
-Зависимости направлены: `src-tauri` → `st-*`; `st-export`/`st-obs`/`st-hotkeys` → `st-core`.
-Между собой `st-*` не зависят.
+Dependencies are directed: `src-tauri` → `st-*`; `st-*` do not depend on each
+other (only on `st-core`).
 
-## Потоки данных
+## Data flows
 
 ```
-   OBS ──ws──▶ st-obs ──▶ трекер (src-tauri, фон) ──▶ ~/Documents/stream-tracker/<stem>.json
-   клавиатура ─▶ st-hotkeys ────────┘                         ▲
-   клавиатура/мышь ─▶ st-hotkeys::apm ──▶ трекер (APM-корзины) ┘
-                                                               │ чтение/запись
-   пользователь ─▶ UI (React) ──tauri-commands──▶ стейт приложения
+   OBS ──ws──▶ st-obs ──▶ tracker (src-tauri, background) ──▶ ~/Documents/stream-tracker/<stem>.json
+   keyboard ─▶ st-hotkeys ────────┘                         ▲
+   keyboard/mouse ─▶ st-hotkeys::apm ──▶ tracker (APM buckets) ┘
+                                                               │ read/write
+   user ─▶ UI (React) ──tauri-commands──▶ application state
                                                                │
-   очередь клипов ─▶ st-export ──▶ ffmpeg (процесс) ─▶ <имя-клипа>.mp4
+   clip queue ─▶ st-export ──▶ ffmpeg (process) ─▶ <clip-name>.mp4
 ```
 
-- **Трекер** (фоновый режим, живёт в трее): держит ws-сессию с OBS, при старте записи
-  открывает/создаёт таймлайн-файл, по хоткею дописывает маркер. Таймкод берётся из
-  `GetRecordStatus.outputDuration` (активное время записи, паузы исключены).
-- **Редактор**: открывает видео + соседние JSON (таймлайн и очередь клипов), показывает
-  флаги на таймлайне, позволяет править маркеры и клипы, отправляет очередь на рендер.
-- **APM**: перехват ввода (`st-hotkeys::apm`) считает действия по настройкам пользователя
-  (клавиши по профилю, все клики мыши, исключения по активному окну) и дописывает в тот
-  же таймлайн-файл корзины «секунда → число действий» (см. schema.md → «Сэмпл APM»).
+- **Tracker** (background mode, lives in the tray): keeps the OBS ws session,
+  opens/creates a timeline file when a recording starts, appends a marker on a
+  hotkey. The timecode comes from `GetRecordStatus.outputDuration` (active
+  recording time, pauses excluded).
+- **Editor**: opens the video + neighboring JSON (timeline and clip queue),
+  shows flags on the timeline, lets you edit markers and clips, sends the queue
+  to render.
+- **APM**: input capture (`st-hotkeys::apm`) counts actions according to user
+  settings (keys by profile, all mouse clicks, exclusions by active window) and
+  appends per-second buckets into the same timeline file (see schema.md →
+  "APM sample").
 
-## Принятые решения
+## Decisions
 
-1. **Компаньон через obs-websocket, а не нативный плагин OBS (C++)** — одна сущность,
-   один язык, не нужна сборка C++ под 2+ платформы. Хоткеи живут в нашем приложении.
-2. **Одно приложение (трей + редактор), а не два бинаря** — трекер стартует в трей,
-   окно редактора открывается по требованию.
-3. **Экспорт через ffmpeg как внешний процесс**, а не через ffmpeg-* крейты (линковка):
-   лицензия, размер, обновляемость.
-4. **Таймкоды от старта записи** (а не стрима), чтобы маркер всегда совпадал с позицией
-   в видеофайле. Время старта стрима хранится в JSON дополнительно.
-5. **Хоткеи — через системный хэндлер**: на Wayland — XDG Desktop Portal
-   `GlobalShortcuts` (композитор ловит комбинации и шлёт `Activated`, работает
-   глобально, включая фуллскрин-игры); на Windows и X11 — опрос клавиатуры
-   (20 мс ≪ 0.1 с). Бэкенды сменны за счёт одного API в `st-hotkeys`.
-6. **React, без «умного» стейт-менеджера** — UI в основном canvas, состояние простое.
-7. **Трей-иконка живёт в состоянии приложения, иконки — только 8-bit RGBA PNG**.
-   `tauri::tray::TrayIcon` reference-counted: иконка снимается из трея при дропе
-   последней ссылки, поэтому она хранится через `app.manage()` (не в локальной
-   переменной `setup()`). PNG в `src-tauri/icons/` обязаны быть 8-bit RGBA:
-   16-bit PNG декодируется в `w*h*8` байт, конверсия `Image → tray_icon::Icon`
-   молча отбрасывается (проверка `w*h*4`) — иконка трея и иконка окна пропадают
-   без единой ошибки.
-8. **Production-режим Tauri включается фичей `custom-protocol`** (см.
-   `src-tauri/Cargo.toml`). Без неё tauri собирается как dev (`cfg(dev)`) и
-   WebView грузит `devUrl` (`http://localhost:5173`) вместо вшитых ассетов —
-   белый экран с «Could not connect to localhost». tauri-cli включает фичу сам
-   при `tauri build`; при сборке cargo напрямую (`packaging/arch/PKGBUILD`)
-   передавать `--features custom-protocol` явно.
-9. **APM — корзинами по секунде в тот же таймлайн-файл** (`apm[]`), а не
-   сырыми событиями: файл остаётся компактным, счётчик секунды финален
-   (пишется закрытой секундой), слияние при правках — по `t`. Перехват ввода —
-   опросом (`device_query`, 20 мс), как и опросный бэкенд хоткеев: без прав на
-   evdev/root и нативных хуков; точность ≪ 0.1 с. Ограничение — виден только
-   ввод, прошедший через X-сервер/Windows.
+1. **A companion through obs-websocket, not a native OBS plugin (C++)** — one
+   entity, one language, no C++ builds for 2+ platforms. Hotkeys live in our
+   app.
+2. **One application (tray + editor), not two binaries** — the tracker starts
+   in the tray, the editor window opens on demand.
+3. **Export through ffmpeg as an external process**, not ffmpeg-* crates
+   (linking): licensing, size, upgradability.
+4. **Timestamps from the recording start** (not the stream start), so a marker
+   always matches the position in the video file. The stream start time is
+   additionally stored in JSON.
+5. **Hotkeys through the system handler**: on Wayland — XDG Desktop Portal
+   `GlobalShortcuts` (the compositor catches combinations and sends
+   `Activated`, works globally including fullscreen games); on Windows and X11
+   — keyboard polling (20 ms ≪ 0.1 s). Backends are swappable thanks to one
+   API in `st-hotkeys`.
+6. **React without a "smart" state manager** — the UI is mostly canvas, the
+   state is simple.
+7. **The tray icon lives in application state, icons are 8-bit RGBA PNG only.**
+   `tauri::tray::TrayIcon` is reference-counted: the icon is removed from the
+   tray when the last reference drops, so it is stored via `app.manage()` (not
+   in a local `setup()` variable). PNGs in `src-tauri/icons/` must be 8-bit
+   RGBA: a 16-bit PNG decodes to `w*h*8` bytes, the `Image → tray_icon::Icon`
+   conversion silently drops the data (it checks `w*h*4`) — the tray icon and
+   window icon disappear without a single error.
+8. **Tauri production mode is enabled by the `custom-protocol` feature** (see
+   `src-tauri/Cargo.toml`). Without it tauri builds as dev (`cfg(dev)`) and the
+   WebView loads `devUrl` (`http://localhost:5173`) instead of embedded assets —
+   a white screen with "Could not connect to localhost". tauri-cli enables the
+   feature itself for `tauri build`; when building with cargo directly
+   (`packaging/arch/PKGBUILD`) pass `--features custom-protocol` explicitly.
+9. **APM goes into the same timeline file as per-second buckets** (`apm[]`),
+   not raw events: the file stays compact, the second counter is final (written
+   as a closed second), merges on edit are by `t`. Input capture is polling
+   (`device_query`, 20 ms), like the polling hotkey backend: no evdev/root
+   rights and no native hooks; precision ≪ 0.1 s. Limitation — only input that
+   went through the X server/Windows is visible.
+10. **Builds are made inside one Docker image** (`packaging/ci/Dockerfile`, see
+    build.md): one reusable container (stopped, not removed — caches persist),
+    the runner only needs Docker.
 
-## Отказы
+## Rejected options
 
-| Вариант | Почему нет |
+| Option | Why not |
 |---|---|
-| Electron | вес (150+ МБ), избыточен при Rust-ядре |
-| Нативный плагин OBS | C++-сборка под Win/Linux, вторая сущность, дольше разработка |
-| Линковка ffmpeg (ffmpeg-next) | GPL-заражание, сложная сборка, больной апгрейд |
-| libmpv вместо HTML5 video | нужна точность до кадра — у нас порог 0.1 с |
+| Electron | weight (150+ MB), redundant with a Rust core |
+| Native OBS plugin | C++ builds for Win/Linux, a second entity, longer development |
+| Linking ffmpeg (ffmpeg-next) | GPL infection, painful builds, painful upgrades |
+| libmpv instead of HTML5 video | frame accuracy needed — the threshold is 0.1 s |
 
-## Отладочные инструменты
+## Debugging tools
 
-В `crates/*/examples/` лежат утилиты для проверок (запуск через `cargo run`):
+`crates/*/examples/` contains utilities (run with `cargo run`):
 
-| Инструмент | Назначение |
+| Tool | Purpose |
 |---|---|
-| `st-obs/examples/drive.rs` | управление OBS: статус записи, старт/стоп, профильные параметры, лог событий, сырой запрос |
-| `st-hotkeys/examples/portal_probe.rs` | проверка системного хэндлера хоткеев (регистрация + события активации) |
-| `st-hotkeys/examples/fake_key.rs` | инъекция нажатий через XTEST (отладка опросного бэкенда; под Xwayland состояние клавиш не отражается — годится только для X11) |
-| `st-hotkeys/examples/keymap_probe.rs` | диагностика опроса: печатает видимые нажатия |
+| `st-obs/examples/drive.rs` | OBS control: recording status, start/stop, profile parameters, event log, raw request |
+| `st-hotkeys/examples/portal_probe.rs` | checking the system hotkey handler (registration + activation events) |
+| `st-hotkeys/examples/fake_key.rs` | injecting presses via XTEST (debugging the polling backend; under Xwayland the key state is not reflected — X11 only) |
+| `st-hotkeys/examples/keymap_probe.rs` | polling diagnostics: prints visible presses |
 
-## Риски
+## Risks
 
-- **Wayland и хоткеи**: глобальные хоткеи не запрещены, а отдаются системному
-  хэндлеру (XDG Desktop Portal `GlobalShortcuts`). Нюансы: (1) KDE-бэкенд
-  игнорирует `preferred_trigger` — клавиши назначаются нами же через
-  KGlobalAccel (см. behavior.md → «Хоткеи»); (2) пользователь может
-  переназначить комбинацию в DE — портал сообщит `ShortcutsChanged`, наша
-  копия в `config.json` может разойтись с фактической.
-- **Wayland и APM**: опросный перехват видит только события, прошедшие через
-  X-сервер (XWayland-окна) — ввод в Wayland-нативные игры не считается
-  (обходной путь: запуск игры через XWayland/Wine). Исключения по активному
-  окну на Wayland тоже ограничены окнами XWayland.
-- **Медиа в бандле**: WebKit-плееру нужны GStreamer-плагины (демуксеры mp4/webm,
-  синки, декодеры). Мы вшиваем их в приложение (`scripts/fetch-gstreamer-plugins.sh`)
-  и кладём в `usr/lib/gstreamer-1.0` бандла — GStreamer ищет плагины
-  относительно расположения libgstreamer (relocated), поэтому env не требуется.
-  В AppImage это самодостаточно; deb объявляет зависимости на
-  `gstreamer1.0-{plugins-base,good,libav}`. В pacman-пакете (packaging/arch)
-  медиастек — системные `gst-plugins-{base,good,bad}` + `gst-libav`, вшивается
-  только плагин `asset://` (кладётся в `/usr/lib/stream-tracker/gstreamer-plugins`,
-  каталог находит `setup_gstreamer_plugins()` в src-tauri/src/lib.rs).
-- **Remux в OBS**: при «авто-перекодировании в mp4» запись идёт в `.mkv`, файл становится
-  `.mp4`. Сопоставление по stem (имя без расширения), не по полному имени.
-- **Точность экспорта**: stream copy режет по ключевым кадрам (2–10 с). Точная граница
-  клипа = ре-энкод (по умолчанию). Опция fast_copy — для скорости.
+- **Wayland and hotkeys**: global hotkeys are not forbidden but delegated to
+  the system handler (XDG Desktop Portal `GlobalShortcuts`). Nuances:
+  (1) the KDE backend ignores `preferred_trigger` — keys are assigned by us via
+  KGlobalAccel (see behavior.md → "Hotkeys"); (2) the user can rebind the
+  combination in the DE — the portal reports `ShortcutsChanged`, our copy in
+  `config.json` may diverge from reality.
+- **Wayland and APM**: the polling capture only sees events that went through
+  the X server (XWayland windows) — input to Wayland-native games is not
+  counted (workaround: run the game through XWayland/Wine). Active window
+  exclusions on Wayland are limited to XWayland windows as well.
+- **Media in the bundle**: the WebKit player needs GStreamer plugins (mp4/webm
+  demuxers, audio sinks, parsers, decoders). We embed them into the app
+  (`scripts/fetch-gstreamer-plugins.sh`) into `usr/lib/gstreamer-1.0` of the
+  bundle — GStreamer resolves plugins relative to the libgstreamer location
+  (relocated), so no env is needed. The AppImage is self-sufficient; the deb
+  declares dependencies on `gstreamer1.0-{plugins-base,good,libav}`. In the
+  pacman package (packaging/arch) the media stack is the system
+  `gst-plugins-{base,good,bad}` + `gst-libav`, only the `asset://` plugin is
+  embedded (placed into `/usr/lib/stream-tracker/gstreamer-plugins`, found by
+  `setup_gstreamer_plugins()` in src-tauri/src/lib.rs). The AppImage bundle
+  also embeds the ffmpeg CLI (`scripts/fetch-gstreamer-plugins.sh` puts
+  ffmpeg/ffprobe into `src-tauri/ffmpeg-bin`), so clip export works out of the
+  box there.
+- **Remux in OBS**: with "automatically remux to mp4" the recording goes to
+  `.mkv` and the file becomes `.mp4`. Matching is by stem (name without
+  extension), not by full name.
+- **Export precision**: stream copy cuts at keyframes (2–10 s). The exact clip
+  boundary is the re-encode mode (default). The fast_copy option is for speed.

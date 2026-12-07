@@ -1,202 +1,232 @@
-# Поведение
+# Behavior
 
-Сценарии работы приложения. Любое изменение поведения отражается здесь.
+Application scenarios. Every behavior change is reflected here.
 
-## Режимы работы
+## Operating modes
 
-Одно приложение, два режима, живут одновременно:
+One application, two modes, running simultaneously:
 
-1. **Трекер (фон, трей)** — стартует автоматически с приложением.
-2. **Редактор (окно)** — открывается пользователем (кнопка в трее / запуск с аргументом
-   файла / кнопка «Открыть видео»).
+1. **Tracker (background, tray)** — starts automatically with the app.
+2. **Editor (window)** — opened by the user (tray button / launch with a file
+   argument / the "Open video" button).
 
-## Трекер
+## Tracker
 
-### Жизненный цикл
+### Lifecycle
 
-1. Загрузить `config.json` (создать с дефолтами, если нет).
-2. Подключиться к obs-websocket (`obs.host:obs.port`, auth по password). При обрыве —
-   реконнект с backoff (1с → 2с → … → 30с), статус виден в UI.
-3. Если OBS уже пишет запись на момент подключения — привязаться к текущей сессии
-   (`GetRecordStatus` + `GetRecordFile`... фактически `GetRecordStatus.outputActive`).
-4. Подписаться на события: `RecordStateChanged`, `RecordFileChanged`, `StreamStateChanged`.
+1. Load `config.json` (create with defaults if missing).
+2. Connect to obs-websocket (`obs.host:obs.port`, auth by password). On
+   connection loss — reconnect with backoff (1s → 2s → … → 30s), the status is
+   visible in the UI.
+3. If OBS is already recording when connected — bind to the current session
+   (`GetRecordStatus`).
+4. Subscribe to events: `RecordStateChanged`, `RecordFileChanged`,
+   `StreamStateChanged`.
 
-### Сессия записи
+### Recording session
 
-- **Старт записи** → определить stem выходного файла → открыть/создать `<stem>.json`
-  **в папке видеофайла** (если папка неизвестна — в `~/Documents/stream-tracker/`),
-  заполнить `source`. Имя файла приходит в событии `RecordStateChanged.outputPath`.
-- **Хоткей флага** → запросить `GetRecordStatus` → `t = outputDuration / 1000`
-  (активное время записи — паузы уже исключены, точность запроса ~мс ≪ 0.1 с) →
-  дописать маркер атомарно.
-- **Пауза/возобновление** — ничего не пишем; таймкоды и так считаются от активного
-  времени.
-- **Стоп записи** → сессия закрывается, файл финализируется.
-- **`RecordFileChanged`** (перезапуск записи или remux) → новая сессия с новым stem.
-- Повторный старт с тем же именем файла → файл дополняется (маркеры не теряются).
+- **Recording starts** → determine the output file stem → open/create
+  `<stem>.json` **in the video file folder** (if the folder is unknown — in
+  `~/Documents/stream-tracker/`), fill in `source`. The file name comes in the
+  `RecordStateChanged.outputPath` event.
+- **Flag hotkey** → request `GetRecordStatus` → `t = outputDuration / 1000`
+  (active recording time, pauses already excluded, request precision ≪ 0.1 s)
+  → atomically append the marker.
+- **Pause/resume** — nothing is written; timestamps are already based on active
+  time.
+- **Recording stops** → the session closes, the file is finalized.
+- **`RecordFileChanged`** (recording restart or remux) → a new session with a
+  new stem.
+- Starting again with the same file name → the file is extended (markers are
+  never lost).
 
-### Стрим без записи
+### Stream without recording
 
-- **Старт стрима** (и нет активной записи) → создаётся `YYYYMMDD-HHMMSS.json`
-  (локальное время старта), `source.kind = "stream"`, `video_file = null`.
-- **Хоткей** → `t` = время от старта стрима (monotonic clock).
-- Если запись стартовала позже — маркеры стрим-сессии НЕ переносятся; таймлайн записи
-  начинается с нуля (см. решение №4 в architecture.md).
+- **Stream starts** (and no recording is active) → create
+  `YYYYMMDD-HHMMSS.json` (local start time), `source.kind = "stream"`,
+  `video_file = null`.
+- **Hotkey** → `t` = time from the stream start (monotonic clock).
+- If a recording starts later, stream-session markers are NOT transferred; the
+  recording timeline starts from zero (see decision #4 in architecture.md).
 
-### Хоткеи
+### Hotkeys
 
-- Глобальные (работают из-под игры/фуллскрина). Три бэкенда (`st-hotkeys`),
-  выбор автоматический (`support()`):
-  - **Linux — XGrabKey (основной)**: пассивный захват клавиш X-сервера,
-    тот же механизм, что у Guake (libkeybinder). Без регистрации в DE и
-    диалогов: комбинация из config.json работает сразу после запуска.
-    На Wayland-сессии — через XWayland (KWin исполняет глобальные захваты
-    XWayland-клиентов), на X11 — нативно. Захват идёт по коду физической
-    клавиши — раскладка (en/ru) не влияет; CapsLock/NumLock не гасят.
-  - **Wayland без XWayland** — системный хэндлер: XDG Desktop Portal
-    `GlobalShortcuts`. Комбинации регистрируются в композиторе, активация
-    приходит сигналами `Activated`. При первой регистрации — диалог
-    согласия DE (KDE/GNOME). Пользователь может переназначить комбинацию
-    в DE (портал сообщит `ShortcutsChanged`).
-  - **Windows** — опрос клавиатуры раз в 20 мс (точность ≪ 0.1 с).
-- Одна комбинация — один флаг. Комбинации берутся из `config.json`, UI настройки —
-  в приложении (перехват клавиш при записи хоткея); конфиг хранит формат
-  `Ctrl+Alt+1`.
-- Конфликт комбинаций между флагами — запрещён, UI показывает ошибку.
-- Смена хоткеев → перезахват клавиш (XGrabKey) или пересоздание сессии
-  регистрации (портал допускает одну привязку на сессию).
-- Если ни один способ недоступен (нет D-Bus/дисплея) — трекер работает,
-  хоткеи отключены, статус в UI; маркеры ставятся вручную в редакторе.
-- **Dev-запуск из терминала**: XGrabKey работает без каких-либо условий;
-  портал (fallback) требует app id приложения (резолвится по systemd-юниту
-  `app-<desktop-id>-…` или из .desktop при запуске из меню). Для отладки:
-  `systemd-run --user --scope --unit=app-<desktop-id>-0
-  <бинарь>` либо запуск из меню. Релизный бандл включает .desktop-файл.
+- Global (work from under a game/fullscreen). Three backends (`st-hotkeys`),
+  chosen automatically (`support()`):
+  - **Linux — XGrabKey (primary)**: passive X server grabs, the same mechanism
+    as Guake (libkeybinder). No DE registration or dialogs: a combination from
+    config.json works right after launch. On a Wayland session — through
+    XWayland (KWin executes global grabs of XWayland clients), on X11 — native.
+    Grabs use physical keycodes — layout (en/ru) does not matter; CapsLock /
+    NumLock do not break them.
+  - **Wayland without XWayland** — the system handler: XDG Desktop Portal
+    `GlobalShortcuts`. Combinations are registered in the compositor,
+    activations arrive as `Activated` signals. First registration shows a DE
+    consent dialog (KDE/GNOME). The user can rebind the combination in the DE
+    (the portal reports `ShortcutsChanged`).
+  - **Windows** — keyboard polling every 20 ms (precision ≪ 0.1 s).
+- One combination — one flag. Combinations come from `config.json`, the UI is
+  in the app (key capture while recording a hotkey); the config stores the
+  format `Ctrl+Alt+1`.
+- Hotkey conflicts between flags are forbidden, the UI shows an error.
+- Changing hotkeys → re-grab keys (XGrabKey) or recreate the registration
+  session (the portal allows one binding per session).
+- If no method is available (no D-Bus/display) — the tracker works, hotkeys
+  are disabled, the status is in the UI; markers are added manually in the
+  editor.
+- **Dev launch from a terminal**: XGrabKey works unconditionally; the portal
+  (fallback) requires the app id (resolved from the systemd unit
+  `app-<desktop-id>-…` or from the .desktop file when launched from a menu).
+  For debugging: `systemd-run --user --scope --unit=app-<desktop-id>-0 <binary>`
+  or launch from the menu. The release bundle includes a .desktop file.
 
-### APM (запись действий)
+### APM (action recording)
 
-Действия пользователя (клавиатура, мышь) пишутся в тот же таймлайн-файл
-(`<stem>.json` → `apm[]`, формат — schema.md → «Сэмпл APM»).
+User actions (keyboard, mouse) are written into the same timeline file
+(`<stem>.json` → `apm[]`, format — schema.md → "APM sample").
 
-- **Приватность**: перехват ввода запускается только если включён хотя бы один
-  тоггл; выключенное устройство вообще не опрашивается (не следим за
-  клавиатурой/мышью, когда учёт выключен) — юзер может быть спокоен.
-- **Перехват ввода** (`st-hotkeys::apm`) — опрос клавиатуры и мыши раз в 20 мс,
-  считаются только фронты нажатий (удержание/автоповтор не засчитываются).
-- **Клавиатура** — считаются только клавиши из набора (`config.apm.keys`, профиль
-  fps/moba/custom — Настройки → APM → «Клавиши»). Коды клавиш — DOM
-  `KeyboardEvent.code`, раскладка (en/ru) не влияет.
-- **Мышь** — всегда все клики (левая/правая/средняя), колесо не считается;
-  набор клавиш и профили на мышь не влияют.
-- **Исключённые приложения** (`config.apm.excluded_apps`): активное окно
-  опрашивается раз в 500 мс, сопоставление — подстрока класса/заголовка без
-  учёта регистра. Пока активно исключённое окно, действия не считаются
-  (нажатие, начатое до переключения окна, тоже не засчитывается). Если
-  активное окно определить нельзя — действия считаются (лучше лишние данные,
-  чем пропавшие).
-- **Таймкод действия** = активное время записи из OBS (один запрос
-  `GetRecordStatus` на пачку действий, точность ≪ 0.1 с) либо время от старта
-  стрима. Действия вне записи/стрима и на паузе записи не пишутся.
-- **Дописывание**: корзины «секунда → число действий» пишутся в таймлайн
-  закрытыми секундами каждые 5 с и при конце/смене сессии (атомарно, с
-  перечитыванием — маркеры и сэмплы других сессий не теряются).
-- **Ограничения перехвата**: опросный бэкенд видит события, попавшие в
-  X-сервер/Windows — под Wayland это только XWayland-окна (ввод в
-  Wayland-нативные игры не виден); клавиши `PrintScreen`, `ScrollLock`, `Pause`,
-  `NumLock`, `Menu` не имеют представления в опросном бэкенде — их тоггл есть
-  в UI, но нажатия не считаются ни на одной ОС.
+- **Input capture** (`st-hotkeys::apm`) — keyboard and mouse polling every
+  20 ms, only key/button press edges count (holding/repeat does not).
+- **Keyboard** — only keys from the set (`config.apm.keys`, profile
+  fps/moba/custom — Settings → APM → "Keys"). Key codes are DOM
+  `KeyboardEvent.code`; the layout (en/ru) does not matter.
+- **Mouse** — always all clicks (left/right/middle), the wheel is not counted;
+  key sets and profiles do not affect the mouse.
+- **Excluded applications** (`config.apm.excluded_apps`): the active window is
+  polled every 500 ms and matched as a case-insensitive substring of the window
+  class/title. While an excluded window is active, actions are not counted (a
+  press started before switching windows is not counted either). If the active
+  window cannot be determined, actions are counted (better extra data than
+  missing data).
+- **Privacy**: input capture only starts if at least one toggle is on; a
+  disabled device is not polled at all — with both toggles off the app does not
+  watch input in any way.
+- **Action timestamp** = active recording time from OBS (one `GetRecordStatus`
+  request per burst of actions, precision ≪ 0.1 s) or time from the stream
+  start. Actions outside a recording/stream and during a pause are not written.
+- **Appends**: per-second buckets ("second → action count") are written into
+  the timeline with closed seconds every 5 s and at session end/change
+  (atomically, with re-reading — markers and samples of other sessions are
+  never lost).
+- **Capture limitations**: the polling backend only sees events that went
+  through the X server/Windows — under Wayland that means XWayland windows
+  only (input to Wayland-native games is invisible); the keys `PrintScreen`,
+  `ScrollLock`, `Pause`, `NumLock`, `Menu` have no representation in the
+  polling backend — their toggles exist in the UI but presses are never counted
+  on any OS.
 
-## Редактор
+## Editor
 
-### Настройки
+### Settings
 
-Настройки — модальное окно с вкладками: **Основные** (obs-websocket, флаги,
-экспорт) и **APM**.
+Settings is a modal window with tabs: **General** (obs-websocket, flags,
+export) and **APM**. The **interface language** (English/Russian, default
+English) is set in the General tab and applies immediately.
 
-Вкладка **APM**:
+The **APM** tab:
 
-- Тогглы **Мышь** и **Клавиатура** — что считать (мышь считается целиком,
-  без пофильтрового выбора кнопок).
-- Таблица **исключённых приложений** — по умолчанию `Telegram`, `Discord`
-  (записи по умолчанию можно удалять), любую запись можно удалить/добавить.
-- Кнопка **«Клавиши»** — отдельное окно с полной 104-клавишной клавиатурой:
-  тоггл каждой клавиши включает/выключает её трекинг. Подсвечена — трекинг
-  включён, не подсвечена — выключен.
-- **Профили клавиш**: `fps` (WASD, Ctrl, Shift, Space, Tab, E, F), `moba`
-  (QWERTASFG, Alt, Ctrl, Space, Tab), `custom` — набор пользователя. Выбор
-  профиля перезаписывает набор клавиш; любая ручная правка клавиш переводит
-  профиль в `custom`.
+- **Mouse** and **Keyboard** toggles — what to count (the mouse is always
+  counted in full, there is no per-button selection).
+- **Excluded applications** table — `Telegram`, `Discord` by default (default
+  entries can be deleted), any entry can be removed/added.
+- **"Keys"** button — a separate window with the full 104-key keyboard: each
+  key toggles its tracking. Highlighted — tracking on, not highlighted — off.
+- **Key profiles**: `fps` (WASD, Ctrl, Shift, Space, Tab, E, F), `moba`
+  (QWERTASFG, Alt, Ctrl, Space, Tab), `custom` — the user's set. Choosing a
+  profile overwrites the key set; any manual key edit switches the profile to
+  `custom`.
 
-### Редактор: открытие проекта
+### Help (dependencies)
 
-1. Пользователь открывает видеофайл (диалог, `rfd`). Видео стартует в
-   воспроизведении; ошибки медиа пишутся в лог (`[ui-error]`) и показываются в UI.
-2. Приложение ищет рядом `<stem>.clips.json` и `<stem>.json` (сначала каталог видео,
-   затем `~/Documents/stream-tracker/`). Нашли — открываем, не нашли — пустой проект.
-3. Ручное открытие JSON: если выбран таймлайн-файл, видео ищем по `source.video_file`
-   рядом с ним.
+The **Help** window shows what the app is missing on this system and how to
+install it:
 
-### Таймлайн
+- **FFmpeg** (needed for clip export):
+  - found → the resolved path is shown;
+  - AppImage build → FFmpeg is already included, nothing to install;
+  - Windows → the app can download and install FFmpeg automatically
+    (Help → "Install automatically"), like ShareX does;
+  - Debian/Ubuntu → a copyable command `sudo apt install ffmpeg`;
+  - Arch-based → a copyable command `sudo pacman -S ffmpeg`.
+- It also reminds that OBS Studio 28+ is required for tracking.
 
-- Дорожка видео с зумом (Ctrl+колесо — зум к курсору, колесо — прокрутка
-  таймлайна, drag с Shift/средней кнопкой — пан). Внизу дорожки — скроллбар
-  видимого окна (drag бегунка — панорама, клик по треку — прыжок к позиции);
-  при воспроизведении вид следует за плейхедом — плейхед не уходит за окно
-  зума.
-- Высота таймлайна регулируется перетаскиванием границы сверху и запоминается
-  между запусками.
-- **Тогглы отображения** над таймлайном: «Флаги» и «APM» (запоминаются между
-  запусками). Флаги только скрываются/показываются (данные не меняются,
-  скрытые маркеры нельзя перетащить). APM — тепловая карта голубого цвета:
-  столбцы растут от нижнего края таймлайна, самый высокий пик достигает центра
-  высоты таймлайна, остальное скейлится относительно пика — и высота, и
-  яркость; нет действий — пусто.
-- Границы клипа **In/Out** отображаются на таймлайне (вертикали IN/OUT), отрезок
-  между ними подсвечивается. Кроп — отдельная настройка клипа в очереди,
-  к In/Out отношения не имеет.
-- Маркеры: эмодзи + таймкод; клик = перемотка плеера на `t`; drag маркера = правка `t`
-  (сохранение по отпусканию); Del = удаление; двойной клик = правка note/флага.
-- Кнопка добавления маркера вручную (по текущей позиции плеера) с выбором флага.
-- Маркеры с неизвестным `flag` показываются серым «?» и не теряются.
-- Клавиши редактора: `I` — In, `O` — Out, `Space` — воспроизведение.
+The Help window opens from the top bar and automatically when rendering is
+attempted without FFmpeg.
 
-### Клипы и экспорт
+### Opening a project
 
-- Клип создаётся: кнопка ✂ по отрезку In→Out (клавиши `I`/`O`), либо из маркера
-  (±N сек вокруг). In/Out — это границы клипа, не кроп. Кроп задаётся рамкой
-  поверх превью (в пикселях исходника) или числовыми полями в очереди.
-- Очередь клипов — список с вкл/выкл, переименованием, удалением. Ширина правой
-  панели (маркеры/очередь) меняется перетаскиванием хвата на её левом крае,
-  значение сохраняется.
-- **«Рендер»** → `st-export` прогоняет очередь через ffmpeg: точность границ до кадра
-  (ре-энкод) или fast_copy (по требованию). Качество ре-энкода — битрейт от
-  1000 кбит/с до битрейта исходного видео (слайдер «качество энкода» в
-  Настройки → Экспорт; по умолчанию — битрейт источника). Прогресс — по клипам и по текущему.
-- Имена выходных файлов и повеление при коллизиях — см. schema.md → «Рендер».
-- Папка сохранения клипов настраивается: Настройки → Экспорт → «папка
-  сохранения клипов» (диалог выбора папки; пусто = рядом с видео в `/clips`).
-- В отчёте рендера — «Открыть папку» с результатом (на Windows папка
-  открывается с выделенным файлом).
+1. The user opens a video file (dialog, `rfd`). The video starts playing;
+   media errors go to the log (`[ui-error]`) and are shown in the UI.
+2. The app looks for `<stem>.clips.json` and `<stem>.json` nearby (the video
+   folder first, then `~/Documents/stream-tracker/`). Found — open, not found
+   — an empty project.
+3. Manual JSON open: if a timeline file is selected, the video is looked up by
+   `source.video_file` next to it.
 
-## Статусы в UI
+### Timeline
 
-- Трекер: `нет OBS` / `подключено` / `идёт запись (N маркеров)` / `идёт стрим`.
-- APM: `APM ✓ (действий)` — перехват ввода запущен и действия пишутся.
-- Трекинг (запись в JSON): зелёная рамка вокруг окна и зелёная иконка в трее;
-  обычная (красная) иконка — трекинг не идёт.
-- Хоткеи: `активны` / `недоступны (Wayland)` / `ошибка`.
-- Экспорт: `в очереди` / `рендер клипа i/N` / `готово` / `ошибка (лог)`.
+- A video track with zoom (Ctrl+wheel — zoom to cursor, wheel — scroll the
+  timeline, drag with Shift/middle button — pan). At the bottom of the track —
+  a scrollbar of the visible window (drag the thumb — pan, click the track —
+  jump to position); during playback the view follows the playhead so it never
+  leaves the zoom window.
+- The timeline height is adjusted by dragging the top edge and is remembered
+  between launches.
+- **Display toggles** above the timeline: "Flags" and "APM" (remembered
+  between launches). Flags are only shown/hidden (data is not changed, hidden
+  markers cannot be dragged). APM is a blue heatmap: bars grow from the bottom
+  edge of the timeline, the highest peak reaches the middle of the timeline
+  height, everything else scales against the peak — both height and brightness;
+  no actions — nothing.
+- Clip boundaries **In/Out** are shown on the timeline (IN/OUT verticals), the
+  range between them is highlighted. Crop is a separate clip setting in the
+  queue, unrelated to In/Out.
+- Markers: emoji + timecode; click = seek the player to `t`; dragging a marker
+  = editing `t` (saved on release); Del = delete; double click = edit
+  note/flag.
+- A button to add a marker manually at the current player position with a flag
+  choice.
+- Markers with an unknown `flag` show as a gray "?" and are never lost.
+- Editor keys: `I` — In, `O` — Out, `Space` — playback.
 
-## Крайние случаи
+### Clips and export
 
-| Ситуация | Поведение |
+- A clip is created with the ✂ button from the In→Out range (keys `I`/`O`), or
+  from a marker (±N seconds around it). In/Out are clip boundaries, not a crop.
+  Crop is set with the frame over the preview (in source pixels) or numeric
+  fields in the queue.
+- The clip queue is a list with enable/disable, rename, delete. The right panel
+  width (markers/queue) is adjusted by dragging its left edge and is
+  remembered.
+- **"Render"** → `st-export` runs the queue through ffmpeg: frame-accurate
+  boundaries (re-encode) or fast_copy (on request). Re-encode quality — from
+  1000 kbps up to the source video bitrate ("encode quality" slider in
+  Settings → Export; default — the source bitrate).
+- Output file names and collision behavior — see schema.md → "Render".
+- The clips save folder is configured in Settings → Export (folder dialog;
+  empty = next to the video in `/clips`).
+- The render report contains "Open folder" with the result (on Windows the
+  folder opens with the file selected).
+
+## UI statuses
+
+- Tracker: `no OBS` / `connected` / `recording (N markers)` / `streaming`.
+- APM: `APM ✓ (actions)` — input capture is running and actions are written.
+- Tracking (writing to JSON): a green frame around the window and a green tray
+  icon; the normal (red) icon means tracking is off.
+- Hotkeys: `active` / `unavailable (Wayland)` / `error`.
+- Export: `queued` / `rendering clip i/N` / `done` / `error (log)`.
+
+## Edge cases
+
+| Situation | Behavior |
 |---|---|
-| OBS перезапущен во время записи | реконнект; новая запись = новая сессия |
-| Приложение перезапущено посреди записи | привязка к идущей записи: имя файла неизвестно → временный stem `rec-<timestamp>.json` в каталоге записи (`GetRecordDirectory`); при стопе файл переименовывается по реальному stem, `source.video_file` проставляется, маркеры сливаются с существующим файлом по id |
-| Файл записи переименован вручную | таймлайн не находим — открывается пустой проект; JSON не удаляется |
-| Видео открыто без JSON | пустой таймлайн; маркеры создаются вручную; сохранение создаёт `<stem>.json` |
-| JSON без видео | открывается по `source.video_file`; если файла нет — только список маркеров |
-| Хоткей нажат при неактивной записи | маркер не ставится (некуда), UI не падает |
-| Действие APM вне записи/стрима или на паузе | не пишется |
-| Remux (mkv→mp4) | сопоставление по stem — коллизий не создаёт |
-| Конфликт правок (трекер + редактор) | атомарная запись через rename; трекер только добавляет маркеры и сэмплы APM, редактор переписывает весь файл — при сохранении редактор читает файл заново и мержит маркеры (по `id`) и сэмплы APM (по `t`), добавленные трекером |
+| OBS restarted during a recording | reconnect; a new recording = a new session |
+| App restarted in the middle of a recording | bind to the running recording: file name unknown → provisional stem `rec-<timestamp>.json` in the recording folder (`GetRecordDirectory`); on stop the file is renamed to the real stem, `source.video_file` is filled, markers are merged with the existing file by id |
+| Recording file renamed manually | the timeline is not found — an empty project opens; the JSON is not deleted |
+| Video opened without JSON | empty timeline; markers are added manually; saving creates `<stem>.json` |
+| JSON without video | opened by `source.video_file`; if the file is missing — markers only |
+| Hotkey pressed with no active recording | the marker is not saved (nowhere to put it), the UI does not crash |
+| APM action outside a recording/stream or during a pause | not written |
+| Remux (mkv→mp4) | matched by stem — no collisions |
+| Edit conflicts (tracker + editor) | atomic writes via rename; the tracker only appends markers and APM samples, the editor rewrites the whole file — on save the editor re-reads the file and merges markers (by `id`) and APM samples (by `t`) added by the tracker |

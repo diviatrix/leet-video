@@ -1,89 +1,87 @@
-# Сборка и запуск (для разработчиков)
+# Building and running (for developers)
 
-Инструкции для сборки из исходников. Пользователям — готовые билды
-(см. README → «Установка»).
+Instructions for building from sources. Users should take ready-made builds
+(see README → "Usage").
 
-## Структура
+## Structure
 
 ```
-crates/st-core/     # модели данных, JSON-схемы, атомарное чтение/запись
-crates/st-obs/      # клиент obs-websocket v5
-crates/st-hotkeys/  # глобальные хоткеи + перехват ввода для APM
-crates/st-export/   # рендер клипов через ffmpeg (sidecar)
-src-tauri/          # Tauri-приложение (трей + мост для UI)
-src/                # фронтенд (React + TypeScript + Vite)
-packaging/arch/     # PKGBUILD для Arch Linux (pacman-пакет)
-docs/               # документация
+crates/st-core/     # data models, JSON schemas, atomic read/write
+crates/st-obs/      # obs-websocket v5 client
+crates/st-hotkeys/  # global hotkeys + input capture for APM
+crates/st-export/   # clip rendering via ffmpeg (sidecar)
+src-tauri/          # Tauri app (tray + bridge for the UI)
+src/                # frontend (React + TypeScript + Vite)
+packaging/arch/     # PKGBUILD for Arch Linux (pacman package)
+packaging/ci/       # Docker build environment (single image for all platforms)
+docs/               # documentation
 ```
 
-## Разработка
+## Development
 
 ```bash
-# зависимости фронтенда
 npm install
 
-# GStreamer-плагины для бандла (сеть; кладёт в src-tauri/gstreamer-plugins)
 ./scripts/fetch-gstreamer-plugins.sh
 
-# режим разработки (Vite + Tauri)
 npm run tauri dev
 
-# тесты ядра
 cargo test --workspace
 ```
 
-При сборке через cargo напрямую (без tauri-cli) нужен production-режим:
-`cargo build --release --package stream-tracker-app --features custom-protocol`.
-Без фичи WebView грузит devUrl вместо вшитых ассетов — белый экран.
+When building with cargo directly (without tauri-cli) the production mode is
+required: `cargo build --release --package stream-tracker-app --features custom-protocol`.
+Without the feature the WebView loads devUrl instead of embedded assets — a
+white screen.
 
-## Релизные билды (все платформы)
+## Release builds (all platforms)
 
 ```bash
 ./scripts/build-release.sh
 ```
 
-Собирает всегда все платформы: Linux (AppImage + deb), Arch (makepkg),
-Windows (NSIS, кросс-сборка cargo-xwin). Артефакты — в `build/` в корне
-репозитория:
+Builds every platform every time: Linux (AppImage + deb), Arch (makepkg),
+Windows (NSIS, cargo-xwin cross-build). Artifacts go to `build/` in the
+repository root:
 
-| Файл | Содержимое |
+| File | Content |
 |---|---|
 | `build/stream-tracker-<ver>-linux-x86_64-appimage.tar.gz` | AppImage |
-| `build/stream-tracker-<ver>-linux-x86_64-deb.tar.gz` | deb-пакет |
-| `build/stream-tracker-<ver>-linux-x86_64-pacman.tar.gz` | Arch-пакет `stream-tracker-git-*.pkg.tar.zst` + **`install.sh` рядом с ним** |
-| `build/stream-tracker-<ver>-windows-x86_64-nsis.tar.gz` | NSIS-инсталлятор Windows (кросс-сборка) |
+| `build/stream-tracker-<ver>-linux-x86_64-deb.tar.gz` | deb package |
+| `build/stream-tracker-<ver>-linux-x86_64-pacman.tar.gz` | Arch package `stream-tracker-git-*.pkg.tar.zst` + **`install.sh` next to it** |
+| `build/stream-tracker-<ver>-windows-x86_64-nsis.tar.gz` | Windows NSIS installer (cross-build) |
 
-Установка из arch-архива: распаковать, `./install.sh` (это `sudo pacman -U`);
-удаление — `./install.sh remove` или `sudo pacman -Rns stream-tracker-git`.
-Двойной клик по `.pkg.tar.zst` установку не запускает: файл открывается
-архиватором (это тарболл, а не инсталлятор как `.deb`/`.AppImage`).
+Installing from the Arch archive: unpack, `./install.sh` (it is
+`sudo pacman -U`); removal — `./install.sh remove` or
+`sudo pacman -Rns stream-tracker-git`. Double-clicking a `.pkg.tar.zst` does
+not install anything: the file opens in an archive manager (it is a tarball,
+not an installer like `.deb`/`.AppImage`).
 
-## Релизы (GitHub Actions)
+## Releases (GitHub Actions)
 
-Публикация билдов в релиз GitHub — только вручную: Actions → **Release** →
-Run workflow (`.github/workflows/release.yml`, self-hosted раннер).
+Publishing builds to a GitHub release is manual only: Actions → **Release** →
+Run workflow (`.github/workflows/release.yml`, self-hosted runner).
 
-Параметры запуска:
+Launch parameters:
 
-| Параметр | Смысл |
+| Parameter | Meaning |
 |---|---|
-| `tag` | тег релиза (по умолчанию `v0.1`) |
-| `release_type` | **`full`** — полный релиз (помечается как latest) или **`pre-release`** — предрелиз (помечается в GitHub как pre-release, latest не становится) |
+| `tag` | release tag (default `v0.1`) |
+| `release_type` | **`full`** — a full release (marked as latest) or **`pre-release`** — a pre-release (marked in GitHub as pre-release, does not become latest) |
 
-### Сборочное окружение (Docker)
+### Build environment (Docker)
 
-На раннере нужен только Docker: воркфлоу поднимает **один** сборочный образ
-(`packaging/ci/Dockerfile`; база — Arch: makepkg родной, зависимости
-GStreamer-плагинов бандла совпадают с плагинами; NSIS берётся из
-Debian-пакета) и работает в **одном** контейнере `stream-tracker-builder`
-через `docker exec`. Контейнер не удаляется, а только выключается
-(`docker stop`) — кэши cargo/npm сохраняются между запусками, повторная
-сборка не тратит время.
+The runner only needs Docker: the workflow builds **one** build image
+(`packaging/ci/Dockerfile`; base — Arch: native makepkg, GStreamer plugin
+dependencies match the bundled plugins; NSIS comes from a Debian package) and
+works in **one** container `stream-tracker-builder` via `docker exec`. The
+container is not removed, only stopped (`docker stop`) — cargo/npm caches
+persist between runs, repeated builds are fast.
 
-Внутри контейнера выполняются `./scripts/build-release.sh` (сборка всех
-платформ) и `./scripts/publish-release.sh` (публикация `build/*.tar.gz` в
-релиз). Локально `./scripts/build-release.sh` можно запускать и без Docker —
-на Arch-системе со всеми зависимостями.
+Inside the container `./scripts/build-release.sh` (build all platforms) and
+`./scripts/publish-release.sh` (upload `build/*.tar.gz` to the release) run.
+Locally `./scripts/build-release.sh` can be run without Docker — on an Arch
+system with all dependencies.
 
 ## Arch Linux (pacman)
 
@@ -92,25 +90,23 @@ cd packaging/arch
 makepkg -si
 ```
 
-Собирает и ставит пакет `stream-tracker-git` из рабочего дерева репозитория
-(включая незакоммиченные правки; версия — из git). Медиастек — системные
-пакеты `gst-plugins-{base,good,bad}` и `gst-libav`; вшивается только плагин
-`asset://`. Опционально: `ffmpeg` (экспорт), `obs-studio` (интеграция записи).
-Удаление: `sudo pacman -Rns stream-tracker-git`.
+Builds and installs the `stream-tracker-git` package from the repository
+working tree (including uncommitted changes; the version comes from git). The
+media stack is the system packages `gst-plugins-{base,good,bad}` and
+`gst-libav`; only the `asset://` plugin is embedded. Optional: `ffmpeg` (clip
+export), `obs-studio` (recording integration).
+Removal: `sudo pacman -Rns stream-tracker-git`.
 
-## Кросс-сборка Windows из Linux
+## Windows cross-build from Linux
 
 ```bash
-# тулчейн (однократно)
 rustup target add x86_64-pc-windows-msvc
-cargo install cargo-xwin        # или готовый бинарь с GitHub releases
-# makensis для NSIS-инсталлятора (в Arch/AUR: nsis; NSISDIR — если распакован локально)
+cargo install cargo-xwin
 
-# сборка: бинарь + NSIS-инсталлятор
 NSISDIR=~/.local/nsis/usr/share/nsis \
   npm run tauri build -- --runner cargo-xwin --target x86_64-pc-windows-msvc
-# результат: target/x86_64-pc-windows-msvc/release/bundle/nsis/stream-tracker_*_x64-setup.exe
+# result: target/x86_64-pc-windows-msvc/release/bundle/nsis/stream-tracker_*_x64-setup.exe
 ```
 
-GStreamer-бандл нужен только для Linux (WebView2 под Windows кодирует видео
-сам). Подписи инсталлятора при кросс-сборке нет — это ожидаемо.
+The GStreamer bundle is only needed for Linux (WebView2 on Windows encodes
+video itself). The installer is unsigned when cross-built — that is expected.

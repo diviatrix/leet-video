@@ -1,71 +1,88 @@
 # Stream Tracker
 
-**Компаньон для стримера поверх OBS.** Приложение подключается к OBS и
-автоматически пишет события стрима или записи: пока OBS стримит или пишет
-видео, Stream Tracker ведёт таймлайн с маркерами-флагами и действиями
-мышью/клавиатурой.
+**A companion app for streamers on top of OBS.** It connects to OBS and
+automatically records stream events: while OBS is streaming or recording,
+Stream Tracker keeps a timeline with flag markers and mouse/keyboard activity.
 
-Решает главную боль после стрима: не пересматривать два часа записи в поисках
-лучших моментов. Нажал горячую клавишу во время игры — момент отмечен. После
-стрима открываешь видео и видишь на таймлайне все отметки и самые «горячие»
-участки — нарезка лучших моментов занимает минуты, а не часы.
+It solves the main pain after a stream: no more scrubbing through two hours of
+footage to find the best moments. Press a hotkey during the game to mark a
+moment — after the stream you open the video and see every mark and every
+"hot" segment on the timeline, so cutting highlights takes minutes instead of
+hours.
 
-## Возможности
+## Features
 
-- **Автоматическая привязка к OBS**: старт стрима или записи в OBS — события
-  начинают писаться сами. Таймкоды совпадают с позицией в видеофайле, паузы
-  записи их не ломают.
-- **Флаги-маркеры по горячим клавишам** прямо из игры: 💀 килл, 😂 смешное —
-  набор флагов и комбинаций настраивается.
-- **События мыши и клавиатуры (APM)** — по желанию. На таймлайне видно, где был
-  замес: чем выше и ярче столбец тепловой карты, тем больше действий. Что
-  считать — настраивается: тогглы «Мышь»/«Клавиатура», профили клавиш
-  (FPS / MOBA / свой набор), исключённые приложения (Telegram, Discord).
-  **Если тогглы выключены — приложение вообще не следит за мышью и клавиатурой.**
-- **Нарезка клипов**: отметил in → out (или взял отрезок вокруг маркера),
-  при необходимости обрезал кадр — и в очередь на рендер. Качество — от
-  1000 кбит/с до битрейта исходного видео.
-- **Трей и фоновый режим**: приложение живёт в трее и не мешает игре; редактор
-  открывается, когда нужен.
+- **Automatic OBS binding**: when OBS starts a stream or recording, event
+  tracking starts by itself. Timestamps match the video file exactly, recording
+  pauses do not break them.
+- **Flag markers with hotkeys** right from the game: 💀 kill, 😂 funny — the
+  set of flags and key combinations is configurable.
+- **Mouse and keyboard activity (APM)** — optional. The timeline shows where
+  the action was: the higher and brighter a heatmap bar, the more activity.
+  Everything is configurable: which keys to count (FPS / MOBA profiles or your
+  own set), which applications to exclude (Telegram, Discord).
+  **If the toggles are off, the app does not watch mouse or keyboard at all.**
+- **Highlight cutting**: mark in → out (or take a range around a marker),
+  crop the frame if needed, and queue it for render. Encode quality ranges
+  from 1000 kbps up to the source video bitrate.
+- **Tray and background mode**: the app lives in the tray and does not
+  interfere with the game; the editor opens on demand.
+- **Interface in English or Russian**, switchable in settings (default: English).
 
-## Установка
+## Usage
 
-Нужен [OBS Studio](https://obsproject.com/) 28+ (obs-websocket встроен в OBS).
-Для нарезки клипов — [ffmpeg](https://ffmpeg.org/) (в PATH).
+### 1. Prerequisites
 
-Сборки — в разделе **Releases** (и в `build/` репозитория):
+One copyable command per OS:
 
-| Платформа | Файл | Установка |
+| OS | Command |
+|---|---|
+| Windows | `winget install Gyan.FFmpeg` |
+| Debian / Ubuntu | `sudo apt install ffmpeg` |
+| Arch / CachyOS / Manjaro | `sudo pacman -S ffmpeg` |
+
+- **OBS Studio 28+** — obs-websocket is built into OBS: <https://obsproject.com/>
+- **FFmpeg** is only needed for clip export. The AppImage build already
+  includes FFmpeg — nothing to install there. On Windows the app can install
+  FFmpeg by itself (**Help → Install automatically**).
+- Open **Help** in the app at any time: it shows exactly what is missing on
+  your system and how to install it, with a copyable command.
+
+### 2. Install Stream Tracker
+
+Builds are in the **Releases** section (and in `build/` of the repository):
+
+| Platform | File | Install |
 |---|---|---|
-| Windows | `stream-tracker-*-windows-x86_64-nsis.tar.gz` | распаковать и запустить `…-setup.exe` |
-| Linux (универсально) | `stream-tracker-*-linux-x86_64-appimage.tar.gz` | распаковать, запустить `.AppImage` |
+| Windows | `stream-tracker-*-windows-x86_64-nsis.tar.gz` | unpack and run `…-setup.exe` |
+| Linux (universal) | `stream-tracker-*-linux-x86_64-appimage.tar.gz` | unpack and run the `.AppImage` |
 | Linux (Debian/Ubuntu) | `stream-tracker-*-linux-x86_64-deb.tar.gz` | `sudo apt install ./stream-tracker_*.deb` |
-| Arch / CachyOS / Manjaro | `stream-tracker-*-linux-x86_64-pacman.tar.gz` | распаковать, `./install.sh` (удаление — `./install.sh remove`) |
+| Arch / CachyOS / Manjaro | `stream-tracker-*-linux-x86_64-pacman.tar.gz` | unpack, `./install.sh` (remove with `./install.sh remove`) |
 
-## Использование
+### 3. Record and cut highlights
 
-1. Запусти Stream Tracker (иконка в трее) и OBS.
-2. Начни стрим или запись в OBS — приложение само подключится и начнёт писать
-   события в файл рядом с видео.
-3. Во время игры отмечай лучшие моменты горячими клавишами флагов.
-4. После стрима открой видео в редакторе («Открыть видео»): на таймлайне —
-   маркеры-флаги, тепловая карта действий, границы клипов.
-5. Выдели in → out, собери очередь клипов и нажми «Рендер» — готовые ролики
-   попадут в папку `clips` рядом с видео.
+1. Start Stream Tracker (tray icon) and OBS.
+2. Start a stream or recording in OBS — the app connects by itself and writes
+   events to a file next to the video.
+3. During the game, mark the best moments with flag hotkeys.
+4. After the stream, open the video in the editor ("Open video"): the timeline
+   shows flag markers, the activity heatmap and clip boundaries.
+5. Select in → out, queue the clips and press "Render" — the finished clips
+   land in the `clips` folder next to the video.
 
-В настройках: подключение к OBS, флаги (имя, эмодзи, хоткеи), экспорт
-(качество энкода, папка), APM (мышь/клавиатура, исключённые приложения,
-клавиши — профили FPS/MOBA или свой набор).
+Settings cover: OBS connection, flags (name, emoji, hotkey), export (encode
+quality, folder), APM (mouse/keyboard, excluded applications, keys — FPS / MOBA
+profiles or your own set) and interface language.
 
-## Приватность
+## Privacy
 
-События мыши и клавиатуры пишутся **только если вы сами это включили**, и
-только во время стрима/записи. Выключили тогглы — приложение вообще не следит
-за вводом. Плюс исключённые приложения: действия в Telegram/Discord не
-попадают в статистику. Всё пишется локально, ничего никуда не отправляется.
+Mouse and keyboard events are recorded **only if you enabled that**, and only
+during a stream or recording. Toggles off — the app does not watch input at
+all. Excluded applications (Telegram, Discord by default) never end up in the
+statistics. Everything is written locally, nothing is sent anywhere.
 
-## Разработчикам
+## For developers
 
-Сборка и запуск из исходников — в [docs/build.md](docs/build.md).
-Документация проекта — в [`docs/`](docs/README.md): архитектура, JSON-схемы,
-поведение. Лицензия — MIT.
+Building from source — [docs/build.md](docs/build.md). Project documentation —
+in [`docs/`](docs/README.md): architecture, JSON schemas, behavior.
+License — MIT.
