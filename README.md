@@ -45,6 +45,27 @@ npm run tauri build
 cargo test --workspace
 ```
 
+### Пересборка всех билдов
+
+```bash
+./scripts/build-release.sh
+```
+
+После изменений кода билды пересобираются всегда и для всех платформ
+(Linux, Arch, Windows). Артефакты — в `build/` в корне репозитория:
+
+| Файл | Содержимое |
+|---|---|
+| `build/stream-tracker-<ver>-linux-x86_64-appimage.tar.gz` | AppImage |
+| `build/stream-tracker-<ver>-linux-x86_64-deb.tar.gz` | deb-пакет |
+| `build/stream-tracker-<ver>-linux-x86_64-pacman.tar.gz` | Arch-пакет `stream-tracker-git-*.pkg.tar.zst` + **`install.sh` рядом с ним** |
+| `build/stream-tracker-<ver>-windows-x86_64-nsis.tar.gz` | NSIS-инсталлятор Windows (кросс-сборка) |
+
+Установка из arch-архива: распаковать, `./install.sh` (это `sudo pacman -U`);
+удаление — `./install.sh remove` или `sudo pacman -Rns stream-tracker-git`.
+Двойной клик по `.pkg.tar.zst` установку не запускает: файл открывается
+архиватором (это тарболл, а не инсталлятор как `.deb`/`.AppImage`).
+
 При сборке через cargo напрямую (без tauri-cli) нужен production-режим:
 `cargo build --release --package stream-tracker-app --features custom-protocol`.
 Без фичи WebView грузит devUrl вместо вшитых ассетов — белый экран.
@@ -60,6 +81,7 @@ makepkg -si
 (включая незакоммиченные правки; версия — из git). Медиастек — системные
 пакеты `gst-plugins-{base,good,bad}` и `gst-libav`; вшивается только плагин
 `asset://`. Опционально: `ffmpeg` (экспорт), `obs-studio` (интеграция записи).
+Удаление: `sudo pacman -Rns stream-tracker-git`.
 
 ### Кросс-сборка Windows из Linux
 
