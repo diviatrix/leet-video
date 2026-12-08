@@ -1,88 +1,88 @@
+<div align="center">
+
 # Stream Tracker
 
-**A companion app for streamers on top of OBS.** It connects to OBS and
-automatically records stream events: while OBS is streaming or recording,
-Stream Tracker keeps a timeline with flag markers and mouse/keyboard activity.
+**A lightweight OBS Studio companion for marking moments and cutting highlights in minutes.**
 
-It solves the main pain after a stream: no more scrubbing through two hours of
-footage to find the best moments. Press a hotkey during the game to mark a
-moment — after the stream you open the video and see every mark and every
-"hot" segment on the timeline, so cutting highlights takes minutes instead of
-hours.
+[![Release](https://img.shields.io/github/v/release/diviatrix/stream-tracker?style=flat-square)](https://github.com/diviatrix/stream-tracker/releases)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg?style=flat-square)](LICENSE)
+[![Platform](https://img.shields.io/badge/Platform-Windows%20%7C%20Linux-lightgrey?style=flat-square)](#installation)
+[![OBS Studio](https://img.shields.io/badge/OBS%20Studio-28%2B-302E31?style=flat-square&logo=obsstudio&logoColor=white)](https://obsproject.com/)
+
+</div>
+
+---
+
+Stop scrubbing through hours of VODs to find your best plays. **Stream Tracker** connects to OBS Studio and automatically records a timeline of your stream or recording — combining hotkey flag markers with an optional mouse/keyboard activity heatmap.
+
+Press a hotkey mid-game to flag a moment. After the stream, open the video to see every marker and high-action segment laid out on the timeline, then queue and render your clips in minutes.
+
+<!-- Uncomment once you add a screenshot or demo GIF:
+![Stream Tracker Editor](docs/screenshot.png)
+-->
 
 ## Features
 
-- **Automatic OBS binding**: when OBS starts a stream or recording, event
-  tracking starts by itself. Timestamps match the video file exactly, recording
-  pauses do not break them.
-- **Flag markers with hotkeys** right from the game: 💀 kill, 😂 funny — the
-  set of flags and key combinations is configurable.
-- **Mouse and keyboard activity (APM)** — optional. The timeline shows where
-  the action was: the higher and brighter a heatmap bar, the more activity.
-  Everything is configurable: which keys to count (FPS / MOBA profiles or your
-  own set), which applications to exclude (Telegram, Discord).
-  **If the toggles are off, the app does not watch mouse or keyboard at all.**
-- **Highlight cutting**: mark in → out (or take a range around a marker),
-  crop the frame if needed, and queue it for render. Encode quality ranges
-  from 1000 kbps up to the source video bitrate.
-- **Tray and background mode**: the app lives in the tray and does not
-  interfere with the game; the editor opens on demand.
-- **Interface in English or Russian**, switchable in settings (default: English).
+- **Automatic OBS Sync** — Tracking starts and stops automatically with your OBS stream or recording. Timestamps stay aligned with the video file, even across recording pauses.
+- **In-Game Flag Hotkeys** — Drop customizable markers (`💀` kill, `😂` funny, etc.) directly from your game without alt-tabbing.
+- **Activity Heatmap (Optional)** — Visualize high-intensity moments on the timeline based on mouse and keyboard APM. Supports FPS/MOBA presets, custom key sets, and app exclusions (e.g., Discord, Telegram).
+- **Fast Highlight Clipper** — Set in/out points (or snap around a marker), crop the frame if needed, and batch-render clips from 1000 kbps up to source bitrate.
+- **Unobtrusive Tray Mode** — Runs quietly in the system tray while you play; open the editor only when you're ready to cut.
+- **Bilingual UI** — Switch between English (default) and Russian in settings.
+
+## Installation
+
+Download the latest build for your platform from the [**Releases**](https://github.com/diviatrix/stream-tracker/releases) page (builds are also available in `build/`):
+
+| Platform | Package | How to Install |
+| :--- | :--- | :--- |
+| **Windows** | `stream-tracker-*-windows-x86_64-nsis.tar.gz` | Extract and run `…-setup.exe` |
+| **Linux (Universal)** | `stream-tracker-*-linux-x86_64-appimage.tar.gz` | Extract and run the `.AppImage` |
+| **Debian / Ubuntu** | `stream-tracker-*-linux-x86_64-deb.tar.gz` | `sudo apt install ./stream-tracker_*.deb` |
+| **Arch / CachyOS / Manjaro** | `stream-tracker-*-linux-x86_64-pacman.tar.gz` | Extract and run `./install.sh` (`./install.sh remove` to uninstall) |
+
+### Prerequisites
+
+- **[OBS Studio 28+](https://obsproject.com/)** (`obs-websocket` is built in).
+- **FFmpeg** *(only required for exporting clips)*:
+
+| OS | Install Command |
+| :--- | :--- |
+| **Windows** | `winget install Gyan.FFmpeg` |
+| **Debian / Ubuntu** | `sudo apt install ffmpeg` |
+| **Arch / CachyOS / Manjaro** | `sudo pacman -S ffmpeg` |
+
+> [!TIP]
+> **No manual setup needed on AppImage or Windows:** The Linux AppImage bundles FFmpeg out of the box. On Windows, you can install it directly from the app via **Help → Install automatically**. The **Help** menu also checks your system and provides copyable commands for any missing dependencies.
 
 ## Usage
 
-### 1. Prerequisites
+1. **Launch** Stream Tracker (runs in the system tray) and OBS Studio.
+2. **Start streaming or recording** in OBS — Stream Tracker connects automatically and saves an event file alongside your video.
+3. **Flag moments** during gameplay using your configured hotkeys.
+4. **Open your VOD** in the editor (**Open video**) to inspect flag markers, the activity heatmap, and clip boundaries.
+5. **Export highlights** — Select in/out ranges, add them to the render queue, and click **Render**. Finished clips are saved to a `clips/` folder next to the source video.
 
-One copyable command per OS:
+### Configuration
 
-| OS | Command |
-|---|---|
-| Windows | `winget install Gyan.FFmpeg` |
-| Debian / Ubuntu | `sudo apt install ffmpeg` |
-| Arch / CachyOS / Manjaro | `sudo pacman -S ffmpeg` |
-
-- **OBS Studio 28+** — obs-websocket is built into OBS: <https://obsproject.com/>
-- **FFmpeg** is only needed for clip export. The AppImage build already
-  includes FFmpeg — nothing to install there. On Windows the app can install
-  FFmpeg by itself (**Help → Install automatically**).
-- Open **Help** in the app at any time: it shows exactly what is missing on
-  your system and how to install it, with a copyable command.
-
-### 2. Install Stream Tracker
-
-Builds are in the **Releases** section (and in `build/` of the repository):
-
-| Platform | File | Install |
-|---|---|---|
-| Windows | `stream-tracker-*-windows-x86_64-nsis.tar.gz` | unpack and run `…-setup.exe` |
-| Linux (universal) | `stream-tracker-*-linux-x86_64-appimage.tar.gz` | unpack and run the `.AppImage` |
-| Linux (Debian/Ubuntu) | `stream-tracker-*-linux-x86_64-deb.tar.gz` | `sudo apt install ./stream-tracker_*.deb` |
-| Arch / CachyOS / Manjaro | `stream-tracker-*-linux-x86_64-pacman.tar.gz` | unpack, `./install.sh` (remove with `./install.sh remove`) |
-
-### 3. Record and cut highlights
-
-1. Start Stream Tracker (tray icon) and OBS.
-2. Start a stream or recording in OBS — the app connects by itself and writes
-   events to a file next to the video.
-3. During the game, mark the best moments with flag hotkeys.
-4. After the stream, open the video in the editor ("Open video"): the timeline
-   shows flag markers, the activity heatmap and clip boundaries.
-5. Select in → out, queue the clips and press "Render" — the finished clips
-   land in the `clips` folder next to the video.
-
-Settings cover: OBS connection, flags (name, emoji, hotkey), export (encode
-quality, folder), APM (mouse/keyboard, excluded applications, keys — FPS / MOBA
-profiles or your own set) and interface language.
+All options are available in the in-app **Settings** menu:
+- **OBS Connection:** WebSocket host, port, and password.
+- **Flags:** Custom labels, emojis, and global hotkeys.
+- **Export:** Target bitrate/quality and output directory.
+- **APM Tracking:** Mouse/keyboard toggles, FPS/MOBA or custom key profiles, and excluded apps.
+- **Language:** English / Russian.
 
 ## Privacy
 
-Mouse and keyboard events are recorded **only if you enabled that**, and only
-during a stream or recording. Toggles off — the app does not watch input at
-all. Excluded applications (Telegram, Discord by default) never end up in the
-statistics. Everything is written locally, nothing is sent anywhere.
+> [!NOTE]
+> **Local-first & opt-in.** Everything is stored locally on your machine — nothing is ever sent over the network.
 
-## For developers
+- Mouse and keyboard activity is recorded **only if explicitly enabled**, and **only while OBS is actively streaming or recording**.
+- When input tracking toggles are off, Stream Tracker does not monitor mouse or keyboard events at all.
+- Excluded applications (`Telegram` and `Discord` by default) are ignored and never recorded in statistics.
 
-Building from source — [docs/build.md](docs/build.md). Project documentation —
-in [`docs/`](docs/README.md): architecture, JSON schemas, behavior.
-License — MIT.
+## Development & License
+
+- **Building from source:** See [docs/build.md](docs/build.md).
+- **Documentation:** Architecture, JSON schemas, and behavior specs are in [`docs/`](docs/README.md).
+- **License:** Distributed under the [MIT License](LICENSE).
