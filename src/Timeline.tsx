@@ -22,6 +22,8 @@ interface Props {
   showApm: boolean;
 
   showMic: boolean;
+
+  markersLocked: boolean;
   inPoint: number | null;
   outPoint: number | null;
   flags: Map<string, FlagDef>;
@@ -350,11 +352,14 @@ export default function Timeline(props: Props) {
     const x = mouseX(e);
     const t = Math.min(Math.max(0, p.viewStart + x / p.pxPerSec), p.duration);
     const marker = hitMarker(x);
-    if (marker && !e.shiftKey && e.button === 0) {
+    if (marker && !e.shiftKey && e.button === 0 && !p.markersLocked) {
       dragRef.current = { mode: "marker", id: marker.id, t: marker.t };
       p.onSelectMarker(marker.id);
       draw();
       return;
+    }
+    if (marker && p.markersLocked) {
+      p.onSelectMarker(marker.id);
     }
     if (e.shiftKey || e.button === 1) {
       dragRef.current = { mode: "pan", startX: e.clientX, startView: p.viewStart };

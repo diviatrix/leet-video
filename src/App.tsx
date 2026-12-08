@@ -55,6 +55,9 @@ export default function App() {
   const [showFlags, setShowFlags] = useState(() => localStorage.getItem("showFlags") !== "0");
   const [showApm, setShowApm] = useState(() => localStorage.getItem("showApm") !== "0");
   const [showMic, setShowMic] = useState(() => localStorage.getItem("showMic") === "1");
+  const [markersLocked, setMarkersLocked] = useState(
+    () => localStorage.getItem("markersLocked") !== "0",
+  );
 
   const projectRef = useRef<ProjectDto | null>(null);
   projectRef.current = project;
@@ -161,7 +164,8 @@ export default function App() {
     localStorage.setItem("showFlags", showFlags ? "1" : "0");
     localStorage.setItem("showApm", showApm ? "1" : "0");
     localStorage.setItem("showMic", showMic ? "1" : "0");
-  }, [showFlags, showApm, showMic]);
+    localStorage.setItem("markersLocked", markersLocked ? "1" : "0");
+  }, [showFlags, showApm, showMic, markersLocked]);
 
   const persistTimeline = useCallback(async (next: TimelineFile) => {
     const p = projectRef.current;
@@ -552,6 +556,14 @@ export default function App() {
               />
               {t("app.mic")}
             </label>
+            <button
+              type="button"
+              className={markersLocked ? "icon-btn locked" : "icon-btn"}
+              title={markersLocked ? t("app.lock_on") : t("app.lock_off")}
+              onClick={() => setMarkersLocked(!markersLocked)}
+            >
+              {markersLocked ? "🔒" : "🔓"}
+            </button>
           </div>
           <Timeline
             height={timelineHeight}
@@ -566,6 +578,7 @@ export default function App() {
             showFlags={showFlags}
             showApm={showApm}
             showMic={showMic}
+            markersLocked={markersLocked}
             inPoint={inPoint}
             outPoint={outPoint}
             flags={flagsMap}

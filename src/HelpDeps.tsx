@@ -28,7 +28,10 @@ export default function HelpDeps({ t, onClose }: Props) {
     setInstalling(true);
     setError(null);
     try {
-      setInstalled(await api.installFfmpeg());
+      const path = await api.installFfmpeg();
+      setInstalled(path);
+      const fresh = await api.depsStatus().catch(() => null);
+      if (fresh) setDeps(fresh);
     } catch (e) {
       setError(t("help.install_failed", String(e)));
     } finally {

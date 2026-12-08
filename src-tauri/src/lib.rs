@@ -269,6 +269,29 @@ async fn render_clips_inner(
     };
     std::fs::create_dir_all(&out_dir).map_err(err)?;
 
+    if st_export::find_ffmpeg().is_err() && cfg!(windows) {
+        #[derive(Clone, Serialize)]
+        struct Notice {
+            key: String,
+            args: Vec<String>,
+        }
+        let _ = app.emit(
+            "tracker-notice",
+            Notice {
+                key: "ffmpeg_downloading".into(),
+                args: Vec::new(),
+            },
+        );
+        let path = download_ffmpeg().await?;
+        let _ = app.emit(
+            "tracker-notice",
+            Notice {
+                key: "ffmpeg_installed".into(),
+                args: vec![path],
+            },
+        );
+    }
+
     let mut taken = HashSet::new();
     let mut jobs = Vec::new();
     for clip in clips.iter().filter(|c| c.enabled) {
@@ -404,7 +427,10 @@ fn deps_status() -> DepsStatus {
     }
 }
 
-const FFMPEG_WIN_URL: &str = "https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip";
+const FFMPEG_WIN_MIRRORS: &[&str] = &[
+    "https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-gpl.zip",
+    "https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip",
+];
 
 async fn run_tool(program: &str, args: &[String]) -> Result<(), String> {
     let out = tokio::process::Command::new(program)
@@ -445,25 +471,52 @@ async fn install_ffmpeg() -> Result<String, String> {
     if !cfg!(windows) {
         return Err("automatic ffmpeg installation is only available on Windows".into());
     }
+    download_ffmpeg().await
+}
+
+async fn download_ffmpeg() -> Result<String, String> {
     let dir = st_core::app_data_dir().map_err(err)?.join("ffmpeg");
     std::fs::create_dir_all(&dir).map_err(err)?;
     let zip = dir.join("ffmpeg-release.zip");
     let zip_s = zip.to_string_lossy().into_owned();
     let dir_s = dir.to_string_lossy().into_owned();
-    run_tool(
-        "curl",
-        &[
-            "-sSL".into(),
-            "-o".into(),
-            zip_s.clone(),
-            FFMPEG_WIN_URL.into(),
-        ],
-    )
-    .await?;
-    run_tool("tar", &["-xf".into(), zip_s, "-C".into(), dir_s]).await?;
+    let mut errors: Vec<String> = Vec::new();
+    for url in FFMPEG_WIN_MIRRORS {
+        let curl = run_tool(
+            "curl",
+            &[
+                "-fsSL".into(),
+                "--retry".into(),
+                "3".into(),
+                "--retry-delay".into(),
+                "2".into(),
+                "--connect-timeout".into(),
+                "20".into(),
+                "-o".into(),
+                zip_s.clone(),
+                (*url).into(),
+            ],
+        )
+        .await;
+        let extracted = match curl {
+            Ok(()) => {
+                run_tool(
+                    "tar",
+                    &["-xf".into(), zip_s.clone(), "-C".into(), dir_s.clone()],
+                )
+                .await
+            }
+            Err(e) => Err(e),
+        };
+        match extracted {
+            Ok(()) if find_file(&dir, "ffmpeg.exe").is_some() => break,
+            Ok(()) => errors.push(format!("{url}: ffmpeg.exe not found in the archive")),
+            Err(e) => errors.push(format!("{url}: {e}")),
+        }
+    }
     for name in ["ffmpeg.exe", "ffprobe.exe"] {
-        let found =
-            find_file(&dir, name).ok_or_else(|| format!("{name} not found in the archive"))?;
+        let found = find_file(&dir, name)
+            .ok_or_else(|| format!("{name} not found: {}", errors.join("; ")))?;
         let target = dir.join(name);
         if found != target {
             std::fs::rename(&found, &target).map_err(err)?;

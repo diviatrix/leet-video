@@ -176,8 +176,9 @@ install it:
 - **FFmpeg** (needed for clip export):
   - found → the resolved path is shown;
   - AppImage build → FFmpeg is already included, nothing to install;
-  - Windows → the app can download and install FFmpeg automatically
-    (Help → "Install automatically"), like ShareX does;
+  - Windows → the app downloads and installs FFmpeg automatically: at the
+    first render (ShareX-style, without any manual steps) or from Help →
+    "Install automatically"; the download has retries and a fallback mirror;
   - Debian/Ubuntu → a copyable command `sudo apt install ffmpeg`;
   - Arch-based → a copyable command `sudo pacman -S ffmpeg`.
 - It also reminds that OBS Studio 28+ is required for tracking.
@@ -215,9 +216,12 @@ attempted without FFmpeg.
 - Clip boundaries **In/Out** are shown on the timeline (IN/OUT verticals), the
   range between them is highlighted. Crop is a separate clip setting in the
   queue, unrelated to In/Out.
-- Markers: emoji + timecode; click = seek the player to `t`; dragging a marker
-  = editing `t` (saved on release); Del = delete; double click = edit
-  note/flag.
+- Markers: emoji + timecode; click = seek the player to `t`; dragging a marker =
+  editing `t` (saved on release); Del = delete; double click = edit
+  note/flag. The lock toggle (🔒, **on by default**) freezes markers on the
+  timeline: a marker cannot be dragged accidentally — clicking near it is a
+  plain seek (selecting a clip start, for example). Unlock (🔓) to move or
+  re-time markers; the state is remembered between launches.
 - A button to add a marker manually at the current player position with a flag
   choice.
 - Markers with an unknown `flag` show as a gray "?" and are never lost.
@@ -235,7 +239,8 @@ attempted without FFmpeg.
 - **"Render"** → `st-export` runs the queue through ffmpeg: frame-accurate
   boundaries (re-encode) or fast_copy (on request). Re-encode quality — from
   1000 kbps up to the source video bitrate ("encode quality" slider in
-  Settings → Export; default — the source bitrate).
+  Settings → Export; default — the source bitrate). If FFmpeg is missing on
+  Windows, the app downloads and installs it automatically before rendering.
 - Output file names and collision behavior — see schema.md → "Render".
 - The clips save folder is configured in Settings → Export (folder dialog;
   empty = next to the video in `/clips`).
