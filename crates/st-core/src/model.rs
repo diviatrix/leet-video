@@ -153,6 +153,17 @@ pub struct MicConfig {
     pub device_id: String,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DynamicConfig {
+    pub auto: bool,
+}
+
+impl Default for DynamicConfig {
+    fn default() -> Self {
+        Self { auto: true }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "lowercase")]
 pub enum Language {
@@ -188,6 +199,9 @@ pub struct Config {
     pub mic: MicConfig,
 
     #[serde(default)]
+    pub dynamic: DynamicConfig,
+
+    #[serde(default)]
     pub ui: UiConfig,
 }
 
@@ -205,6 +219,7 @@ impl Default for Config {
             export: ExportConfig::default(),
             apm: ApmConfig::default(),
             mic: MicConfig::default(),
+            dynamic: DynamicConfig::default(),
             ui: UiConfig::default(),
         }
     }
@@ -678,6 +693,7 @@ mod tests {
     #[test]
     fn config_serde_roundtrip() {
         let cfg = Config::default();
+        assert!(cfg.dynamic.auto);
         let s = serde_json::to_string_pretty(&cfg).unwrap();
         let back: Config = serde_json::from_str(&s).unwrap();
         assert_eq!(cfg, back);

@@ -39,6 +39,25 @@ export interface MicConfig {
   device_id: string;
 }
 
+export interface DynamicConfig {
+  auto: boolean;
+}
+
+export interface DynSample {
+  t: number;
+  d: number;
+}
+
+export interface DynamicStatus {
+  processed: boolean;
+  samples: DynSample[];
+}
+
+export interface DynamicProgress {
+  done: number;
+  total: number;
+}
+
 export interface AudioDevice {
   id: string;
   name: string;
@@ -57,6 +76,7 @@ export interface Config {
   export: ExportConfig;
   apm: ApmConfig;
   mic: MicConfig;
+  dynamic: DynamicConfig;
   ui: UiConfig;
 }
 

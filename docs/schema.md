@@ -64,6 +64,9 @@ Windows — `%APPDATA%\stream-tracker\config.json`.
     "enabled": false,
     "device_id": ""
   },
+  "dynamic": {
+    "auto": true
+  },
   "ui": {
     "language": "en"
   }
@@ -83,6 +86,7 @@ Windows — `%APPDATA%\stream-tracker\config.json`.
 | `export.fast_copy` | bool | stream copy (fast, but boundaries snap to keyframes) |
 | `apm` | object | APM recording settings (see below); added as a compatible field, old files get the default |
 | `mic` | object | microphone activity recording settings (see below); added as a compatible field, old files get the default |
+| `dynamic` | object | "Video Dynamic" processing settings (see section 5); added as a compatible field, old files get the default |
 | `ui.language` | string | interface language: `en` (default) \| `ru` |
 
 ### Flag
@@ -147,9 +151,17 @@ the same timeline file (`<stem>.json` → `mic[]`, see section 2).
 | `mic.enabled` | bool | record microphone activity; when **off the microphone is not opened at all** |
 | `mic.device_id` | string | id of the microphone from the system device list (PulseAudio/PipeWire source name on Linux, WASAPI device id on Windows); empty = system default input |
 
-The device list is requested from the backend (`list_audio_devices`): each
+The device list is requested from the backend (`audio_devices`): each
 entry is `{ "id": "…", "name": "…" }` (`id` — for the config, `name` — for
 display). Defaults: `enabled: false`, `device_id: ""`.
+
+### Video Dynamic
+
+Settings of the visual dynamics analysis (see section 5).
+
+| Field | Type | Description |
+|---|---|---|
+| `dynamic.auto` | bool | start processing automatically right when a video is opened; default `true` |
 
 ---
 
@@ -309,3 +321,51 @@ Merge on save from the editor (see behavior.md → "Edit conflicts"): markers �
 by `id` (the editor is authoritative for edits/deletions); **APM and
 microphone — by `t`, the disk value (written by the tracker) replaces the
 editor's stale copy**, samples missing from disk are kept.
+
+---
+
+## 5. Video Dynamic working file — `<stem>.vdyn`
+
+Visual dynamics analysis of the video (see behavior.md → "Video Dynamic").
+Derived data cache — safe to delete, the file is rebuilt by reprocessing.
+
+**Location:** in the same folder as the video file. Name: the video stem with
+the `.vdyn` extension. Not written atomically (a partially written file fails
+the size check on read and is rebuilt).
+
+**Contents:** keyframes only — grayscale matrices (wide side 8..=128 px,
+aspect kept, the short side clamped to ≥ 8) plus their timestamps. No audio,
+no colors, no full frames.
+
+**Binary layout** (little-endian):
+
+| Offset | Size | Field |
+|---|---|---|
+| 0 | 4 | magic `STVD` |
+| 4 | 4 | `version` u32 = **1** |
+| 8 | 8 | source video size, bytes (u64) — cache validity |
+| 16 | 8 | source video mtime, unix seconds (i64) — cache validity |
+| 24 | 2 | matrix width (u16) |
+| 26 | 2 | matrix height (u16) |
+| 28 | 4 | frame count (u32) |
+| 32 | `count × (8 + w·h)` | entries: `t` f64 — keyframe timestamp in seconds from the video start; `pixels` — `w·h` bytes grayscale, row-major |
+
+Entries are sorted by `t`. The cache is valid when magic/version match and
+the recorded source size and mtime equal the current video file; otherwise
+the file is reprocessed.
+
+### Derived dynamic samples — `dynamic[]`
+
+Not stored — computed from the working file on demand, per **keyframe
+interval**:
+
+| Field | Type | Description |
+|---|---|---|
+| `t` | float64 | interval start — timestamp of keyframe `i`, seconds |
+| `d` | float64 | dynamics of the interval `[t_i, t_{i+1})`, 0.0..=1.0 |
+
+`d` = mean absolute difference of the grayscale matrices of keyframes `i` and
+`i+1`, divided by 255. Identical pictures → `0` (nothing is highlighted),
+small changes → small `d`, scene cuts → large `d`. The last keyframe produces
+no sample. Samples are sorted by `t`; the heatmap draws each sample over its
+interval.

@@ -3779,6 +3779,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "st-dynamic"
+version = "0.1.0"
+dependencies = [
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+]
+
+[[package]]
 name = "st-export"
 version = "0.1.0"
 dependencies = [
@@ -3842,6 +3851,7 @@ dependencies = [
  "serde_json",
  "st-audio",
  "st-core",
+ "st-dynamic",
  "st-export",
  "st-hotkeys",
  "st-obs",

@@ -24,6 +24,8 @@ pub struct AppState {
     pub restart_tx: tokio::sync::mpsc::UnboundedSender<()>,
     pub render_cancel: Arc<AtomicBool>,
     pub render_busy: Mutex<bool>,
+    pub dynamic_cancel: Arc<AtomicBool>,
+    pub dynamic_busy: Mutex<bool>,
 }
 
 #[derive(Serialize)]
@@ -535,6 +537,117 @@ fn err<E: std::fmt::Display>(e: E) -> String {
     e.to_string()
 }
 
+#[derive(Clone, Serialize)]
+struct DynSampleDto {
+    t: f64,
+    d: f32,
+}
+
+#[derive(Clone, Serialize)]
+struct DynamicStatusDto {
+    processed: bool,
+    samples: Vec<DynSampleDto>,
+}
+
+#[derive(Clone, Serialize)]
+struct DynamicProgressDto {
+    done: usize,
+    total: usize,
+}
+
+fn dynamic_load(video_path: &str) -> DynamicStatusDto {
+    let video = PathBuf::from(video_path);
+    let cached = st_dynamic::read_vdyn(&st_dynamic::vdyn_path(&video))
+        .ok()
+        .filter(|f| st_dynamic::is_fresh(f, &video));
+    match cached {
+        Some(file) => DynamicStatusDto {
+            processed: true,
+            samples: st_dynamic::dyn_samples(&file)
+                .into_iter()
+                .map(|s| DynSampleDto { t: s.t, d: s.d })
+                .collect(),
+        },
+        None => DynamicStatusDto {
+            processed: false,
+            samples: Vec::new(),
+        },
+    }
+}
+
+#[tauri::command]
+fn dynamic_status(video_path: String) -> DynamicStatusDto {
+    dynamic_load(&video_path)
+}
+
+#[tauri::command]
+fn dynamic_cancel(state: State<'_, AppState>) {
+    state.dynamic_cancel.store(true, Ordering::SeqCst);
+}
+
+#[tauri::command]
+async fn dynamic_process(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    video_path: String,
+) -> Result<DynamicStatusDto, String> {
+    {
+        let mut busy = state.dynamic_busy.lock().unwrap();
+        if *busy {
+            return Err("dynamic processing already running".into());
+        }
+        *busy = true;
+    }
+    state.dynamic_cancel.store(false, Ordering::SeqCst);
+    let result = dynamic_process_inner(app, state.inner(), &video_path).await;
+    *state.dynamic_busy.lock().unwrap() = false;
+    result
+}
+
+async fn dynamic_process_inner(
+    app: AppHandle,
+    state: &AppState,
+    video_path: &str,
+) -> Result<DynamicStatusDto, String> {
+    let video = PathBuf::from(video_path);
+    if !video.exists() {
+        return Err(format!("video file not found: {video_path}"));
+    }
+    let cached = dynamic_load(video_path);
+    if cached.processed {
+        return Ok(cached);
+    }
+    if cfg!(windows) && (st_export::find_ffmpeg().is_err() || st_export::find_ffprobe().is_err()) {
+        download_ffmpeg().await?;
+    }
+    let ffmpeg = st_export::find_ffmpeg().map_err(|e| e.to_string())?;
+    let ffprobe = st_export::find_ffprobe().map_err(|e| e.to_string())?;
+    let cancel = state.dynamic_cancel.clone();
+    let progress = {
+        let app = app.clone();
+        move |p: st_dynamic::AnalyzeProgress| {
+            let _ = app.emit(
+                "dynamic-progress",
+                DynamicProgressDto {
+                    done: p.done,
+                    total: p.total,
+                },
+            );
+        }
+    };
+    let file = st_dynamic::analyze(&video, &ffmpeg, &ffprobe, &cancel, progress)
+        .await
+        .map_err(|e| e.to_string())?;
+    st_dynamic::write_vdyn(&st_dynamic::vdyn_path(&video), &file).map_err(err)?;
+    Ok(DynamicStatusDto {
+        processed: true,
+        samples: st_dynamic::dyn_samples(&file)
+            .into_iter()
+            .map(|s| DynSampleDto { t: s.t, d: s.d })
+            .collect(),
+    })
+}
+
 pub fn run() {
     setup_gstreamer_plugins();
 
@@ -552,6 +665,8 @@ pub fn run() {
             restart_tx: restart_tx.clone(),
             render_cancel: Arc::new(AtomicBool::new(false)),
             render_busy: Mutex::new(false),
+            dynamic_cancel: Arc::new(AtomicBool::new(false)),
+            dynamic_busy: Mutex::new(false),
         };
         tauri::Builder::default()
             .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
@@ -606,6 +721,9 @@ pub fn run() {
                 deps_status,
                 install_ffmpeg,
                 audio_devices,
+                dynamic_status,
+                dynamic_process,
+                dynamic_cancel,
             ])
             .build(tauri::generate_context!())
     };

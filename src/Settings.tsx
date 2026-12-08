@@ -304,6 +304,23 @@ export default function Settings({ t, config, onClose }: Props) {
                 </select>
               </div>
             </section>
+
+            <section>
+              <h3>{t("dynamic.title")}</h3>
+              <div className="form-row">
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={draft.dynamic.auto}
+                    onChange={(e) =>
+                      setDraft((d) => ({ ...d, dynamic: { ...d.dynamic, auto: e.target.checked } }))
+                    }
+                  />
+                  {t("dynamic.auto")}
+                </label>
+                <span className="dim">{t("dynamic.auto_hint")}</span>
+              </div>
+            </section>
           </>
         )}
 

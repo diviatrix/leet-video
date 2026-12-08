@@ -192,6 +192,33 @@ install it:
 The Help window opens from the top bar and automatically when rendering is
 attempted without FFmpeg.
 
+### Video Dynamic
+
+A separate **Video Dynamic** block appears when a video is opened (right
+panel). It runs the visual dynamics analysis of the video:
+
+1. **Keyframes only.** A working file `<stem>.vdyn` is created next to the
+   video (format — schema.md → section 5): keyframe timestamps and grayscale
+   matrices (wide side 8..=128 px). The video itself is never modified.
+2. **Matrix comparison.** Neighboring keyframe matrices are compared (mean
+   absolute pixel difference, 0..=1). No visual change → 0, small change →
+   small value, scene cut → large value.
+3. **Dynamic heatmap.** The timeline gets a separate heatmap lane "Dynamic"
+   (violet): one bar per keyframe interval, the more the picture changes —
+   the higher the peak. Unchanged stretches stay dark.
+
+Behavior:
+
+- **Auto-processing** (Settings → "auto-processing"): processing starts right
+  when a video is opened; the block shows a **progress bar** with the number of
+  processed keyframes and a Cancel button.
+- Without the toggle the block offers "Process"/"Reprocess" manually.
+- The working file is a cache: it is reused while the video size and mtime
+  match, otherwise it is rebuilt on the next processing run.
+- Processing needs FFmpeg; on Windows a missing FFmpeg is downloaded and
+  installed automatically (like clip export).
+- Cancel stops the decoding immediately, the working file is not written.
+
 ### Opening a project
 
 1. The user opens a video file (dialog, `rfd`). The video starts playing;
@@ -211,14 +238,17 @@ attempted without FFmpeg.
   leaves the zoom window.
 - The timeline height is adjusted by dragging the top edge and is remembered
   between launches.
-- **Display toggles** above the timeline: "Flags", "APM" and "Mic" (remembered
-  between launches). Flags are only shown/hidden (data is not changed, hidden
-  markers cannot be dragged). APM is a blue heatmap: bars grow from the bottom
-  edge of the timeline, the highest peak reaches the middle of the timeline
-  height, everything else scales against the peak — both height and brightness;
-  no actions — nothing. Mic is a **separate heatmap lane** below the timeline
-  (orange): bars grow from the bottom edge of the lane, the louder the second —
-  the higher the peak; levels scale against the loudest second in view.
+- **Display toggles** above the timeline: "Flags", "APM", "Mic" and "Dyn"
+  (remembered between launches). Flags are only shown/hidden (data is not
+  changed, hidden markers cannot be dragged). APM is a blue heatmap: bars grow
+  from the bottom edge of the timeline, the highest peak reaches the middle of
+  the timeline height, everything else scales against the peak — both height
+  and brightness; no actions — nothing. Mic is a **separate heatmap lane**
+  below the timeline (orange): bars grow from the bottom edge of the lane, the
+  louder the second — the higher the peak; levels scale against the loudest
+  second in view. Dyn is a third lane (violet) with the visual dynamics of
+  the video (see "Video Dynamic"): one bar per keyframe interval, scaled
+  against the most dynamic stretch in view; identical frames are not drawn.
 - Clip boundaries **In/Out** are shown on the timeline (IN/OUT verticals), the
   range between them is highlighted. Crop is a separate clip setting in the
   queue, unrelated to In/Out.
@@ -275,5 +305,7 @@ attempted without FFmpeg.
 | APM action outside a recording/stream or during a pause | not written |
 | Microphone level outside a recording/stream or during a pause | not written (the microphone itself keeps running and the meter keeps working) |
 | Selected microphone disappeared (unplugged) | capture stops silently, no samples are written; choosing another device or re-enabling the toggle restarts it |
+| The video file changed after processing | the `.vdyn` cache is stale (size/mtime mismatch) — the block shows "Not processed", the next run rebuilds it |
+| Video Dynamic cancelled | decoding stops, no working file is written, the block shows "Cancelled" |
 | Remux (mkv→mp4) | matched by stem — no collisions |
 | Edit conflicts (tracker + editor) | atomic writes via rename; the tracker only appends markers and APM samples, the editor rewrites the whole file — on save the editor re-reads the file and merges markers (by `id`) and APM samples (by `t`) added by the tracker |

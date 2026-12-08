@@ -1,0 +1,13 @@
+[package]
+name = "st-dynamic"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Video Dynamic analysis for stream-tracker: keyframe matrices and their visual dynamics"
+
+[dependencies]
+thiserror.workspace = true
+tokio.workspace = true
+
+[dev-dependencies]
+tempfile = "3"

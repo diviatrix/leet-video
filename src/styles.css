@@ -648,3 +648,23 @@ button.recording {
   height: 100%;
   background: #fb923c;
 }
+
+.video-dynamic {
+  border-bottom: 1px solid #232b3a;
+  padding-bottom: 8px;
+  margin-bottom: 8px;
+}
+
+.progress {
+  height: 10px;
+  background: #1b2230;
+  border: 1px solid #2a3446;
+  border-radius: 5px;
+  overflow: hidden;
+  margin: 6px 0;
+}
+
+.progress-fill {
+  height: 100%;
+  background: #a78bfa;
+}

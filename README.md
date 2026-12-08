@@ -27,6 +27,7 @@ Press a hotkey mid-game to flag a moment. After the stream, open the video to se
 - **In-Game Flag Hotkeys** — Drop customizable markers (`💀` kill, `😂` funny, etc.) directly from your game without alt-tabbing.
 - **Activity Heatmap (Optional)** — Visualize high-intensity moments on the timeline based on mouse and keyboard APM. Supports FPS/MOBA presets, custom key sets, and app exclusions (e.g., Discord, Telegram).
 - **Microphone Heatmap (Optional)** — A separate heatmap lane shows how loud each moment was: the louder the second, the higher the peaks. Pick any microphone from your system; when the toggle is off the microphone is never listened to.
+- **Video Dynamic Heatmap** — A heatmap of the visual dynamics: keyframes are decoded into tiny grayscale matrices and compared — where the picture changes often, the lane lights up; static stretches stay dark. Processing starts automatically when a video is opened (toggleable) with a progress bar, and the result is cached next to the video.
 - **Fast Highlight Clipper** — Set in/out points (or snap around a marker), crop the frame if needed, and batch-render clips from 1000 kbps up to source bitrate.
 - **Unobtrusive Tray Mode** — Runs quietly in the system tray while you play; open the editor only when you're ready to cut.
 - **Bilingual UI** — Switch between English (default) and Russian in settings.
@@ -72,6 +73,7 @@ All options are available in the in-app **Settings** menu:
 - **Export:** Target bitrate/quality and output directory.
 - **APM Tracking:** Mouse/keyboard toggles, FPS/MOBA or custom key profiles, and excluded apps.
 - **Microphone:** Activity toggle, input device selection, and live level meter.
+- **Video Dynamic:** Auto-processing toggle (starts right when a video is opened).
 - **Language:** English / Russian.
 
 ## Privacy

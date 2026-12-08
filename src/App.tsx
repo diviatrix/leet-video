@@ -8,12 +8,15 @@ import MarkerList from "./MarkerList";
 import ClipQueue from "./ClipQueue";
 import Settings from "./Settings";
 import HelpDeps from "./HelpDeps";
+import VideoDynamic from "./VideoDynamic";
 import { makeT } from "./i18n";
 import { IconIn, IconOut, IconScissors } from "./icons";
 import type {
   Clip,
   ClipsFile,
   Config,
+  DynSample,
+  DynamicProgress,
   Marker,
   ProjectDto,
   RenderProgress,
@@ -58,9 +61,20 @@ export default function App() {
   const [markersLocked, setMarkersLocked] = useState(
     () => localStorage.getItem("markersLocked") !== "0",
   );
+  const [showDynamic, setShowDynamic] = useState(
+    () => localStorage.getItem("showDynamic") !== "0",
+  );
+  const [dynSamples, setDynSamples] = useState<DynSample[]>([]);
+  const [dynProcessing, setDynProcessing] = useState(false);
+  const [dynProgress, setDynProgress] = useState<DynamicProgress | null>(null);
+  const [dynError, setDynError] = useState<string | null>(null);
+  const [dynCancelled, setDynCancelled] = useState(false);
 
   const projectRef = useRef<ProjectDto | null>(null);
   projectRef.current = project;
+
+  const configRef = useRef<Config | null>(null);
+  configRef.current = config;
 
   const stateRef = useRef({ currentTime, project });
   stateRef.current = { currentTime, project };
@@ -107,6 +121,7 @@ export default function App() {
           .catch(() => {});
       }),
       listen<RenderProgress>("render-progress", (e) => setRenderProgress(e.payload)),
+      listen<DynamicProgress>("dynamic-progress", (e) => setDynProgress(e.payload)),
       listen<{ key: string; args: string[] }>("tracker-notice", (e) =>
         setNotice(tRef.current(`notice.${e.payload.key}`, ...e.payload.args)),
       ),
@@ -115,6 +130,49 @@ export default function App() {
       unsubs.forEach((u) => u.then((un) => un()));
     };
   }, []);
+
+  const runDynamic = useCallback(async (videoPath: string) => {
+    setDynProcessing(true);
+    setDynError(null);
+    setDynCancelled(false);
+    setDynProgress(null);
+    try {
+      const st = await api.dynamicProcess(videoPath);
+      setDynSamples(st.samples);
+    } catch (e) {
+      const msg = String(e);
+      if (msg.includes("cancelled")) {
+        setDynCancelled(true);
+      } else {
+        setDynError(msg);
+      }
+    } finally {
+      setDynProcessing(false);
+    }
+  }, []);
+
+  const refreshDynamic = useCallback(
+    async (videoPath: string | null) => {
+      setDynSamples([]);
+      setDynError(null);
+      setDynCancelled(false);
+      setDynProgress(null);
+      if (!videoPath) return;
+      try {
+        const st = await api.dynamicStatus(videoPath);
+        if (st.processed) {
+          setDynSamples(st.samples);
+          return;
+        }
+        if (configRef.current?.dynamic.auto) {
+          await runDynamic(videoPath);
+        }
+      } catch (e) {
+        setDynError(String(e));
+      }
+    },
+    [runDynamic],
+  );
 
   const openProject = useCallback(async (path: string) => {
     try {
@@ -133,10 +191,11 @@ export default function App() {
       }
       const maxT = dto.timeline?.markers.reduce((m, x) => Math.max(m, x.t), 0) ?? 0;
       setDuration((d) => Math.max(dto.video_path ? d : 600, maxT * 1.2 || 600));
+      void refreshDynamic(dto.video_path);
     } catch (e) {
       setNotice(String(e));
     }
-  }, [t]);
+  }, [t, refreshDynamic]);
 
   const openVideo = useCallback(async () => {
     const path = await api.pickFile("video");
@@ -164,8 +223,9 @@ export default function App() {
     localStorage.setItem("showFlags", showFlags ? "1" : "0");
     localStorage.setItem("showApm", showApm ? "1" : "0");
     localStorage.setItem("showMic", showMic ? "1" : "0");
+    localStorage.setItem("showDynamic", showDynamic ? "1" : "0");
     localStorage.setItem("markersLocked", markersLocked ? "1" : "0");
-  }, [showFlags, showApm, showMic, markersLocked]);
+  }, [showFlags, showApm, showMic, showDynamic, markersLocked]);
 
   const persistTimeline = useCallback(async (next: TimelineFile) => {
     const p = projectRef.current;
@@ -556,6 +616,14 @@ export default function App() {
               />
               {t("app.mic")}
             </label>
+            <label>
+              <input
+                type="checkbox"
+                checked={showDynamic}
+                onChange={(e) => setShowDynamic(e.target.checked)}
+              />
+              {t("app.dynamic")}
+            </label>
             <button
               type="button"
               className={markersLocked ? "icon-btn locked" : "icon-btn"}
@@ -575,9 +643,11 @@ export default function App() {
             clips={clipsFile.clips}
             apm={project?.timeline?.apm ?? []}
             mic={project?.timeline?.mic ?? []}
+            dynamic={dynSamples}
             showFlags={showFlags}
             showApm={showApm}
             showMic={showMic}
+            showDynamic={showDynamic}
             markersLocked={markersLocked}
             inPoint={inPoint}
             outPoint={outPoint}
@@ -618,6 +688,18 @@ export default function App() {
           >
             <span className="grip-bar-v" />
           </div>
+          {project?.video_path && (
+            <VideoDynamic
+              t={t}
+              samples={dynSamples}
+              processing={dynProcessing}
+              progress={dynProgress}
+              error={dynError}
+              cancelled={dynCancelled}
+              onProcess={() => void runDynamic(project.video_path!)}
+              onCancel={() => void api.dynamicCancel()}
+            />
+          )}
           <MarkerList
             t={t}
             markers={markers}

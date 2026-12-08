@@ -9,6 +9,7 @@
 | Hotkeys | `st-hotkeys`: XGrabKey (Linux, like Guake: X server grabs, on Wayland — through XWayland) + XDG GlobalShortcuts portal (Wayland without XWayland) + `device_query` polling (Windows) | global hotkeys without DE registration; one code base for all OSes |
 | Input capture (APM) | `st-hotkeys::apm`: keyboard/mouse polling (`device_query`, 20 ms) + active window polling (X11 `_NET_ACTIVE_WINDOW` / Win32 `GetForegroundWindow`) for exclusions | counts actions in games; key filtering by DOM `KeyboardEvent.code` |
 | Microphone capture | `st-audio`: PulseAudio record stream (Linux; PipeWire via the pulse compat layer) / cpal+WASAPI (Windows) | per-second peak levels without extra rights or dependencies; when the toggle is off the microphone is never opened |
+| Video analysis (Video Dynamic) | `st-dynamic`: keyframes decoded by ffmpeg (`-skip_frame nokey` → raw grayscale) + pure-Rust matrix comparison | no OpenCV: the decoder is already in ffmpeg, and comparing ≤ 128 px grayscale matrices is trivial arithmetic |
 | UI | Tauri 2 + TypeScript + React + Vite | lightweight binary, native dialogs (via `rfd`) |
 | Timeline | own canvas component | no ready-made library fits this kind of timeline |
 | Video preview | HTML5 `<video>` | frame-accurate seeking; the project threshold is 0.1 s |
@@ -25,6 +26,7 @@ stream-tracker/
     st-hotkeys/  # global hotkeys (combo parsing, polling, events) + input capture for APM
     st-export/   # ffmpeg argument building, render queue, progress
     st-audio/    # microphone capture: device list, per-second level peaks
+    st-dynamic/  # Video Dynamic: keyframe matrices, visual dynamics, .vdyn cache
   src-tauri/     # Tauri app: tray, background tracker, commands for the UI
   src/           # frontend (React + TS): player, timeline, queues, settings
   docs/          # this documentation
@@ -44,6 +46,7 @@ other (only on `st-core`).
    user ─▶ UI (React) ──tauri-commands──▶ application state
                                                                │
    clip queue ─▶ st-export ──▶ ffmpeg (process) ─▶ <clip-name>.mp4
+   video file ─▶ st-dynamic ─▶ <stem>.vdyn (keyframe matrices + dynamics)
 ```
 
 - **Tracker** (background mode, lives in the tray): keeps the OBS ws session,
@@ -114,7 +117,15 @@ other (only on `st-core`).
     them. While OBS is disconnected their events are dropped — there is no
     reliable video time to map them to — and when OBS is back, writing resumes
     immediately without restarting the engines.
-12. **Builds are made inside one Docker image** (`packaging/ci/Dockerfile`, see
+12. **Video Dynamic without OpenCV.** The dynamics of the visual change is
+    computed from keyframes only: ffmpeg skips non-key frames on decode and
+    outputs tiny grayscale matrices (wide side 8..=128 px), and `st-dynamic`
+    compares neighboring matrices (mean absolute pixel difference). OpenCV
+    would add a huge dependency for exactly zero benefit here — the decoder is
+    already ffmpeg, the math is a few lines of Rust. The extracted frames live
+    in a working file `<stem>.vdyn` next to the video, so re-opening the video
+    does not re-decode anything.
+13. **Builds are made inside one Docker image** (`packaging/ci/Dockerfile`, see
     build.md): one reusable container (stopped, not removed — caches persist),
     the runner only needs Docker.
 

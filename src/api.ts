@@ -6,6 +6,7 @@ import type {
   Clip,
   Config,
   DepsStatus,
+  DynamicStatus,
   ProjectDto,
   RenderProgress,
   RenderReport,
@@ -34,6 +35,9 @@ export const api = {
   depsStatus: () => invoke<DepsStatus>("deps_status"),
   installFfmpeg: () => invoke<string>("install_ffmpeg"),
   audioDevices: () => invoke<AudioDevice[]>("audio_devices"),
+  dynamicStatus: (videoPath: string) => invoke<DynamicStatus>("dynamic_status", { videoPath }),
+  dynamicProcess: (videoPath: string) => invoke<DynamicStatus>("dynamic_process", { videoPath }),
+  dynamicCancel: () => invoke<void>("dynamic_cancel"),
 };
 
 export { convertFileSrc };
