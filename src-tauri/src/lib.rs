@@ -15,6 +15,7 @@ use st_core::{
     self, config_path, load_or_create_config, resolve_project_files, save_json,
     save_timeline_merged, tracker_dir, video_stem, Clip, ClipsFile, Config, Timeline,
 };
+// tool_command: child processes never flash a console window on Windows.
 use st_export::{clip_output_name, render_queue, unique_output_path, RenderJob, RenderProgress};
 
 pub struct AppState {
@@ -98,7 +99,6 @@ async fn pick_folder() -> Result<Option<String>, String> {
 
 #[tauri::command]
 fn open_folder(path: String) -> Result<(), String> {
-    use std::process::Command;
     let p = PathBuf::from(&path);
     let is_file = p.is_file();
     let target = if is_file {
@@ -110,19 +110,17 @@ fn open_folder(path: String) -> Result<(), String> {
     };
     #[cfg(target_os = "windows")]
     let mut cmd = {
-        use std::os::windows::process::CommandExt;
-        let mut c = Command::new("explorer");
+        let mut c = st_core::process::tool_command("explorer");
         if is_file {
             c.arg(format!("/select,{}", p.display()));
         } else {
             c.arg(&target);
         }
-        c.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
         c
     };
     #[cfg(not(target_os = "windows"))]
     let mut cmd = {
-        let mut c = Command::new("xdg-open");
+        let mut c = st_core::process::tool_command("xdg-open");
         c.arg(&target);
         c
     };
@@ -474,9 +472,7 @@ const FFMPEG_LINUX_MIRRORS: &[&str] = &[
 ];
 
 async fn run_tool(program: &str, args: &[String]) -> Result<(), String> {
-    let mut cmd = tokio::process::Command::new(program);
-    #[cfg(windows)]
-    cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+    let mut cmd = tokio::process::Command::from(st_core::process::tool_command(program));
     let out = cmd
         .args(args)
         .stdin(std::process::Stdio::null())

@@ -12,10 +12,7 @@ use tokio::process::Command;
 
 /// Build a child process that never flashes a console window on Windows.
 fn tool_command(program: impl AsRef<std::ffi::OsStr>) -> Command {
-    let mut cmd = Command::new(program);
-    #[cfg(windows)]
-    cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
-    cmd
+    Command::from(st_core::process::tool_command(program))
 }
 
 #[derive(Debug, Error)]

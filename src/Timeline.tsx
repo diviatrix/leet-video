@@ -51,13 +51,6 @@ const TICK_STEPS = [0.1, 0.2, 0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 1800,
 const APM_COL_PX = 4;
 // Single source of truth for track colors: canvas drawing and the toggle
 // labels in App.tsx both use these.
-export const TRACK_COLORS = {
-  flags: "#ef4444",
-  apm: "#38bdf8",
-  mic: "#fb923c",
-  dyn: "#a78bfa",
-} as const;
-
 /** "#rrggbb" -> "r, g, b" for use inside rgba(). */
 export const hexToRgb = (hex: string): string => {
   const m = /^#?([0-9a-f]{6})$/i.exec(hex.trim());
@@ -514,7 +507,22 @@ export default function Timeline(props: Props) {
 
   const onMouseMove = (e: React.MouseEvent) => {
     const drag = dragRef.current;
-    if (!drag) return;
+    const canvas = canvasRef.current;
+    if (!drag) {
+      // Hover feedback: show what is draggable.
+      if (canvas) {
+        const x = mouseX(e);
+        const y = mouseY(e);
+        const p = propsRef.current;
+        const clip = hitClip(x, y);
+        const marker = hitMarker(x);
+        if ((clip || marker) && !p.markersLocked) canvas.style.cursor = "grab";
+        else if (clip || marker) canvas.style.cursor = "pointer";
+        else canvas.style.cursor = "crosshair";
+      }
+      return;
+    }
+    if (canvas) canvas.style.cursor = drag.mode === "clip" || drag.mode === "marker" ? "grabbing" : "crosshair";
     const p = propsRef.current;
     const x = mouseX(e);
     if (drag.mode === "marker") {
@@ -539,6 +547,7 @@ export default function Timeline(props: Props) {
   const onMouseUp = () => {
     const drag = dragRef.current;
     dragRef.current = null;
+    if (canvasRef.current) canvasRef.current.style.cursor = "crosshair";
     if (drag && drag.mode === "marker") {
       propsRef.current.onMarkerMove(drag.id, drag.t);
     }

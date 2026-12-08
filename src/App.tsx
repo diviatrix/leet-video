@@ -78,8 +78,8 @@ export default function App() {
   const configRef = useRef<Config | null>(null);
   configRef.current = config;
 
-  const stateRef = useRef({ currentTime, project });
-  stateRef.current = { currentTime, project };
+  const stateRef = useRef({ currentTime, project, settingsOpen, helpOpen });
+  stateRef.current = { currentTime, project, settingsOpen, helpOpen };
 
   const markers: Marker[] = project?.timeline?.markers ?? [];
   const clipsFile: ClipsFile = project?.clips ?? { version: 1, clips: [] };
@@ -487,8 +487,6 @@ export default function App() {
     );
   }, []);
 
-  const lastTickRef = useRef(0);
-
   const togglePlay = useCallback(() => {
     const video = videoRef.current;
     if (!video) return;
@@ -496,10 +494,35 @@ export default function App() {
     else video.pause();
   }, []);
 
+  /** Shared pointer-drag logic for the timeline/sidebar resize grips. */
+  const startGripDrag = (
+    e: React.PointerEvent<HTMLElement>,
+    axis: "x" | "y",
+    onDelta: (delta: number) => void,
+  ) => {
+    const el = e.currentTarget;
+    el.setPointerCapture(e.pointerId);
+    const startPos = axis === "x" ? e.clientX : e.clientY;
+    const move = (ev: PointerEvent) => {
+      onDelta((axis === "x" ? ev.clientX : ev.clientY) - startPos);
+    };
+    const up = (ev: PointerEvent) => {
+      el.releasePointerCapture(ev.pointerId);
+      el.removeEventListener("pointermove", move);
+      el.removeEventListener("pointerup", up);
+      el.removeEventListener("pointercancel", up);
+    };
+    el.addEventListener("pointermove", move);
+    el.addEventListener("pointerup", up);
+    el.addEventListener("pointercancel", up);
+  };
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement | null)?.tagName;
       if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+      // Shortcuts must not fire behind open modals.
+      if (stateRef.current.settingsOpen || stateRef.current.helpOpen) return;
       switch (e.code) {
         case "KeyI":
           if (stateRef.current.project) setInPoint(stateRef.current.currentTime);
@@ -626,13 +649,7 @@ export default function App() {
             onStalled={() => logMedia("stalled")}
             onWaiting={() => logMedia("waiting")}
             onTimeUpdate={(e) => {
-              const v = e.currentTarget;
-              setCurrentTime(v.currentTime);
-              const now = Date.now();
-              if (now - lastTickRef.current > 2000) {
-                lastTickRef.current = now;
-                logMedia("tick");
-              }
+              setCurrentTime(e.currentTarget.currentTime);
             }}
             onError={() => {
               logMedia("error");
@@ -644,25 +661,8 @@ export default function App() {
             className="timeline-grip"
             title={t("app.grip_timeline")}
             onPointerDown={(e) => {
-              const el = e.currentTarget;
-              el.setPointerCapture(e.pointerId);
-              const startY = e.clientY;
               const startH = timelineHeight;
-              void api.logError(`grip: down y=${startY} h=${startH}`);
-              const move = (ev: PointerEvent) => {
-                const next = Math.min(500, Math.max(80, startH + (startY - ev.clientY)));
-                setTimelineHeight(next);
-              };
-              const up = (ev: PointerEvent) => {
-                el.releasePointerCapture(ev.pointerId);
-                el.removeEventListener("pointermove", move);
-                el.removeEventListener("pointerup", up);
-                el.removeEventListener("pointercancel", up);
-                void api.logError(`grip: up h=${timelineHeight}`);
-              };
-              el.addEventListener("pointermove", move);
-              el.addEventListener("pointerup", up);
-              el.addEventListener("pointercancel", up);
+              startGripDrag(e, "y", (d) => setTimelineHeight(Math.min(500, Math.max(80, startH - d))));
             }}
           >
             <span className="grip-bar" />
@@ -759,6 +759,7 @@ export default function App() {
             <select
               className="heat-style-select"
               title={t("timeline.style")}
+              aria-label={t("timeline.style")}
               value={config.timeline.style}
               onChange={(e) => {
                 const style = e.target.value as "bars" | "curve" | "filled";
@@ -819,22 +820,8 @@ export default function App() {
             className="sidebar-grip"
             title={t("app.grip_sidebar")}
             onPointerDown={(e) => {
-              const el = e.currentTarget;
-              el.setPointerCapture(e.pointerId);
-              const startX = e.clientX;
               const startW = rightWidth;
-              const move = (ev: PointerEvent) => {
-                setRightWidth(Math.min(720, Math.max(300, startW + (startX - ev.clientX))));
-              };
-              const up = (ev: PointerEvent) => {
-                el.releasePointerCapture(ev.pointerId);
-                el.removeEventListener("pointermove", move);
-                el.removeEventListener("pointerup", up);
-                el.removeEventListener("pointercancel", up);
-              };
-              el.addEventListener("pointermove", move);
-              el.addEventListener("pointerup", up);
-              el.addEventListener("pointercancel", up);
+              startGripDrag(e, "x", (d) => setRightWidth(Math.min(720, Math.max(300, startW - d))));
             }}
           >
             <span className="grip-bar-v" />

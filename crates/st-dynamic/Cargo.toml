@@ -6,6 +6,7 @@ license.workspace = true
 description = "Video Dynamic analysis for stream-tracker: keyframe matrices and their visual dynamics"
 
 [dependencies]
+st-core.workspace = true
 thiserror.workspace = true
 tokio.workspace = true
 

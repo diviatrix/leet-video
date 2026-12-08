@@ -5,10 +5,7 @@ use tokio::io::AsyncReadExt;
 
 /// Build a child process that never flashes a console window on Windows.
 fn tool_command(program: impl AsRef<std::ffi::OsStr>) -> tokio::process::Command {
-    let mut cmd = tokio::process::Command::new(program);
-    #[cfg(windows)]
-    cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
-    cmd
+    tokio::process::Command::from(st_core::process::tool_command(program))
 }
 
 const MAGIC: &[u8; 4] = b"STVD";
