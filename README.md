@@ -11,15 +11,14 @@
 
 ---
 
-**Turn your VOD into a highlight reel without scrubbing through hours of footage.** Stream Tracker connects to OBS Studio and builds a timeline of your stream or recording, bringing together hotkey markers and optional activity heatmaps.
-
-> **▌ Mark the moment** — Set a hotkey for a fight, a funny moment, or anything worth revisiting. Your markers appear as emojis right on the timeline.
->
-> **▌ Find the action** — Optional mouse/keyboard, microphone, and video-dynamics heatmaps make active moments easy to spot.
->
-> **▌ Cut your highlights** — Choose the moments you want, add them to the render queue, and export your clips together.
-
+**Turn your VOD into a highlight reel without scrubbing through hours of footage.** 
 </div>
+
+Stream Tracker connects to OBS Studio and builds a timeline of your stream or recording, bringing together hotkey markers and optional activity heatmaps.
+- **Mark the moment** — Set a hotkey for a fight, a funny moment, or anything worth revisiting. Your markers appear as emojis right on the timeline.
+- **Find the action** — Optional mouse/keyboard, microphone, and video-dynamics heatmaps make active moments easy to spot.
+- **Cut your highlights** — Choose the moments you want, add them to the render queue, and export your clips together.
+
 <img width="1344" height="916" alt="Stream Tracker editor showing a video timeline and highlights" src="https://github.com/user-attachments/assets/90177c00-40cd-46aa-9c28-c0ed851795ba" />
 
 ---
