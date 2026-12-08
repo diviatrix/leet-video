@@ -9,18 +9,19 @@
 [![Platform](https://img.shields.io/badge/Platform-Windows%20%7C%20Linux-lightgrey?style=flat-square)](#installation)
 [![OBS Studio](https://img.shields.io/badge/OBS%20Studio-28%2B-302E31?style=flat-square&logo=obsstudio&logoColor=white)](https://obsproject.com/)
 
+---
+Stop scrubbing through hours of VODs to find your best plays. **Stream Tracker** connects to OBS Studio and automatically records a timeline of your stream or recording — combining hotkey flag markers with optional mouse/keyboard and microphone/video activity heatmaps.
+
+All natural collected params helps you to crop top moments from your stream or recording. 
+
+Want to mark exact moment of fight? Good joke? Setup some hotkeys, press a hotkey mid-game to flag a moment and see them as emojis on timeline.
+
+Find your highlights on timeline, add your clips with simple tools as queue. Render them in one go. 
+
 </div>
 <img width="1344" height="916" alt="image" src="https://github.com/user-attachments/assets/90177c00-40cd-46aa-9c28-c0ed851795ba" />
 
 ---
-
-Stop scrubbing through hours of VODs to find your best plays. **Stream Tracker** connects to OBS Studio and automatically records a timeline of your stream or recording — combining hotkey flag markers with optional mouse/keyboard and microphone activity heatmaps.
-
-Press a hotkey mid-game to flag a moment. After the stream, open the video to see every marker and high-action segment laid out on the timeline, then queue and render your clips in minutes.
-
-<!-- Uncomment once you add a screenshot or demo GIF:
-![Stream Tracker Editor](docs/screenshot.png)
--->
 
 ## Features
 
