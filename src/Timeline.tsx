@@ -45,11 +45,10 @@ const TICK_STEPS = [0.1, 0.2, 0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 1800,
 
 const APM_COL_PX = 4;
 const APM_COLOR = "56, 189, 248";
-const MIC_LANE = 36;
 const MIC_COLOR = "251, 146, 60";
-const DYN_LANE = 36;
 const DYN_COLOR = "167, 139, 250";
 const DYN_FLOOR = 0.003;
+const LANE_MIN = 16;
 
 type Drag =
   | { mode: "pan"; startX: number; startView: number }
@@ -93,13 +92,13 @@ export default function Timeline(props: Props) {
       showMic,
       showDynamic,
     } = propsRef.current;
-    const micLane = showMic ? MIC_LANE : 0;
-    const dynLane = showDynamic ? DYN_LANE : 0;
-    const lanes = micLane + dynLane;
 
     const dpr = window.devicePixelRatio || 1;
     const w = wrap.clientWidth;
     const h = wrap.clientHeight;
+    const micLane = showMic ? Math.max(LANE_MIN, Math.round(h * 0.2)) : 0;
+    const dynLane = showDynamic ? Math.max(LANE_MIN, Math.round(h * 0.2)) : 0;
+    const lanes = micLane + dynLane;
     if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
       canvas.width = Math.round(w * dpr);
       canvas.height = Math.round(h * dpr);
@@ -188,7 +187,7 @@ export default function Timeline(props: Props) {
       let peak = 0;
       for (const v of values) peak = Math.max(peak, v);
       if (peak <= 0) return;
-      const peakH = (h - lanes - RULER_H) / 2;
+      const peakH = Math.max(6, h / 2 - lanes);
       for (let i = 0; i < values.length; i++) {
         const level = values[i] / peak;
         if (level <= 0) continue;
@@ -200,9 +199,9 @@ export default function Timeline(props: Props) {
 
     const drawMic = () => {
       if (!showMic) return;
-      const laneTop = h - MIC_LANE;
+      const laneTop = h - micLane;
       ctx.fillStyle = "#131924";
-      ctx.fillRect(0, laneTop, w, MIC_LANE);
+      ctx.fillRect(0, laneTop, w, micLane);
       if (mic.length === 0) return;
       const values: number[] = [];
       let idx = 0;
@@ -228,7 +227,7 @@ export default function Timeline(props: Props) {
       for (let i = 0; i < values.length; i++) {
         const level = values[i] / peak;
         if (level <= 0) continue;
-        const barH = Math.max(2, level * (MIC_LANE - 2));
+        const barH = Math.max(2, level * (micLane - 2));
         ctx.fillStyle = `rgba(${MIC_COLOR}, ${(0.2 + 0.75 * level).toFixed(3)})`;
         ctx.fillRect(i * APM_COL_PX, h - barH, APM_COL_PX - 1, barH);
       }
@@ -236,10 +235,10 @@ export default function Timeline(props: Props) {
 
     const drawDynamic = () => {
       if (!showDynamic || dynamic.length === 0) return;
-      const laneTop = h - micLane - DYN_LANE;
+      const laneTop = h - micLane - dynLane;
       const base = h - micLane;
       ctx.fillStyle = "#171324";
-      ctx.fillRect(0, laneTop, w, DYN_LANE);
+      ctx.fillRect(0, laneTop, w, dynLane);
 
       const spanEnd = (j: number) =>
         j + 1 < dynamic.length ? dynamic[j + 1].t : dynamic[j].t + 1;
@@ -271,7 +270,7 @@ export default function Timeline(props: Props) {
       for (let i = 0; i < values.length; i++) {
         if (values[i] < DYN_FLOOR) continue;
         const level = values[i] / peak;
-        const barH = Math.max(2, level * (DYN_LANE - 2));
+        const barH = Math.max(2, level * (dynLane - 2));
         ctx.fillStyle = `rgba(${DYN_COLOR}, ${(0.2 + 0.75 * level).toFixed(3)})`;
         ctx.fillRect(i * APM_COL_PX, base - barH, APM_COL_PX - 1, barH);
       }

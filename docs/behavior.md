@@ -251,6 +251,9 @@ Behavior:
   second in view. Dyn is a third lane (violet) with the visual dynamics of
   the video (see "Video Dynamic"): one bar per keyframe interval, scaled
   against the most dynamic stretch in view; identical frames are not drawn.
+  Every heatmap height follows the timeline height: the lane heights are a
+  fifth of it each (min 16 px), and the APM peaks always reach the vertical
+  center of the timeline.
 - Clip boundaries **In/Out** are shown on the timeline (IN/OUT verticals), the
   range between them is highlighted. Crop is a separate clip setting in the
   queue, unrelated to In/Out.
