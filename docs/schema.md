@@ -65,13 +65,27 @@ Windows — `%APPDATA%\stream-tracker\config.json`.
     "device_id": ""
   },
   "dynamic": {
-    "auto": true
+    "auto": true,
+    "mode": "keyframes",
+    "stride": 5,
+    "matrix_size": 128
   },
   "deps": {
     "ffmpeg_prompt": true
   },
   "ui": {
     "language": "en"
+  },
+  "window": {
+    "close_behavior": "hide_to_tray"
+  },
+  "timeline": {
+    "style": "bars",
+    "opacity": 100,
+    "color_flags": "#ef4444",
+    "color_apm": "#38bdf8",
+    "color_mic": "#fb923c",
+    "color_dyn": "#a78bfa"
   }
 }
 ```
@@ -92,6 +106,13 @@ Windows — `%APPDATA%\stream-tracker\config.json`.
 | `dynamic` | object | "Video Dynamic" processing settings (see section 5); added as a compatible field, old files get the default |
 | `deps` | object | dependency handling; `deps.ffmpeg_prompt` (bool) — ask at startup to download FFmpeg when it is missing (default `true`; set to `false` when the user declines) |
 | `ui.language` | string | interface language: `en` (default) \| `ru` |
+| `window.close_behavior` | string | what the window close button does: `hide_to_tray` (default; the tracker keeps running in the background) \| `close` (quit the app) |
+| `timeline.style` | string | heatmap drawing style: `bars` (default) \| `curve` \| `filled` |
+| `timeline.opacity` | int | heatmap opacity, 0..=100 (default `100`); overlapping types mix colors |
+| `timeline.color_flags` | string | marker/flag color, `#rrggbb` (default `#ef4444`) |
+| `timeline.color_apm` | string | APM heatmap color (default `#38bdf8`) |
+| `timeline.color_mic` | string | mic heatmap color (default `#fb923c`) |
+| `timeline.color_dyn` | string | Video Dynamic heatmap color (default `#a78bfa`) |
 
 ### Flag
 
@@ -166,6 +187,9 @@ Settings of the visual dynamics analysis (see section 5).
 | Field | Type | Description |
 |---|---|---|
 | `dynamic.auto` | bool | start processing automatically right when a video is opened; default `true` |
+| `dynamic.mode` | string | which frames take part in the analysis: `keyframes` (default, fast and coarse) \| `every_nth` (every Nth frame) |
+| `dynamic.stride` | int | frame step for `mode: every_nth`, 1..=600 (1 = every frame); default `5` |
+| `dynamic.matrix_size` | int | long side of the grayscale matrix compared between frames, 8..=128 (the short side follows the video aspect); default `128` |
 
 ### Dependencies
 

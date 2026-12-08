@@ -382,6 +382,7 @@ async fn run_obs(
         };
         attempt = 0;
         let client = obs_session.client.clone();
+        *app.state::<AppState>().obs_client.lock().unwrap() = Some(client.clone());
         captures.discard_pending();
         update_status(app, |s| {
             s.obs_connected = true;
@@ -389,6 +390,7 @@ async fn run_obs(
         });
 
         let end = connected_loop(app, &client, &mut obs_session, captures, restart_rx).await;
+        *app.state::<AppState>().obs_client.lock().unwrap() = None;
         captures.flush_all(app);
         match end {
             SessionEnd::Restart => return,
@@ -528,11 +530,13 @@ async fn handle_obs_event(
     current: Session,
 ) -> Session {
     match event {
-        ObsEvent::RecordStarted { path } => match path {
-            Some(p) if !p.trim().is_empty() => begin_recording(app, &p),
-
-            _ => begin_provisional_recording(app, client).await,
-        },
+        ObsEvent::RecordStarted { path } => {
+            notice(app, "recording_started", &[]);
+            match path {
+                Some(p) if !p.trim().is_empty() => begin_recording(app, &p),
+                _ => begin_provisional_recording(app, client).await,
+            }
+        }
         ObsEvent::RecordFileChanged { path } => {
             if path.trim().is_empty() {
                 return current;
@@ -554,7 +558,10 @@ async fn handle_obs_event(
             Session::None
         }
         ObsEvent::StreamStarted => match current {
-            Session::None => begin_stream(app),
+            Session::None => {
+                notice(app, "stream_started", &[]);
+                begin_stream(app)
+            }
             other => other,
         },
         ObsEvent::StreamStopped => {

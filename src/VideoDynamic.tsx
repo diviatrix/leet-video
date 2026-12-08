@@ -22,10 +22,9 @@ export default function VideoDynamic({
   onProcess,
   onCancel,
 }: Props) {
-  const pct =
-    progress && progress.total > 0
-      ? Math.round((progress.done / progress.total) * 100)
-      : 0;
+  const pct = progress ? Math.min(100, Math.max(0, Math.round(progress.percent))) : 0;
+  const stageLabel =
+    progress?.stage === "frames" ? t("dynamic.stage_frames") : t("dynamic.stage_analyze");
 
   return (
     <section className="video-dynamic">
@@ -33,11 +32,13 @@ export default function VideoDynamic({
       <p className="dim">{t("dynamic.subtitle")}</p>
       {processing ? (
         <>
-          <div className="progress">
-            <div className="progress-fill" style={{ width: `${pct}%` }} />
+          <div className="progress-bar">
+            <div className="progress-bar-fill" style={{ width: `${pct}%` }} />
           </div>
           <div className="form-row">
-            <span className="dim">{t("dynamic.processing", pct)}</span>
+            <span className="dim">
+              {t("dynamic.processing", pct)} · {stageLabel}
+            </span>
             <button type="button" onClick={onCancel}>
               {t("dynamic.cancel")}
             </button>

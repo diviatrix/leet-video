@@ -38,6 +38,10 @@ export const api = {
   dynamicStatus: (videoPath: string) => invoke<DynamicStatus>("dynamic_status", { videoPath }),
   dynamicProcess: (videoPath: string) => invoke<DynamicStatus>("dynamic_process", { videoPath }),
   dynamicCancel: () => invoke<void>("dynamic_cancel"),
+  obsControl: (action: "start_record" | "stop_record" | "start_stream" | "stop_stream") =>
+    invoke<void>("obs_control", { action }),
+  showNotification: (title: string, body: string) =>
+    invoke<void>("show_notification", { title, body }),
 };
 
 export { convertFileSrc };

@@ -3,7 +3,7 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { api, convertFileSrc } from "./api";
-import Timeline from "./Timeline";
+import Timeline, { trackCss } from "./Timeline";
 import MarkerList from "./MarkerList";
 import ClipQueue from "./ClipQueue";
 import Settings from "./Settings";
@@ -124,9 +124,23 @@ export default function App() {
       }),
       listen<RenderProgress>("render-progress", (e) => setRenderProgress(e.payload)),
       listen<DynamicProgress>("dynamic-progress", (e) => setDynProgress(e.payload)),
-      listen<{ key: string; args: string[] }>("tracker-notice", (e) =>
-        setNotice(tRef.current(`notice.${e.payload.key}`, ...e.payload.args)),
-      ),
+      listen<{ key: string; args: string[] }>("tracker-notice", (e) => {
+        const { key, args } = e.payload;
+        setNotice(tRef.current(`notice.${key}`, ...args));
+        // Desktop notification when tracking (record/stream) starts.
+        if (key === "recording_started" || key === "stream_started") {
+          void api
+            .showNotification(
+              tRef.current(
+                key === "recording_started" ? "notify.recording_title" : "notify.stream_title",
+              ),
+              tRef.current("notify.tracking_body"),
+            )
+            .catch(() => {});
+        }
+      }),
+      // Hidden to tray / minimized → stop video playback.
+      listen("app-hidden", () => videoRef.current?.pause()),
     ];
     return () => {
       unsubs.forEach((u) => u.then((un) => un()));
@@ -232,6 +246,36 @@ export default function App() {
     const path = await api.pickFile("video");
     if (path) await openProject(path);
   }, [openProject]);
+
+  const clearAll = useCallback(() => {
+    const video = videoRef.current;
+    if (video) {
+      video.pause();
+      video.removeAttribute("src");
+      video.load();
+    }
+    setVideoSrc(null);
+    setProject(null);
+    setSelectedMarkerId(null);
+    setInPoint(null);
+    setOutPoint(null);
+    setRenderReport(null);
+    setRenderProgress(null);
+    setDynSamples([]);
+    setDynError(null);
+    setDynProgress(null);
+    setCurrentTime(0);
+    setViewStart(0);
+    setDuration(600);
+  }, []);
+
+  const obsAction = useCallback(async (action: "start_record" | "stop_record" | "start_stream" | "stop_stream") => {
+    try {
+      await api.obsControl(action);
+    } catch (e) {
+      setNotice(String(e));
+    }
+  }, []);
 
   useEffect(() => {
     api
@@ -362,6 +406,14 @@ export default function App() {
       setNotice(String(e));
     }
   }, []);
+
+  const moveClip = useCallback(
+    (id: string, inT: number, outT: number) => {
+      const clips = projectRef.current?.clips?.clips ?? [];
+      persistClips(clips.map((c) => (c.id === id ? { ...c, in: inT, out: outT } : c)));
+    },
+    [persistClips],
+  );
 
   const addClip = useCallback(() => {
     const clips = projectRef.current?.clips?.clips ?? [];
@@ -512,7 +564,27 @@ export default function App() {
         <button onClick={() => void api.pickFile("json").then((p) => { if (p) void openProject(p); })}>
           {t("app.open_json")}
         </button>
+        <button onClick={clearAll} title={t("app.clear_tip")} disabled={!project && !videoSrc}>
+          {t("app.clear")}
+        </button>
         <button onClick={() => setHelpOpen(true)}>{t("app.help")}</button>
+        <span className="spacer" />
+        <button
+          className={status?.recording ? "rec" : ""}
+          title={t("app.rec_tip")}
+          disabled={!status?.obs_connected}
+          onClick={() => void obsAction(status?.recording ? "stop_record" : "start_record")}
+        >
+          {status?.recording ? t("app.stop_rec") : t("app.start_rec")}
+        </button>
+        <button
+          className={status?.streaming ? "rec" : ""}
+          title={t("app.stream_tip")}
+          disabled={!status?.obs_connected}
+          onClick={() => void obsAction(status?.streaming ? "stop_stream" : "start_stream")}
+        >
+          {status?.streaming ? t("app.stop_stream") : t("app.start_stream")}
+        </button>
         <span className="spacer" />
         <span className="status" title={status?.error ?? ""}>
           {statusSegments.map((seg, i) => (
@@ -650,7 +722,7 @@ export default function App() {
                 checked={showFlags}
                 onChange={(e) => setShowFlags(e.target.checked)}
               />
-              {t("app.flags")}
+              <span style={{ color: trackCss(config.timeline.color_flags) }}>{t("app.flags")}</span>
             </label>
             <label>
               <input
@@ -658,7 +730,7 @@ export default function App() {
                 checked={showApm}
                 onChange={(e) => setShowApm(e.target.checked)}
               />
-              {t("app.apm")}
+              <span style={{ color: trackCss(config.timeline.color_apm) }}>{t("app.apm")}</span>
             </label>
             <label>
               <input
@@ -666,7 +738,7 @@ export default function App() {
                 checked={showMic}
                 onChange={(e) => setShowMic(e.target.checked)}
               />
-              {t("app.mic")}
+              <span style={{ color: trackCss(config.timeline.color_mic) }}>{t("app.mic")}</span>
             </label>
             <label>
               <input
@@ -674,7 +746,7 @@ export default function App() {
                 checked={showDynamic}
                 onChange={(e) => setShowDynamic(e.target.checked)}
               />
-              {t("app.dynamic")}
+              <span style={{ color: trackCss(config.timeline.color_dyn) }}>{t("app.dynamic")}</span>
             </label>
             <button
               type="button"
@@ -711,6 +783,15 @@ export default function App() {
             }}
             onSeek={seek}
             onMarkerMove={moveMarker}
+            onClipMove={moveClip}
+            heatStyle={config.timeline.style}
+            heatOpacity={Math.max(0, Math.min(100, config.timeline.opacity)) / 100}
+            colors={{
+              flags: config.timeline.color_flags,
+              apm: config.timeline.color_apm,
+              mic: config.timeline.color_mic,
+              dyn: config.timeline.color_dyn,
+            }}
             onSelectMarker={setSelectedMarkerId}
           />
         </div>

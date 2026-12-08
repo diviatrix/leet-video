@@ -3,7 +3,15 @@ import { api } from "./api";
 import ApmSettings from "./ApmSettings";
 import MicSettings from "./MicSettings";
 import type { TFn } from "./i18n";
-import type { ApmConfig, Config, DepsStatus, FlagDef, Language, MicConfig } from "./types";
+import type {
+  ApmConfig,
+  CloseBehavior,
+  Config,
+  DepsStatus,
+  FlagDef,
+  Language,
+  MicConfig,
+} from "./types";
 
 const CODE_TO_TOKEN: Record<string, string> = {
   Escape: "Escape",
@@ -50,7 +58,7 @@ interface Props {
 
 export default function Settings({ t, config, onClose }: Props) {
   const [draft, setDraft] = useState<Config>(() => JSON.parse(JSON.stringify(config)));
-  const [tab, setTab] = useState<"general" | "apm" | "mic">("general");
+  const [tab, setTab] = useState<"general" | "apm" | "mic" | "dynamic" | "timeline">("general");
   const [deps, setDeps] = useState<DepsStatus | null>(null);
   const [depsBusy, setDepsBusy] = useState(false);
   const [depsInstalled, setDepsInstalled] = useState<string | null>(null);
@@ -162,6 +170,18 @@ export default function Settings({ t, config, onClose }: Props) {
           <button className={tab === "mic" ? "tab active" : "tab"} onClick={() => setTab("mic")}>
             {t("settings.tab_mic")}
           </button>
+          <button
+            className={tab === "dynamic" ? "tab active" : "tab"}
+            onClick={() => setTab("dynamic")}
+          >
+            {t("settings.tab_dynamic")}
+          </button>
+          <button
+            className={tab === "timeline" ? "tab active" : "tab"}
+            onClick={() => setTab("timeline")}
+          >
+            {t("settings.tab_timeline")}
+          </button>
         </div>
 
         {tab === "general" && (
@@ -231,12 +251,13 @@ export default function Settings({ t, config, onClose }: Props) {
 
             <section>
               <h3>{t("settings.export")}</h3>
-              <div className="form-row">
-                <label>
-                  {t("settings.export_dir")}
+              <div className="form-col">
+                <label className="field">
+                  <span className="field-label">{t("settings.export_dir")}</span>
                   <div className="row">
                     <input
                       value={draft.export.dir}
+                      placeholder={t("settings.export_dir_placeholder")}
                       onChange={(e) => setDraft((d) => ({ ...d, export: { ...d.export, dir: e.target.value } }))}
                     />
                     <button
@@ -251,31 +272,56 @@ export default function Settings({ t, config, onClose }: Props) {
                     </button>
                     <button
                       type="button"
+                      disabled={!draft.export.dir}
                       onClick={() => setDraft((d) => ({ ...d, export: { ...d.export, dir: "" } }))}
                     >
                       {t("settings.reset")}
                     </button>
                   </div>
+                  <span className="dim">{t("settings.export_dir_hint")}</span>
                 </label>
-                <label>
-                  {t("settings.codec")}
-                  <select
-                    value={draft.export.codec}
-                    onChange={(e) =>
-                      setDraft((d) => ({ ...d, export: { ...d.export, codec: e.target.value as "h264" | "h265" } }))
-                    }
-                  >
-                    <option value="h264">h264</option>
-                    <option value="h265">h265</option>
-                  </select>
-                </label>
-                <label>
-                  {t("settings.quality", draft.export.quality)}
+
+                <div className="field-row">
+                  <label className="field">
+                    <span className="field-label">{t("settings.container")}</span>
+                    <select
+                      value={draft.export.container}
+                      onChange={(e) =>
+                        setDraft((d) => ({
+                          ...d,
+                          export: { ...d.export, container: e.target.value as "mp4" | "mkv" },
+                        }))
+                      }
+                    >
+                      <option value="mp4">mp4</option>
+                      <option value="mkv">mkv</option>
+                    </select>
+                    <span className="dim">{t("settings.container_hint")}</span>
+                  </label>
+                  <label className="field">
+                    <span className="field-label">{t("settings.codec")}</span>
+                    <select
+                      value={draft.export.codec}
+                      disabled={draft.export.fast_copy}
+                      onChange={(e) =>
+                        setDraft((d) => ({ ...d, export: { ...d.export, codec: e.target.value as "h264" | "h265" } }))
+                      }
+                    >
+                      <option value="h264">h264</option>
+                      <option value="h265">h265</option>
+                    </select>
+                    <span className="dim">{t("settings.codec_hint")}</span>
+                  </label>
+                </div>
+
+                <label className="field">
+                  <span className="field-label">{t("settings.quality", draft.export.quality)}</span>
                   <input
                     type="range"
                     min={0}
                     max={100}
                     value={draft.export.quality}
+                    disabled={draft.export.fast_copy}
                     onChange={(e) =>
                       setDraft((d) => ({
                         ...d,
@@ -283,24 +329,12 @@ export default function Settings({ t, config, onClose }: Props) {
                       }))
                     }
                   />
-                  <span className="dim">{t("settings.quality_hint")}</span>
+                  <span className="dim">
+                    {draft.export.fast_copy ? t("settings.quality_unused") : t("settings.quality_hint")}
+                  </span>
                 </label>
-                <label>
-                  {t("settings.container")}
-                  <select
-                    value={draft.export.container}
-                    onChange={(e) =>
-                      setDraft((d) => ({
-                        ...d,
-                        export: { ...d.export, container: e.target.value as "mp4" | "mkv" },
-                      }))
-                    }
-                  >
-                    <option value="mp4">mp4</option>
-                    <option value="mkv">mkv</option>
-                  </select>
-                </label>
-                <label>
+
+                <label className="field checkbox-field">
                   <input
                     type="checkbox"
                     checked={draft.export.fast_copy}
@@ -308,8 +342,34 @@ export default function Settings({ t, config, onClose }: Props) {
                       setDraft((d) => ({ ...d, export: { ...d.export, fast_copy: e.target.checked } }))
                     }
                   />
-                  {t("settings.fast_copy")}
+                  <span className="field-label">{t("settings.fast_copy")}</span>
+                  <span className="dim">{t("settings.fast_copy_hint")}</span>
                 </label>
+              </div>
+            </section>
+
+            <section>
+              <h3>{t("settings.window")}</h3>
+              <div className="form-row">
+                <label>
+                  {t("settings.close_behavior")}
+                  <select
+                    value={draft.window.close_behavior}
+                    onChange={(e) =>
+                      setDraft((d) => ({
+                        ...d,
+                        window: {
+                          ...d.window,
+                          close_behavior: e.target.value as CloseBehavior,
+                        },
+                      }))
+                    }
+                  >
+                    <option value="hide_to_tray">{t("settings.close_hide")}</option>
+                    <option value="close">{t("settings.close_quit")}</option>
+                  </select>
+                </label>
+                <span className="dim">{t("settings.close_hint")}</span>
               </div>
             </section>
 
@@ -328,22 +388,6 @@ export default function Settings({ t, config, onClose }: Props) {
               </div>
             </section>
 
-            <section>
-              <h3>{t("dynamic.title")}</h3>
-              <div className="form-row">
-                <label>
-                  <input
-                    type="checkbox"
-                    checked={draft.dynamic.auto}
-                    onChange={(e) =>
-                      setDraft((d) => ({ ...d, dynamic: { ...d.dynamic, auto: e.target.checked } }))
-                    }
-                  />
-                  {t("dynamic.auto")}
-                </label>
-                <span className="dim">{t("dynamic.auto_hint")}</span>
-              </div>
-            </section>
             <section>
               <h3>{t("deps.title")}</h3>
               <div className="form-row">
@@ -380,6 +424,193 @@ export default function Settings({ t, config, onClose }: Props) {
             mic={draft.mic}
             onChange={(mic: MicConfig) => setDraft((d) => ({ ...d, mic }))}
           />
+        )}
+
+        {tab === "dynamic" && (
+          <>
+            <section>
+              <h3>{t("dynamic.analysis")}</h3>
+              <div className="form-col">
+                <label className="field checkbox-field">
+                  <input
+                    type="checkbox"
+                    checked={draft.dynamic.auto}
+                    onChange={(e) =>
+                      setDraft((d) => ({ ...d, dynamic: { ...d.dynamic, auto: e.target.checked } }))
+                    }
+                  />
+                  <span className="field-label">{t("dynamic.auto")}</span>
+                  <span className="dim">{t("dynamic.auto_hint")}</span>
+                </label>
+
+                <div className="field">
+                  <span className="field-label">{t("dynamic.mode")}</span>
+                  <div className="field-row">
+                    <label className="radio-field">
+                      <input
+                        type="radio"
+                        name="dynamic-mode"
+                        checked={draft.dynamic.mode === "keyframes"}
+                        onChange={() =>
+                          setDraft((d) => ({ ...d, dynamic: { ...d.dynamic, mode: "keyframes" } }))
+                        }
+                      />
+                      {t("dynamic.mode_keyframes")}
+                    </label>
+                    <label className="radio-field">
+                      <input
+                        type="radio"
+                        name="dynamic-mode"
+                        checked={draft.dynamic.mode === "every_nth"}
+                        onChange={() =>
+                          setDraft((d) => ({ ...d, dynamic: { ...d.dynamic, mode: "every_nth" } }))
+                        }
+                      />
+                      {t("dynamic.mode_every_nth")}
+                    </label>
+                    {draft.dynamic.mode === "every_nth" && (
+                      <label className="radio-field">
+                        <input
+                          type="number"
+                          className="number-input"
+                          min={1}
+                          max={600}
+                          value={draft.dynamic.stride}
+                          onChange={(e) =>
+                            setDraft((d) => ({
+                              ...d,
+                              dynamic: {
+                                ...d.dynamic,
+                                stride: Math.min(600, Math.max(1, Number(e.target.value) || 1)),
+                              },
+                            }))
+                          }
+                        />
+                        {t("dynamic.stride_suffix")}
+                      </label>
+                    )}
+                  </div>
+                  <span className="dim">
+                    {draft.dynamic.mode === "keyframes"
+                      ? t("dynamic.mode_keyframes_hint")
+                      : t("dynamic.mode_every_nth_hint")}
+                  </span>
+                </div>
+
+                <label className="field">
+                  <span className="field-label">
+                    {t("dynamic.matrix_size", draft.dynamic.matrix_size)}
+                  </span>
+                  <input
+                    type="range"
+                    min={8}
+                    max={128}
+                    step={8}
+                    value={draft.dynamic.matrix_size}
+                    onChange={(e) =>
+                      setDraft((d) => ({
+                        ...d,
+                        dynamic: { ...d.dynamic, matrix_size: Number(e.target.value) },
+                      }))
+                    }
+                  />
+                  <span className="dim">{t("dynamic.matrix_size_hint")}</span>
+                </label>
+              </div>
+            </section>
+          </>
+        )}
+
+        {tab === "timeline" && (
+          <>
+            <section>
+              <h3>{t("timeline.style")}</h3>
+              <div className="form-col">
+                <div className="field-row">
+                  <label className="radio-field">
+                    <input
+                      type="radio"
+                      name="heat-style"
+                      checked={draft.timeline.style === "bars"}
+                      onChange={() =>
+                        setDraft((d) => ({ ...d, timeline: { ...d.timeline, style: "bars" } }))
+                      }
+                    />
+                    {t("timeline.style_bars")}
+                  </label>
+                  <label className="radio-field">
+                    <input
+                      type="radio"
+                      name="heat-style"
+                      checked={draft.timeline.style === "curve"}
+                      onChange={() =>
+                        setDraft((d) => ({ ...d, timeline: { ...d.timeline, style: "curve" } }))
+                      }
+                    />
+                    {t("timeline.style_curve")}
+                  </label>
+                  <label className="radio-field">
+                    <input
+                      type="radio"
+                      name="heat-style"
+                      checked={draft.timeline.style === "filled"}
+                      onChange={() =>
+                        setDraft((d) => ({ ...d, timeline: { ...d.timeline, style: "filled" } }))
+                      }
+                    />
+                    {t("timeline.style_filled")}
+                  </label>
+                </div>
+
+                <label className="field">
+                  <span className="field-label">
+                    {t("timeline.opacity", draft.timeline.opacity)}
+                  </span>
+                  <input
+                    type="range"
+                    min={0}
+                    max={100}
+                    value={draft.timeline.opacity}
+                    onChange={(e) =>
+                      setDraft((d) => ({
+                        ...d,
+                        timeline: { ...d.timeline, opacity: Number(e.target.value) },
+                      }))
+                    }
+                  />
+                  <span className="dim">{t("timeline.opacity_hint")}</span>
+                </label>
+
+                <div className="field">
+                  <span className="field-label">{t("timeline.colors")}</span>
+                  <div className="color-grid">
+                    {(
+                      [
+                        ["color_flags", "timeline.color_flags"],
+                        ["color_apm", "timeline.color_apm"],
+                        ["color_mic", "timeline.color_mic"],
+                        ["color_dyn", "timeline.color_dyn"],
+                      ] as const
+                    ).map(([key, labelKey]) => (
+                      <label key={key} className="color-field">
+                        <input
+                          type="color"
+                          value={draft.timeline[key]}
+                          onChange={(e) =>
+                            setDraft((d) => ({
+                              ...d,
+                              timeline: { ...d.timeline, [key]: e.target.value },
+                            }))
+                          }
+                        />
+                        <span style={{ color: draft.timeline[key] }}>{t(labelKey)}</span>
+                      </label>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            </section>
+          </>
         )}
 
         {error && <div className="bad">{error}</div>}

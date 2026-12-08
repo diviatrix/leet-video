@@ -9,6 +9,7 @@
     "core:window:default",
     "core:tray:default",
     "core:image:default",
-    "core:menu:default"
+    "core:menu:default",
+    "notification:default"
   ]
 }

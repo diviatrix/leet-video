@@ -320,6 +320,12 @@ button.recording {
   color: var(--bad);
 }
 
+button.rec {
+  border-color: var(--bad);
+  color: var(--bad);
+  font-weight: 600;
+}
+
 .icon-btn {
   padding: 3px 7px;
 }
@@ -417,6 +423,76 @@ button.recording {
   color: var(--dim);
 }
 
+/* Vertical form: one setting per line, label above control, hint below. */
+.form-col {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.field-label {
+  color: var(--dim);
+}
+
+.field-row {
+  display: flex;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.field-row > .field {
+  flex: 1;
+  min-width: 160px;
+}
+
+.radio-field {
+  display: inline-flex;
+  gap: 5px;
+  align-items: center;
+  cursor: pointer;
+}
+
+.checkbox-field {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.number-input {
+  width: 72px;
+}
+
+.color-grid {
+  display: flex;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.color-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+
+.color-field input[type="color"] {
+  width: 36px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: none;
+  cursor: pointer;
+}
+
 .modal-actions {
   display: flex;
   gap: 8px;
@@ -425,21 +501,52 @@ button.recording {
 }
 
 /* ------------------------------------------------------------- прогресс */
-.progress {
-  padding: 10px 12px;
+.render-status {
+  margin: 8px 10px 10px;
+  padding: 8px 10px;
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
 }
 
-.progress .bar {
-  margin-top: 6px;
-  height: 6px;
-  background: var(--panel-2);
-  border-radius: 3px;
+.render-status-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.render-status-name {
+  font-weight: 600;
+  max-width: 55%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.render-status-pct {
+  font-variant-numeric: tabular-nums;
+}
+
+.render-status-times {
+  font-variant-numeric: tabular-nums;
+}
+
+.render-bar {
+  height: 8px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 4px;
   overflow: hidden;
 }
 
-.progress .fill {
+.render-bar-fill {
   height: 100%;
   background: var(--accent);
+  transition: width 0.15s;
 }
 
 .report {
@@ -655,7 +762,7 @@ button.recording {
   margin-bottom: 8px;
 }
 
-.progress {
+.progress-bar {
   height: 10px;
   background: #1b2230;
   border: 1px solid #2a3446;
@@ -664,7 +771,7 @@ button.recording {
   margin: 6px 0;
 }
 
-.progress-fill {
+.progress-bar-fill {
   height: 100%;
   background: #a78bfa;
 }

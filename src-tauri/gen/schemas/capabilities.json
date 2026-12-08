@@ -1,1 +1,1 @@
-{"default":{"identifier":"default","description":"Main editor window permissions","local":true,"windows":["main"],"permissions":["core:default","core:event:default","core:window:default","core:tray:default","core:image:default","core:menu:default"]}}
+{"default":{"identifier":"default","description":"Main editor window permissions","local":true,"windows":["main"],"permissions":["core:default","core:event:default","core:window:default","core:tray:default","core:image:default","core:menu:default","notification:default"]}}

@@ -10,6 +10,14 @@ use thiserror::Error;
 use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncReadExt, BufReader};
 use tokio::process::Command;
 
+/// Build a child process that never flashes a console window on Windows.
+fn tool_command(program: impl AsRef<std::ffi::OsStr>) -> Command {
+    let mut cmd = Command::new(program);
+    #[cfg(windows)]
+    cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+    cmd
+}
+
 #[derive(Debug, Error)]
 pub enum ExportError {
     #[error("ffmpeg not found: add it to PATH or set ST_FFMPEG")]
@@ -225,7 +233,7 @@ pub fn find_ffprobe() -> Result<PathBuf> {
 pub async fn probe_video_bitrate_kbps(input: &Path) -> Option<u32> {
     let ffprobe = find_ffprobe().ok()?;
     for entries in ["stream=bit_rate", "format=bit_rate"] {
-        let output = Command::new(&ffprobe)
+        let output = tool_command(&ffprobe)
             .args([
                 "-v",
                 "error",
@@ -332,7 +340,7 @@ async fn render_one(
     cancel: &Arc<AtomicBool>,
     on_seconds: &(dyn Fn(f64) + Send + Sync),
 ) -> Result<()> {
-    let mut child = Command::new(ffmpeg)
+    let mut child = tool_command(ffmpeg)
         .args(args)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())

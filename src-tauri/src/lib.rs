@@ -26,6 +26,9 @@ pub struct AppState {
     pub render_busy: Mutex<bool>,
     pub dynamic_cancel: Arc<AtomicBool>,
     pub dynamic_busy: Mutex<bool>,
+
+    /// Live obs-websocket handle of the tracker task, used by `obs_control`.
+    pub obs_client: Mutex<Option<st_obs::ObsClient>>,
 }
 
 #[derive(Serialize)]
@@ -107,12 +110,14 @@ fn open_folder(path: String) -> Result<(), String> {
     };
     #[cfg(target_os = "windows")]
     let mut cmd = {
+        use std::os::windows::process::CommandExt;
         let mut c = Command::new("explorer");
         if is_file {
             c.arg(format!("/select,{}", p.display()));
         } else {
             c.arg(&target);
         }
+        c.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
         c
     };
     #[cfg(not(target_os = "windows"))]
@@ -362,6 +367,35 @@ fn log_error(message: String) {
     eprintln!("[ui-error] {message}");
 }
 
+/// Toggle an OBS output over the tracker's own websocket connection.
+/// Tracking starts/stops automatically — the tracker follows OBS events.
+#[tauri::command]
+async fn obs_control(state: State<'_, AppState>, action: String) -> Result<(), String> {
+    let client = { state.obs_client.lock().unwrap().clone() };
+    let Some(client) = client else {
+        return Err("OBS is not connected".into());
+    };
+    let request = match action.as_str() {
+        "start_record" => "StartRecord",
+        "stop_record" => "StopRecord",
+        "start_stream" => "StartStream",
+        "stop_stream" => "StopStream",
+        other => return Err(format!("unknown OBS action: {other}")),
+    };
+    client
+        .call(request, None)
+        .await
+        .map(|_| ())
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn show_notification(app: AppHandle, title: String, body: String) {
+    use tauri_plugin_notification::NotificationExt;
+    // Best effort: the platform may refuse (e.g. no notification daemon).
+    let _ = app.notification().builder().title(title).body(body).show();
+}
+
 #[derive(Serialize)]
 pub struct DepsStatus {
     pub ffmpeg: bool,
@@ -440,7 +474,10 @@ const FFMPEG_LINUX_MIRRORS: &[&str] = &[
 ];
 
 async fn run_tool(program: &str, args: &[String]) -> Result<(), String> {
-    let out = tokio::process::Command::new(program)
+    let mut cmd = tokio::process::Command::new(program);
+    #[cfg(windows)]
+    cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+    let out = cmd
         .args(args)
         .stdin(std::process::Stdio::null())
         .output()
@@ -566,15 +603,28 @@ struct DynamicStatusDto {
 
 #[derive(Clone, Serialize)]
 struct DynamicProgressDto {
-    done: usize,
-    total: usize,
+    percent: u32,
+    stage: String,
 }
 
-fn dynamic_load(video_path: &str) -> DynamicStatusDto {
+fn dynamic_opts(config: &st_core::Config) -> st_dynamic::AnalyzeOptions {
+    let dyn_cfg = &config.dynamic;
+    st_dynamic::AnalyzeOptions {
+        matrix_size: dyn_cfg
+            .matrix_size
+            .clamp(st_dynamic::MIN_MATRIX_SIDE, st_dynamic::MAX_MATRIX_SIDE),
+        frame_step: match dyn_cfg.mode {
+            st_core::DynamicMode::Keyframes => 0,
+            st_core::DynamicMode::EveryNth => dyn_cfg.stride.clamp(1, 600),
+        },
+    }
+}
+
+fn dynamic_load(video_path: &str, opts: st_dynamic::AnalyzeOptions) -> DynamicStatusDto {
     let video = PathBuf::from(video_path);
     let cached = st_dynamic::read_vdyn(&st_dynamic::vdyn_path(&video))
         .ok()
-        .filter(|f| st_dynamic::is_fresh(f, &video));
+        .filter(|f| st_dynamic::is_fresh(f, &video, opts));
     match cached {
         Some(file) => DynamicStatusDto {
             processed: true,
@@ -591,8 +641,9 @@ fn dynamic_load(video_path: &str) -> DynamicStatusDto {
 }
 
 #[tauri::command]
-fn dynamic_status(video_path: String) -> DynamicStatusDto {
-    dynamic_load(&video_path)
+fn dynamic_status(state: State<'_, AppState>, video_path: String) -> DynamicStatusDto {
+    let opts = dynamic_opts(&state.config.lock().unwrap());
+    dynamic_load(&video_path, opts)
 }
 
 #[tauri::command]
@@ -628,7 +679,8 @@ async fn dynamic_process_inner(
     if !video.exists() {
         return Err(format!("video file not found: {video_path}"));
     }
-    let cached = dynamic_load(video_path);
+    let opts = dynamic_opts(&state.config.lock().unwrap());
+    let cached = dynamic_load(video_path, opts);
     if cached.processed {
         return Ok(cached);
     }
@@ -644,13 +696,13 @@ async fn dynamic_process_inner(
             let _ = app.emit(
                 "dynamic-progress",
                 DynamicProgressDto {
-                    done: p.done,
-                    total: p.total,
+                    percent: p.percent,
+                    stage: p.stage.to_string(),
                 },
             );
         }
     };
-    let file = st_dynamic::analyze(&video, &ffmpeg, &ffprobe, &cancel, progress)
+    let file = st_dynamic::analyze(&video, &ffmpeg, &ffprobe, opts, &cancel, progress)
         .await
         .map_err(|e| e.to_string())?;
     st_dynamic::write_vdyn(&st_dynamic::vdyn_path(&video), &file).map_err(err)?;
@@ -682,11 +734,13 @@ pub fn run() {
             render_busy: Mutex::new(false),
             dynamic_cancel: Arc::new(AtomicBool::new(false)),
             dynamic_busy: Mutex::new(false),
+            obs_client: Mutex::new(None),
         };
         tauri::Builder::default()
             .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
                 show_window(app);
             }))
+            .plugin(tauri_plugin_notification::init())
             .manage(state)
             .setup(|app| {
                 let show = MenuItem::with_id(app, "show", "Open editor", true, None::<&str>)?;
@@ -711,11 +765,28 @@ pub fn run() {
                 app.manage(tray);
                 Ok(())
             })
-            .on_window_event(|window, event| {
-                if let WindowEvent::CloseRequested { api, .. } = event {
-                    api.prevent_close();
-                    let _ = window.hide();
+            .on_window_event(|window, event| match event {
+                WindowEvent::CloseRequested { api, .. } => {
+                    let hide_to_tray = {
+                        let state = window.app_handle().state::<AppState>();
+                        let config = state.config.lock().unwrap();
+                        config.window.close_behavior == st_core::CloseBehavior::HideToTray
+                    };
+                    if hide_to_tray {
+                        api.prevent_close();
+                        let _ = window.hide();
+                        // Let the UI pause video playback while hidden.
+                        let _ = window.emit("app-hidden", ());
+                    }
+                    // else: fall through — closing the last window exits the app
                 }
+                WindowEvent::Resized(_) => {
+                    if window.is_minimized().unwrap_or(false) {
+                        // Let the UI pause video playback while minimized.
+                        let _ = window.emit("app-hidden", ());
+                    }
+                }
+                _ => {}
             })
             .invoke_handler(tauri::generate_handler![
                 get_config,
@@ -733,6 +804,8 @@ pub fn run() {
                 cancel_render,
                 get_startup_path,
                 log_error,
+                obs_control,
+                show_notification,
                 deps_status,
                 install_ffmpeg,
                 audio_devices,

@@ -153,14 +153,118 @@ pub struct MicConfig {
     pub device_id: String,
 }
 
+/// How the timeline heatmaps are drawn.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum TimelineStyle {
+    /// Vertical bars (default).
+    #[default]
+    Bars,
+    /// Stroke through the values.
+    Curve,
+    /// Filled area under the curve.
+    Filled,
+}
+
+fn default_heat_opacity() -> u8 {
+    100
+}
+
+fn default_color_flags() -> String {
+    "#ef4444".into()
+}
+
+fn default_color_apm() -> String {
+    "#38bdf8".into()
+}
+
+fn default_color_mic() -> String {
+    "#fb923c".into()
+}
+
+fn default_color_dyn() -> String {
+    "#a78bfa".into()
+}
+
+/// Timeline visual style: heatmap colors, opacity and drawing style.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TimelineConfig {
+    /// bars | curve | filled.
+    #[serde(default)]
+    pub style: TimelineStyle,
+
+    /// Heatmap opacity, percent 0..=100.
+    #[serde(default = "default_heat_opacity")]
+    pub opacity: u8,
+
+    #[serde(default = "default_color_flags")]
+    pub color_flags: String,
+    #[serde(default = "default_color_apm")]
+    pub color_apm: String,
+    #[serde(default = "default_color_mic")]
+    pub color_mic: String,
+    #[serde(default = "default_color_dyn")]
+    pub color_dyn: String,
+}
+
+impl Default for TimelineConfig {
+    fn default() -> Self {
+        Self {
+            style: TimelineStyle::default(),
+            opacity: default_heat_opacity(),
+            color_flags: default_color_flags(),
+            color_apm: default_color_apm(),
+            color_mic: default_color_mic(),
+            color_dyn: default_color_dyn(),
+        }
+    }
+}
+
+/// Which frames take part in the Video Dynamic analysis.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum DynamicMode {
+    /// Only keyframes (fast, coarse).
+    #[default]
+    Keyframes,
+    /// Every Nth frame (`stride`), down to every single frame (stride 1).
+    EveryNth,
+}
+
+fn default_stride() -> u32 {
+    5
+}
+
+fn default_matrix_size() -> u32 {
+    128
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DynamicConfig {
     pub auto: bool,
+
+    /// Frame sampling: keyframes or every Nth frame.
+    #[serde(default)]
+    pub mode: DynamicMode,
+
+    /// Frame step for `mode: every_nth`, 1..=600 (1 = every frame).
+    #[serde(default = "default_stride")]
+    pub stride: u32,
+
+    /// Long side of the comparison matrix, 8..=128 (the short side follows
+    /// the video aspect). Bigger = more detail, slower analysis.
+    #[serde(default = "default_matrix_size")]
+    pub matrix_size: u32,
 }
 
 impl Default for DynamicConfig {
     fn default() -> Self {
-        Self { auto: true }
+        Self {
+            auto: true,
+            mode: DynamicMode::default(),
+            stride: default_stride(),
+            matrix_size: default_matrix_size(),
+        }
     }
 }
 
@@ -188,6 +292,22 @@ pub enum Language {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct UiConfig {
     pub language: Language,
+}
+
+/// What the window close button does: hide to tray (tracker keeps running) or
+/// close the app completely.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum CloseBehavior {
+    #[default]
+    HideToTray,
+    Close,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub struct WindowConfig {
+    #[serde(default)]
+    pub close_behavior: CloseBehavior,
 }
 
 impl Default for UiConfig {
@@ -219,6 +339,12 @@ pub struct Config {
 
     #[serde(default)]
     pub ui: UiConfig,
+
+    #[serde(default)]
+    pub window: WindowConfig,
+
+    #[serde(default)]
+    pub timeline: TimelineConfig,
 }
 
 impl Default for Config {
@@ -238,6 +364,8 @@ impl Default for Config {
             dynamic: DynamicConfig::default(),
             deps: DepsConfig::default(),
             ui: UiConfig::default(),
+            window: WindowConfig::default(),
+            timeline: TimelineConfig::default(),
         }
     }
 }

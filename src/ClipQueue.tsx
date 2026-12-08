@@ -16,6 +16,10 @@ interface Props {
 
 export default function ClipQueue(props: Props) {
   const { t, clips } = props;
+  const pct =
+    props.progress && props.progress.duration > 0
+      ? Math.min(100, Math.round((props.progress.seconds_done / props.progress.duration) * 100))
+      : 0;
 
   const patch = (id: string, update: Partial<Clip>) =>
     props.onChange(clips.map((c) => (c.id === id ? { ...c, ...update } : c)));
@@ -107,18 +111,22 @@ export default function ClipQueue(props: Props) {
         ))}
 
         {props.progress && (
-          <div className="progress">
-            <div>
-              {props.progress.clip_name} ({props.progress.clip_index + 1}/{props.progress.clip_count}){" "}
-              {fmtHms(props.progress.seconds_done)} / {fmtHms(props.progress.duration)}
+          <div className="render-status">
+            <div className="render-status-head">
+              <span className="render-status-name" title={props.progress.clip_name}>
+                {props.progress.clip_name}
+              </span>
+              <span className="dim">
+                {t("clips.render_clip_of", props.progress.clip_index + 1, props.progress.clip_count)}
+              </span>
+              <span className="spacer" />
+              <span className="render-status-pct">{pct}%</span>
             </div>
-            <div className="bar">
-              <div
-                className="fill"
-                style={{
-                  width: `${props.progress.duration > 0 ? (props.progress.seconds_done / props.progress.duration) * 100 : 0}%`,
-                }}
-              />
+            <div className="render-bar">
+              <div className="render-bar-fill" style={{ width: `${pct}%` }} />
+            </div>
+            <div className="render-status-times dim">
+              {fmtHms(props.progress.seconds_done)} / {fmtHms(props.progress.duration)}
             </div>
           </div>
         )}

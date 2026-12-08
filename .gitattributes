@@ -1,0 +1,5 @@
+# Shell scripts and packaging files are executed inside Linux containers —
+# never let git convert them to CRLF.
+*.sh text eol=lf
+*.desktop text eol=lf
+packaging/arch/PKGBUILD text eol=lf

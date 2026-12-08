@@ -39,8 +39,15 @@ export interface MicConfig {
   device_id: string;
 }
 
+export type DynamicMode = "keyframes" | "every_nth";
+
 export interface DynamicConfig {
   auto: boolean;
+  mode: DynamicMode;
+  /** frame step for mode "every_nth": 1..600 (1 = every frame) */
+  stride: number;
+  /** long side of the comparison matrix, 8..128 */
+  matrix_size: number;
 }
 
 export interface DepsConfig {
@@ -58,8 +65,10 @@ export interface DynamicStatus {
 }
 
 export interface DynamicProgress {
-  done: number;
-  total: number;
+  /** overall progress 0..=100 */
+  percent: number;
+  /** "frames" = splitting video into frames, "analyze" = comparing frames */
+  stage: "frames" | "analyze";
 }
 
 export interface AudioDevice {
@@ -73,6 +82,24 @@ export interface UiConfig {
   language: Language;
 }
 
+export type CloseBehavior = "hide_to_tray" | "close";
+
+export interface WindowConfig {
+  close_behavior: CloseBehavior;
+}
+
+export type TimelineStyle = "bars" | "curve" | "filled";
+
+export interface TimelineConfig {
+  style: TimelineStyle;
+  /** heatmap opacity, percent 0..=100 */
+  opacity: number;
+  color_flags: string;
+  color_apm: string;
+  color_mic: string;
+  color_dyn: string;
+}
+
 export interface Config {
   version: number;
   obs: ObsConfig;
@@ -83,6 +110,8 @@ export interface Config {
   dynamic: DynamicConfig;
   deps: DepsConfig;
   ui: UiConfig;
+  window: WindowConfig;
+  timeline: TimelineConfig;
 }
 
 export type SourceKind = "recording" | "stream";
