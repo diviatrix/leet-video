@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
 import { api } from "./api";
 import ApmSettings from "./ApmSettings";
+import MicSettings from "./MicSettings";
 import type { TFn } from "./i18n";
-import type { ApmConfig, Config, FlagDef, Language } from "./types";
+import type { ApmConfig, Config, FlagDef, Language, MicConfig } from "./types";
 
 const CODE_TO_TOKEN: Record<string, string> = {
   Escape: "Escape",
@@ -49,7 +50,7 @@ interface Props {
 
 export default function Settings({ t, config, onClose }: Props) {
   const [draft, setDraft] = useState<Config>(() => JSON.parse(JSON.stringify(config)));
-  const [tab, setTab] = useState<"general" | "apm">("general");
+  const [tab, setTab] = useState<"general" | "apm" | "mic">("general");
   const [capturing, setCapturing] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -134,6 +135,9 @@ export default function Settings({ t, config, onClose }: Props) {
           </button>
           <button className={tab === "apm" ? "tab active" : "tab"} onClick={() => setTab("apm")}>
             {t("settings.tab_apm")}
+          </button>
+          <button className={tab === "mic" ? "tab active" : "tab"} onClick={() => setTab("mic")}>
+            {t("settings.tab_mic")}
           </button>
         </div>
 
@@ -308,6 +312,14 @@ export default function Settings({ t, config, onClose }: Props) {
             t={t}
             apm={draft.apm}
             onChange={(apm: ApmConfig) => setDraft((d) => ({ ...d, apm }))}
+          />
+        )}
+
+        {tab === "mic" && (
+          <MicSettings
+            t={t}
+            mic={draft.mic}
+            onChange={(mic: MicConfig) => setDraft((d) => ({ ...d, mic }))}
           />
         )}
 

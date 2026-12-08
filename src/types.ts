@@ -34,6 +34,16 @@ export interface ApmConfig {
   keys: string[];
 }
 
+export interface MicConfig {
+  enabled: boolean;
+  device_id: string;
+}
+
+export interface AudioDevice {
+  id: string;
+  name: string;
+}
+
 export type Language = "en" | "ru";
 
 export interface UiConfig {
@@ -46,6 +56,7 @@ export interface Config {
   flags: FlagDef[];
   export: ExportConfig;
   apm: ApmConfig;
+  mic: MicConfig;
   ui: UiConfig;
 }
 
@@ -71,12 +82,18 @@ export interface ApmSample {
   n: number;
 }
 
+export interface MicSample {
+  t: number;
+  l: number;
+}
+
 export interface Timeline {
   version: number;
   created: string;
   source: SourceInfo;
   markers: Marker[];
   apm: ApmSample[];
+  mic: MicSample[];
 }
 
 export interface Crop {
@@ -124,6 +141,8 @@ export interface TrackerStatus {
   apm_active: boolean;
 
   apm_actions: number;
+  mic_active: boolean;
+  mic_level: number;
   error: string | null;
 }
 

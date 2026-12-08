@@ -359,6 +359,27 @@ fn linux_distro_id() -> String {
     String::new()
 }
 
+#[derive(Clone, Serialize)]
+struct AudioDeviceDto {
+    id: String,
+    name: String,
+}
+
+#[tauri::command]
+async fn audio_devices() -> Result<Vec<AudioDeviceDto>, String> {
+    tauri::async_runtime::spawn_blocking(st_audio::list_devices)
+        .await
+        .map(|v| {
+            v.into_iter()
+                .map(|d| AudioDeviceDto {
+                    id: d.id,
+                    name: d.name,
+                })
+                .collect()
+        })
+        .map_err(|e| e.to_string())
+}
+
 #[tauri::command]
 fn deps_status() -> DepsStatus {
     let ffmpeg = st_export::find_ffmpeg().ok();
@@ -531,6 +552,7 @@ pub fn run() {
                 log_error,
                 deps_status,
                 install_ffmpeg,
+                audio_devices,
             ])
             .build(tauri::generate_context!())
     };

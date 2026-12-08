@@ -10,6 +10,7 @@ crates/st-core/     # data models, JSON schemas, atomic read/write
 crates/st-obs/      # obs-websocket v5 client
 crates/st-hotkeys/  # global hotkeys + input capture for APM
 crates/st-export/   # clip rendering via ffmpeg (sidecar)
+crates/st-audio/    # microphone capture: device list, per-second level peaks
 src-tauri/          # Tauri app (tray + bridge for the UI)
 src/                # frontend (React + TypeScript + Vite)
 packaging/arch/     # PKGBUILD for Arch Linux (pacman package)

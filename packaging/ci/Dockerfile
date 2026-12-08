@@ -6,7 +6,7 @@ ENV APPIMAGE_EXTRACT_AND_RUN=1 \
 
 RUN pacman -Syu --noconfirm --needed \
       nodejs npm git curl zstd \
-      webkit2gtk-4.1 gtk3 libayatana-appindicator glib2 pkgconf openssl \
+      webkit2gtk-4.1 gtk3 libayatana-appindicator glib2 pkgconf openssl libpulse \
       gstreamer gst-plugins-base gst-plugins-good gst-plugins-bad gst-libav \
       clang lld github-cli fuse2 && \
     pacman -Scc --noconfirm

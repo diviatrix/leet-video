@@ -50,7 +50,8 @@
         "depends": [
           "gstreamer1.0-plugins-base",
           "gstreamer1.0-good",
-          "gstreamer1.0-libav"
+          "gstreamer1.0-libav",
+          "libpulse0"
         ]
       }
     }

@@ -8,7 +8,7 @@ use tauri::{AppHandle, Emitter, Manager};
 use tokio::sync::mpsc;
 use tokio::time::sleep;
 
-use st_core::{video_stem, ApmSample, Marker, SourceInfo, SourceKind, Timeline};
+use st_core::{video_stem, ApmSample, Marker, MicSample, SourceInfo, SourceKind, Timeline};
 use st_hotkeys::{self as hotkeys, Combo, HotkeyEngine};
 use st_obs::{self as obs, ObsClient, ObsEvent};
 
@@ -34,6 +34,10 @@ pub struct TrackerStatus {
     pub apm_active: bool,
 
     pub apm_actions: u32,
+
+    pub mic_active: bool,
+
+    pub mic_level: f32,
     pub error: Option<String>,
 }
 
@@ -60,7 +64,7 @@ fn session_path(session: &Session) -> Option<&Path> {
     }
 }
 
-async fn apm_time(client: &ObsClient, session: &Session) -> Option<f64> {
+async fn session_time(client: &ObsClient, session: &Session) -> Option<f64> {
     match session {
         Session::Recording { .. } => {
             let status = client.get_record_status().await.ok()?;
@@ -165,6 +169,91 @@ impl ApmSink {
     }
 }
 
+struct MicSink {
+    capture: Option<st_audio::MicCapture>,
+
+    buckets: BTreeMap<u64, f32>,
+
+    path: Option<PathBuf>,
+
+    last_key: u64,
+
+    level: f32,
+
+    error: Option<String>,
+}
+
+impl MicSink {
+    fn start(config: &st_core::Config) -> (Self, Option<mpsc::UnboundedReceiver<f32>>) {
+        let mut capture = None;
+        let mut rx = None;
+        let mut error = None;
+        if config.mic.enabled {
+            match st_audio::start_capture(&config.mic.device_id) {
+                Ok((c, r)) => {
+                    capture = Some(c);
+                    rx = Some(r);
+                }
+                Err(e) => error = Some(e.to_string()),
+            }
+        }
+        (
+            Self {
+                capture,
+                buckets: BTreeMap::new(),
+                path: None,
+                last_key: 0,
+                level: 0.0,
+                error,
+            },
+            rx,
+        )
+    }
+
+    fn record(&mut self, path: &Path, key: u64, level: f32) {
+        self.path = Some(path.to_path_buf());
+        self.last_key = self.last_key.max(key);
+        let slot = self.buckets.entry(key).or_insert(0.0);
+        *slot = slot.max(level);
+    }
+
+    fn flush(&mut self, app: &AppHandle, all: bool) {
+        if self.buckets.is_empty() {
+            return;
+        }
+        let Some(path) = self.path.clone() else {
+            self.buckets.clear();
+            return;
+        };
+        let closed: Vec<u64> = self
+            .buckets
+            .keys()
+            .copied()
+            .filter(|k| all || *k < self.last_key)
+            .collect();
+        if closed.is_empty() {
+            return;
+        }
+        let mut samples: Vec<MicSample> = Vec::with_capacity(closed.len());
+        for k in closed {
+            if let Some(l) = self.buckets.remove(&k) {
+                samples.push(MicSample { t: k as f64, l });
+            }
+        }
+
+        let Ok(Some(mut tl)) = st_core::load_timeline(&path) else {
+            return;
+        };
+        for s in &samples {
+            tl.upsert_mic(*s);
+        }
+        if st_core::save_timeline(&path, &tl).is_ok() {
+            let stem = video_stem(&path);
+            let _ = app.emit("timeline-updated", TimelineUpdated { stem });
+        }
+    }
+}
+
 pub async fn run(app: AppHandle, mut restart_rx: mpsc::UnboundedReceiver<()>) {
     loop {
         let config = { app.state::<AppState>().config.lock().unwrap().clone() };
@@ -243,6 +332,15 @@ async fn run_session(
     let (mut apm, mut apm_rx) = ApmSink::start(config);
     update_status(app, |s| s.apm_active = apm.engine.is_some());
 
+    let (mut mic, mut mic_rx) = MicSink::start(config);
+    update_status(app, |s| {
+        s.mic_active = mic.capture.is_some();
+        s.mic_level = 0.0;
+        if let Some(e) = mic.error.take() {
+            s.error = Some(e);
+        }
+    });
+
     let mut obs_session = loop {
         tokio::select! {
             res = obs::connect(&config.obs) => match res {
@@ -288,10 +386,17 @@ async fn run_session(
                 None => std::future::pending().await,
             }
         };
+        let mic_event = async {
+            match mic_rx.as_mut() {
+                Some(rx) => rx.recv().await,
+                None => std::future::pending().await,
+            }
+        };
         tokio::select! {
             incoming = obs_session.events.recv() => {
                 let Some(event) = incoming else {
                     apm.flush(app, true);
+                    mic.flush(app, true);
                     return SessionEnd::Disconnected("OBS closed the connection".into());
                 };
                 let before = session_path(&session).map(Path::to_path_buf);
@@ -299,6 +404,7 @@ async fn run_session(
 
                 if session_path(&session).map(Path::to_path_buf) != before {
                     apm.flush(app, true);
+                    mic.flush(app, true);
                 }
             }
             key = key_event => {
@@ -323,16 +429,43 @@ async fn run_session(
                     n += 1;
                 }
                 if let (Some(t), Some(path)) =
-                    (apm_time(&client, &session).await, session_path(&session))
+                    (session_time(&client, &session).await, session_path(&session))
                 {
                     apm.record(path, t, n);
                 }
             }
+            level = mic_event => {
+                let Some(level) = level else {
+                    mic_rx = None;
+                    continue;
+                };
+                let mut levels = vec![level];
+                while let Some(rx) = mic_rx.as_mut() {
+                    match rx.try_recv() {
+                        Ok(v) => levels.push(v),
+                        Err(_) => break,
+                    }
+                }
+                if let (Some(t), Some(path)) =
+                    (session_time(&client, &session).await, session_path(&session))
+                {
+                    let base = (t - 0.5).floor() as i64;
+                    let count = levels.len() as i64;
+                    for (i, lv) in levels.iter().enumerate() {
+                        let key = (base - (count - 1 - i as i64)).max(0) as u64;
+                        mic.record(path, key, *lv);
+                    }
+                }
+                mic.level = levels[levels.len() - 1];
+                update_status(app, |s| s.mic_level = mic.level);
+            }
             _ = apm_flush.tick() => {
                 apm.flush(app, false);
+                mic.flush(app, false);
             }
             _ = restart_rx.recv() => {
                 apm.flush(app, true);
+                mic.flush(app, true);
                 return SessionEnd::Restart;
             }
         }

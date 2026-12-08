@@ -60,6 +60,10 @@ Windows — `%APPDATA%\stream-tracker\config.json`.
     "keys": ["KeyW", "KeyA", "KeyS", "KeyD", "ControlLeft", "ControlRight",
              "ShiftLeft", "ShiftRight", "Space", "Tab", "KeyE", "KeyF"]
   },
+  "mic": {
+    "enabled": false,
+    "device_id": ""
+  },
   "ui": {
     "language": "en"
   }
@@ -78,6 +82,7 @@ Windows — `%APPDATA%\stream-tracker\config.json`.
 | `export.container` | string | `mp4` \| `mkv` |
 | `export.fast_copy` | bool | stream copy (fast, but boundaries snap to keyframes) |
 | `apm` | object | APM recording settings (see below); added as a compatible field, old files get the default |
+| `mic` | object | microphone activity recording settings (see below); added as a compatible field, old files get the default |
 | `ui.language` | string | interface language: `en` (default) \| `ru` |
 
 ### Flag
@@ -132,6 +137,20 @@ Semantics:
 - If both toggles are off, input capture does not start at all; a disabled
   device is not polled.
 
+### Microphone
+
+Microphone activity recording: per-second audio level samples are written into
+the same timeline file (`<stem>.json` → `mic[]`, see section 2).
+
+| Field | Type | Description |
+|---|---|---|
+| `mic.enabled` | bool | record microphone activity; when **off the microphone is not opened at all** |
+| `mic.device_id` | string | id of the microphone from the system device list (PulseAudio/PipeWire source name on Linux, WASAPI device id on Windows); empty = system default input |
+
+The device list is requested from the backend (`list_audio_devices`): each
+entry is `{ "id": "…", "name": "…" }` (`id` — for the config, `name` — for
+display). Defaults: `enabled: false`, `device_id: ""`.
+
 ---
 
 ## 2. Timeline — `<stem>.json`
@@ -173,6 +192,10 @@ Lookup when opening a project: the video folder first, then
   "apm": [
     { "t": 123.0, "n": 4 },
     { "t": 124.0, "n": 11 }
+  ],
+  "mic": [
+    { "t": 123.0, "l": 0.21 },
+    { "t": 124.0, "l": 0.64 }
   ]
 }
 ```
@@ -187,6 +210,7 @@ Lookup when opening a project: the video folder first, then
 | `source.recording_started_at` | datetime \| null | when the recording started (null for a stream) |
 | `markers[]` | array | markers, sorted by `t` on write |
 | `apm[]` | array | APM samples: action count per second; sorted by `t`, unique `t`. Added as a compatible field, old files get an empty array |
+| `mic[]` | array | microphone samples: audio level per second; sorted by `t`, unique `t`. Added as a compatible field, old files get an empty array |
 
 ### Marker
 
@@ -212,6 +236,18 @@ config (flag deleted) — such markers show as "unknown flag" and are never lost
 The tracker writes closed seconds only: the `n` value is final and never
 changes afterwards. Writes are atomic with re-reading the file (markers and
 samples of other sessions are never lost).
+
+### Microphone sample
+
+| Field | Type | Description |
+|---|---|---|
+| `t` | float64 | start of the second, seconds from the start of active time (like markers) |
+| `l` | float64 | peak audio level within `[t, t+1)`, 0.0..=1.0 (full scale); silence — `0` |
+
+The level is the peak amplitude of the second (the louder — the higher the
+peaks on the timeline heatmap). The tracker writes closed seconds only, the
+value is final. Writes are atomic with re-reading (markers and samples of
+other sessions are never lost).
 
 ---
 
@@ -270,6 +306,6 @@ half-written file. This covers both the tracker appending markers and the
 editor saving.
 
 Merge on save from the editor (see behavior.md → "Edit conflicts"): markers —
-by `id` (the editor is authoritative for edits/deletions); **APM — by `t`, the
-disk value (written by the tracker) replaces the editor's stale copy**,
-samples missing from disk are kept.
+by `id` (the editor is authoritative for edits/deletions); **APM and
+microphone — by `t`, the disk value (written by the tracker) replaces the
+editor's stale copy**, samples missing from disk are kept.

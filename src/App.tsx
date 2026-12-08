@@ -54,6 +54,7 @@ export default function App() {
 
   const [showFlags, setShowFlags] = useState(() => localStorage.getItem("showFlags") !== "0");
   const [showApm, setShowApm] = useState(() => localStorage.getItem("showApm") !== "0");
+  const [showMic, setShowMic] = useState(() => localStorage.getItem("showMic") === "1");
 
   const projectRef = useRef<ProjectDto | null>(null);
   projectRef.current = project;
@@ -159,7 +160,8 @@ export default function App() {
   useEffect(() => {
     localStorage.setItem("showFlags", showFlags ? "1" : "0");
     localStorage.setItem("showApm", showApm ? "1" : "0");
-  }, [showFlags, showApm]);
+    localStorage.setItem("showMic", showMic ? "1" : "0");
+  }, [showFlags, showApm, showMic]);
 
   const persistTimeline = useCallback(async (next: TimelineFile) => {
     const p = projectRef.current;
@@ -196,6 +198,7 @@ export default function App() {
           },
           markers: [],
           apm: [],
+          mic: [],
         };
       void persistTimeline(fn(base));
     },
@@ -541,6 +544,14 @@ export default function App() {
               />
               {t("app.apm")}
             </label>
+            <label>
+              <input
+                type="checkbox"
+                checked={showMic}
+                onChange={(e) => setShowMic(e.target.checked)}
+              />
+              {t("app.mic")}
+            </label>
           </div>
           <Timeline
             height={timelineHeight}
@@ -551,8 +562,10 @@ export default function App() {
             markers={markers}
             clips={clipsFile.clips}
             apm={project?.timeline?.apm ?? []}
+            mic={project?.timeline?.mic ?? []}
             showFlags={showFlags}
             showApm={showApm}
+            showMic={showMic}
             inPoint={inPoint}
             outPoint={outPoint}
             flags={flagsMap}

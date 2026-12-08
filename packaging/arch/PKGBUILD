@@ -1,6 +1,6 @@
 
 pkgname=stream-tracker-git
-pkgver=0.1.0.r23.g1717029
+pkgver=0.1.0.r25.g1b3d127
 pkgrel=1
 pkgdesc="Stream companion: OBS clips, timeline, export"
 arch=('x86_64')
@@ -15,11 +15,12 @@ depends=(
   'gst-plugins-bad'
   'gst-libav'
   'libayatana-appindicator'
+  'libpulse'
   'hicolor-icon-theme'
 )
 optdepends=(
-  'ffmpeg: экспорт клипов'
-  'obs-studio: интеграция с записью OBS (obs-websocket встроен в OBS 28+)'
+  'ffmpeg: clip export'
+  'obs-studio: OBS recording integration (obs-websocket is built into OBS 28+)'
 )
 makedepends=(
   'cargo'

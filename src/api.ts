@@ -1,6 +1,7 @@
 
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import type {
+  AudioDevice,
   ClipsFile,
   Clip,
   Config,
@@ -32,6 +33,7 @@ export const api = {
   logError: (message: string) => invoke<void>("log_error", { message }),
   depsStatus: () => invoke<DepsStatus>("deps_status"),
   installFfmpeg: () => invoke<string>("install_ffmpeg"),
+  audioDevices: () => invoke<AudioDevice[]>("audio_devices"),
 };
 
 export { convertFileSrc };

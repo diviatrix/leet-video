@@ -115,13 +115,37 @@ User actions (keyboard, mouse) are written into the same timeline file
   polling backend — their toggles exist in the UI but presses are never counted
   on any OS.
 
+### Microphone activity
+
+Microphone activity (audio level) is written into the same timeline file
+(`<stem>.json` → `mic[]`, format — schema.md → "Microphone sample").
+
+- **Toggle** (`config.mic.enabled`): when **off the microphone is not opened
+  at all** — the app never listens. On — the app listens to the selected
+  microphone only.
+- **Device** (`config.mic.device_id`): one microphone from the system device
+  list (PulseAudio/PipeWire sources on Linux, WASAPI inputs on Windows; output
+  monitors are not listed). Empty — the system default input. The list is in
+  Settings → Microphone ("Refresh list"); changing the device restarts the
+  capture immediately.
+- **Level**: the peak amplitude per second, 0.0..=1.0; every closed second one
+  final sample is appended (same bucket/flush mechanics as APM). The louder the
+  sound — the higher the peaks on the timeline heatmap.
+- **Recording timestamps**: like APM — active recording time from OBS or time
+  from the stream start; samples outside a session and during a recording
+  pause are not written.
+- **Meter**: a live level bar in Settings → Microphone shows the current input
+  level (works whenever the microphone is on) — convenient for choosing the
+  right device.
+
 ## Editor
 
 ### Settings
 
 Settings is a modal window with tabs: **General** (obs-websocket, flags,
-export) and **APM**. The **interface language** (English/Russian, default
-English) is set in the General tab and applies immediately.
+export, language) and **APM**, **Microphone**. The **interface language**
+(English/Russian, default English) is set in the General tab and applies
+immediately.
 
 The **APM** tab:
 
@@ -135,6 +159,14 @@ The **APM** tab:
   (QWERTASFG, Alt, Ctrl, Space, Tab), `custom` — the user's set. Choosing a
   profile overwrites the key set; any manual key edit switches the profile to
   `custom`.
+
+The **Microphone** tab:
+
+- **"Track microphone activity"** toggle — off = the microphone is never
+  opened/listened.
+- **Microphone** list — devices available in the system ("System default" by
+  default), a button to refresh the list.
+- **Level** bar — the live input level of the selected microphone.
 
 ### Help (dependencies)
 
@@ -172,12 +204,14 @@ attempted without FFmpeg.
   leaves the zoom window.
 - The timeline height is adjusted by dragging the top edge and is remembered
   between launches.
-- **Display toggles** above the timeline: "Flags" and "APM" (remembered
+- **Display toggles** above the timeline: "Flags", "APM" and "Mic" (remembered
   between launches). Flags are only shown/hidden (data is not changed, hidden
   markers cannot be dragged). APM is a blue heatmap: bars grow from the bottom
   edge of the timeline, the highest peak reaches the middle of the timeline
   height, everything else scales against the peak — both height and brightness;
-  no actions — nothing.
+  no actions — nothing. Mic is a **separate heatmap lane** below the timeline
+  (orange): bars grow from the bottom edge of the lane, the louder the second —
+  the higher the peak; levels scale against the loudest second in view.
 - Clip boundaries **In/Out** are shown on the timeline (IN/OUT verticals), the
   range between them is highlighted. Crop is a separate clip setting in the
   queue, unrelated to In/Out.
@@ -228,5 +262,7 @@ attempted without FFmpeg.
 | JSON without video | opened by `source.video_file`; if the file is missing — markers only |
 | Hotkey pressed with no active recording | the marker is not saved (nowhere to put it), the UI does not crash |
 | APM action outside a recording/stream or during a pause | not written |
+| Microphone level outside a recording/stream or during a pause | not written (the microphone itself keeps running and the meter keeps working) |
+| Selected microphone disappeared (unplugged) | capture stops silently, no samples are written; choosing another device or re-enabling the toggle restarts it |
 | Remux (mkv→mp4) | matched by stem — no collisions |
 | Edit conflicts (tracker + editor) | atomic writes via rename; the tracker only appends markers and APM samples, the editor rewrites the whole file — on save the editor re-reads the file and merges markers (by `id`) and APM samples (by `t`) added by the tracker |

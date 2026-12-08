@@ -1,7 +1,7 @@
 
 
 import { useEffect, useRef } from "react";
-import type { ApmSample, Clip, FlagDef, Marker } from "./types";
+import type { ApmSample, Clip, FlagDef, Marker, MicSample } from "./types";
 import { fmtShort } from "./time";
 
 interface Props {
@@ -15,9 +15,13 @@ interface Props {
 
   apm: ApmSample[];
 
+  mic: MicSample[];
+
   showFlags: boolean;
 
   showApm: boolean;
+
+  showMic: boolean;
   inPoint: number | null;
   outPoint: number | null;
   flags: Map<string, FlagDef>;
@@ -35,6 +39,8 @@ const TICK_STEPS = [0.1, 0.2, 0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 1800,
 
 const APM_COL_PX = 4;
 const APM_COLOR = "56, 189, 248";
+const MIC_LANE = 36;
+const MIC_COLOR = "251, 146, 60";
 
 type Drag =
   | { mode: "pan"; startX: number; startView: number }
@@ -66,7 +72,9 @@ export default function Timeline(props: Props) {
     if (!ctx) return;
     const { currentTime, viewStart, pxPerSec, markers, clips, flags, selectedMarkerId } =
       propsRef.current;
-    const { inPoint, outPoint, duration, apm, showFlags, showApm } = propsRef.current;
+    const { inPoint, outPoint, duration, apm, mic, showFlags, showApm, showMic } =
+      propsRef.current;
+    const micLane = showMic ? MIC_LANE : 0;
 
     const dpr = window.devicePixelRatio || 1;
     const w = wrap.clientWidth;
@@ -99,7 +107,7 @@ export default function Timeline(props: Props) {
       ctx.fillText(fmtShort(t), x + 4, 16);
     }
 
-    const edgeBottom = h - CLIP_BAND - 2;
+    const edgeBottom = h - micLane - CLIP_BAND - 2;
     if (inPoint !== null && outPoint !== null && outPoint > inPoint) {
       const x1 = timeToX(inPoint);
       const x2 = timeToX(outPoint);
@@ -124,7 +132,7 @@ export default function Timeline(props: Props) {
     drawEdge(inPoint, "#38bdf8", "IN");
     drawEdge(outPoint, "#fbbf24", "OUT");
 
-    const clipTop = h - CLIP_BAND - 2;
+    const clipTop = h - micLane - CLIP_BAND - 2;
     for (const clip of clips) {
       const x1 = timeToX(clip.in);
       const x2 = timeToX(clip.out);
@@ -159,15 +167,53 @@ export default function Timeline(props: Props) {
       let peak = 0;
       for (const v of values) peak = Math.max(peak, v);
       if (peak <= 0) return;
-      const peakH = h / 2;
+      const peakH = (h - micLane - RULER_H) / 2;
       for (let i = 0; i < values.length; i++) {
         const level = values[i] / peak;
         if (level <= 0) continue;
         const barH = Math.max(2, level * peakH);
         ctx.fillStyle = `rgba(${APM_COLOR}, ${(0.2 + 0.75 * level).toFixed(3)})`;
+        ctx.fillRect(i * APM_COL_PX, h - micLane - barH, APM_COL_PX - 1, barH);
+      }
+    };
+
+    const drawMic = () => {
+      if (!showMic) return;
+      const laneTop = h - MIC_LANE;
+      ctx.fillStyle = "#131924";
+      ctx.fillRect(0, laneTop, w, MIC_LANE);
+      if (mic.length === 0) return;
+
+      const values: number[] = [];
+      let idx = 0;
+      for (let x = 0; x < w; x += APM_COL_PX) {
+        const ta = viewStart + x / pxPerSec;
+        const tb = viewStart + (x + APM_COL_PX) / pxPerSec;
+        while (idx < mic.length && mic[idx].t + 1 <= ta) idx++;
+        let weighted = 0;
+        let covered = 0;
+        for (let j = idx; j < mic.length && mic[j].t < tb; j++) {
+          const overlap = Math.min(tb, mic[j].t + 1) - Math.max(ta, mic[j].t);
+          if (overlap > 0) {
+            weighted += mic[j].l * overlap;
+            covered += overlap;
+          }
+        }
+        values.push(covered > 0 ? weighted / covered : 0);
+      }
+
+      let peak = 0;
+      for (const v of values) peak = Math.max(peak, v);
+      if (peak <= 0) return;
+      for (let i = 0; i < values.length; i++) {
+        const level = values[i] / peak;
+        if (level <= 0) continue;
+        const barH = Math.max(2, level * (MIC_LANE - 2));
+        ctx.fillStyle = `rgba(${MIC_COLOR}, ${(0.2 + 0.75 * level).toFixed(3)})`;
         ctx.fillRect(i * APM_COL_PX, h - barH, APM_COL_PX - 1, barH);
       }
     };
+    drawMic();
     drawApm();
 
     ctx.font = "15px sans-serif";

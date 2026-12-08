@@ -21,6 +21,7 @@ st-core.workspace = true
 st-obs.workspace = true
 st-hotkeys.workspace = true
 st-export.workspace = true
+st-audio.workspace = true
 
 [lib]
 name = "stream_tracker_app_lib"

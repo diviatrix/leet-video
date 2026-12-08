@@ -8,6 +8,7 @@
 | OBS connection | obs-websocket v5 (built into OBS 28+), own minimal client (`st-obs`) | recording events (file path), `GetRecordStatus` (timecode), `GetRecordDirectory`; no native plugin |
 | Hotkeys | `st-hotkeys`: XGrabKey (Linux, like Guake: X server grabs, on Wayland — through XWayland) + XDG GlobalShortcuts portal (Wayland without XWayland) + `device_query` polling (Windows) | global hotkeys without DE registration; one code base for all OSes |
 | Input capture (APM) | `st-hotkeys::apm`: keyboard/mouse polling (`device_query`, 20 ms) + active window polling (X11 `_NET_ACTIVE_WINDOW` / Win32 `GetForegroundWindow`) for exclusions | counts actions in games; key filtering by DOM `KeyboardEvent.code` |
+| Microphone capture | `st-audio`: PulseAudio record stream (Linux; PipeWire via the pulse compat layer) / cpal+WASAPI (Windows) | per-second peak levels without extra rights or dependencies; when the toggle is off the microphone is never opened |
 | UI | Tauri 2 + TypeScript + React + Vite | lightweight binary, native dialogs (via `rfd`) |
 | Timeline | own canvas component | no ready-made library fits this kind of timeline |
 | Video preview | HTML5 `<video>` | frame-accurate seeking; the project threshold is 0.1 s |
@@ -23,6 +24,7 @@ stream-tracker/
     st-obs/      # obs-websocket v5 client: hello/auth, recording events, GetRecordStatus
     st-hotkeys/  # global hotkeys (combo parsing, polling, events) + input capture for APM
     st-export/   # ffmpeg argument building, render queue, progress
+    st-audio/    # microphone capture: device list, per-second level peaks
   src-tauri/     # Tauri app: tray, background tracker, commands for the UI
   src/           # frontend (React + TS): player, timeline, queues, settings
   docs/          # this documentation
@@ -36,7 +38,8 @@ other (only on `st-core`).
 ```
    OBS ──ws──▶ st-obs ──▶ tracker (src-tauri, background) ──▶ ~/Documents/stream-tracker/<stem>.json
    keyboard ─▶ st-hotkeys ────────┘                         ▲
-   keyboard/mouse ─▶ st-hotkeys::apm ──▶ tracker (APM buckets) ┘
+   keyboard/mouse ─▶ st-hotkeys::apm ──▶ tracker (APM buckets) ┤
+   microphone ─────▶ st-audio ─────────▶ tracker (level buckets) ┘
                                                                │ read/write
    user ─▶ UI (React) ──tauri-commands──▶ application state
                                                                │
@@ -54,6 +57,9 @@ other (only on `st-core`).
   settings (keys by profile, all mouse clicks, exclusions by active window) and
   appends per-second buckets into the same timeline file (see schema.md →
   "APM sample").
+- **Microphone**: `st-audio` reads the selected microphone and sends the peak
+  level of every second; the tracker appends it into the same timeline file
+  (`mic[]`). The toggle off — the microphone is never opened.
 
 ## Decisions
 
@@ -93,7 +99,13 @@ other (only on `st-core`).
    (`device_query`, 20 ms), like the polling hotkey backend: no evdev/root
    rights and no native hooks; precision ≪ 0.1 s. Limitation — only input that
    went through the X server/Windows is visible.
-10. **Builds are made inside one Docker image** (`packaging/ci/Dockerfile`, see
+10. **Microphone activity — per-second peak levels** (`mic[]`), not the audio
+    itself: no audio is ever stored or leaves the app, the file stays compact,
+    the level of a closed second is final. Capture is a plain record stream
+    (PulseAudio/cpal) that only runs while the toggle is on; a disabled
+    microphone is never opened. Levels are shown as a separate heatmap lane on
+    the timeline — the louder the second, the higher the peak.
+11. **Builds are made inside one Docker image** (`packaging/ci/Dockerfile`, see
     build.md): one reusable container (stopped, not removed — caches persist),
     the runner only needs Docker.
 

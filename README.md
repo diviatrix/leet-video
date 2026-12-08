@@ -19,6 +19,9 @@ hours.
   set of flags and key combinations is configurable.
 - **Mouse and keyboard activity (APM)** — optional. The timeline shows where
   the action was: the higher and brighter a heatmap bar, the more activity.
+- **Microphone activity** — optional, a separate heatmap on the timeline: the
+  louder the moment, the higher the peaks. Pick a specific microphone in
+  settings; when the toggle is off the microphone is never listened to.
   Everything is configurable: which keys to count (FPS / MOBA profiles or your
   own set), which applications to exclude (Telegram, Discord).
   **If the toggles are off, the app does not watch mouse or keyboard at all.**
@@ -66,20 +69,24 @@ Builds are in the **Releases** section (and in `build/` of the repository):
    events to a file next to the video.
 3. During the game, mark the best moments with flag hotkeys.
 4. After the stream, open the video in the editor ("Open video"): the timeline
-   shows flag markers, the activity heatmap and clip boundaries.
+   shows flag markers, the APM and microphone heatmaps and clip boundaries.
 5. Select in → out, queue the clips and press "Render" — the finished clips
    land in the `clips` folder next to the video.
 
 Settings cover: OBS connection, flags (name, emoji, hotkey), export (encode
 quality, folder), APM (mouse/keyboard, excluded applications, keys — FPS / MOBA
-profiles or your own set) and interface language.
+profiles or your own set), microphone (activity toggle, input device, live
+level meter) and interface language.
 
 ## Privacy
 
 Mouse and keyboard events are recorded **only if you enabled that**, and only
 during a stream or recording. Toggles off — the app does not watch input at
 all. Excluded applications (Telegram, Discord by default) never end up in the
-statistics. Everything is written locally, nothing is sent anywhere.
+statistics. The microphone is listened to **only when its toggle is on**, and
+only the per-second loudness level is stored — the audio itself is never
+recorded or sent anywhere. Everything is written locally, nothing is sent
+anywhere.
 
 ## For developers
 

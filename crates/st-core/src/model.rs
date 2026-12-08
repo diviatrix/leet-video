@@ -146,6 +146,13 @@ impl Default for ApmConfig {
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub struct MicConfig {
+    pub enabled: bool,
+
+    pub device_id: String,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "lowercase")]
 pub enum Language {
@@ -178,6 +185,9 @@ pub struct Config {
     pub apm: ApmConfig,
 
     #[serde(default)]
+    pub mic: MicConfig,
+
+    #[serde(default)]
     pub ui: UiConfig,
 }
 
@@ -194,6 +204,7 @@ impl Default for Config {
             }],
             export: ExportConfig::default(),
             apm: ApmConfig::default(),
+            mic: MicConfig::default(),
             ui: UiConfig::default(),
         }
     }
@@ -256,6 +267,13 @@ pub struct ApmSample {
     pub n: u32,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct MicSample {
+    pub t: f64,
+
+    pub l: f32,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Timeline {
     pub version: u32,
@@ -265,6 +283,9 @@ pub struct Timeline {
 
     #[serde(default)]
     pub apm: Vec<ApmSample>,
+
+    #[serde(default)]
+    pub mic: Vec<MicSample>,
 }
 
 impl Timeline {
@@ -275,6 +296,7 @@ impl Timeline {
             source,
             markers: Vec::new(),
             apm: Vec::new(),
+            mic: Vec::new(),
         }
     }
 
@@ -308,6 +330,13 @@ impl Timeline {
             Err(i) => self.apm.insert(i, sample),
         }
     }
+
+    pub fn upsert_mic(&mut self, sample: MicSample) {
+        match self.mic.binary_search_by(|s| s.t.total_cmp(&sample.t)) {
+            Ok(i) => self.mic[i] = sample,
+            Err(i) => self.mic.insert(i, sample),
+        }
+    }
 }
 
 pub fn merge_timeline_on_save(
@@ -324,6 +353,9 @@ pub fn merge_timeline_on_save(
         }
         for s in disk.apm {
             merged.upsert_apm(s);
+        }
+        for s in disk.mic {
+            merged.upsert_mic(s);
         }
         merged.sort_markers();
     }
@@ -515,6 +547,47 @@ mod tests {
     }
 
     #[test]
+    fn merge_keeps_tracker_mic_samples() {
+        let source = SourceInfo {
+            kind: SourceKind::Recording,
+            video_file: None,
+            stream_started_at: None,
+            recording_started_at: None,
+        };
+        let mut editor = Timeline::new(source.clone());
+        editor.upsert_mic(MicSample { t: 10.0, l: 0.3 });
+        editor.upsert_mic(MicSample { t: 30.0, l: 0.9 });
+
+        let mut disk = Timeline::new(source);
+        disk.upsert_mic(MicSample { t: 10.0, l: 0.5 });
+        disk.upsert_mic(MicSample { t: 20.0, l: 0.1 });
+
+        let merged = merge_timeline_on_save(&editor, Some(disk), &std::collections::HashSet::new());
+        assert_eq!(merged.mic.len(), 3);
+        assert_eq!(merged.mic[0].t, 10.0);
+        assert_eq!(merged.mic[0].l, 0.5);
+        assert_eq!(merged.mic[1].t, 20.0);
+        assert_eq!(merged.mic[2].t, 30.0);
+        assert_eq!(merged.mic[2].l, 0.9);
+    }
+
+    #[test]
+    fn upsert_mic_replaces_by_t_and_keeps_sorted() {
+        let mut tl = Timeline::new(SourceInfo {
+            kind: SourceKind::Stream,
+            video_file: None,
+            stream_started_at: None,
+            recording_started_at: None,
+        });
+        tl.upsert_mic(MicSample { t: 2.0, l: 0.2 });
+        tl.upsert_mic(MicSample { t: 1.0, l: 0.7 });
+        tl.upsert_mic(MicSample { t: 2.0, l: 0.8 });
+        assert_eq!(tl.mic.len(), 2);
+        assert_eq!(tl.mic[0].t, 1.0);
+        assert_eq!(tl.mic[1].l, 0.8);
+    }
+
+    #[test]
     fn timeline_serde_matches_schema_doc() {
         let json = r#"{
           "version": 1,
@@ -537,6 +610,10 @@ mod tests {
           "apm": [
             { "t": 123.0, "n": 4 },
             { "t": 124.0, "n": 11 }
+          ],
+          "mic": [
+            { "t": 123.0, "l": 0.21 },
+            { "t": 124.0, "l": 0.64 }
           ]
         }"#;
         let tl: Timeline = serde_json::from_str(json).unwrap();
@@ -547,6 +624,13 @@ mod tests {
         assert_eq!(
             tl.apm,
             vec![ApmSample { t: 123.0, n: 4 }, ApmSample { t: 124.0, n: 11 }]
+        );
+        assert_eq!(
+            tl.mic,
+            vec![
+                MicSample { t: 123.0, l: 0.21 },
+                MicSample { t: 124.0, l: 0.64 }
+            ]
         );
 
         let back: Timeline = serde_json::from_str(&serde_json::to_string(&tl).unwrap()).unwrap();
