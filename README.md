@@ -10,16 +10,36 @@
 [![OBS Studio](https://img.shields.io/badge/OBS%20Studio-28%2B-302E31?style=flat-square&logo=obsstudio&logoColor=white)](https://obsproject.com/)
 
 ---
-Stop scrubbing through hours of VODs to find your best plays. **Stream Tracker** connects to OBS Studio and automatically records a timeline of your stream or recording — combining hotkey flag markers with optional mouse/keyboard and microphone/video activity heatmaps.
 
-All natural collected params helps you to crop top moments from your stream or recording. 
+**Turn your VOD into a highlight reel without scrubbing through hours of footage.** Stream Tracker connects to OBS Studio and builds a timeline of your stream or recording, bringing together hotkey markers and optional activity heatmaps.
 
-Want to mark exact moment of fight? Good joke? Setup some hotkeys, press a hotkey mid-game to flag a moment and see them as emojis on timeline.
+Mark a fight, a funny moment, or anything worth revisiting with a hotkey. Your markers appear right on the timeline, alongside optional mouse/keyboard, microphone, and video-dynamics activity.
 
-Find your highlights on timeline, add your clips with simple tools as queue. Render them in one go. 
+Pick the moments you want, add them to the render queue, and export your clips together.
+
+<table>
+  <tr>
+    <th align="left">Timeline</th>
+    <th align="left">Highlights</th>
+  </tr>
+  <tr>
+    <td><strong>00:00</strong></td>
+    <td>🟪🟪🟪🟪🟪 ━━━ 💀 ━━━━━ 😂 ━━ 🟪🟪🟪🟪 <strong>01:00</strong></td>
+  </tr>
+  <tr>
+    <td>Activity</td>
+    <td>▂ ▄ ▆ ▃ ▇ ▅ ▂ ▄ ▆ ▇ ▃ ▅ ▂</td>
+  </tr>
+  <tr>
+    <td>Clip ranges</td>
+    <td>🟩🟩🟩🟩 &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; 🟩🟩🟩🟩🟩 &nbsp;&nbsp;&nbsp; 🟩🟩🟩</td>
+  </tr>
+</table>
+
+<sub>Example timeline: flag memorable moments, spot activity spikes, and select clip ranges.</sub>
 
 </div>
-<img width="1344" height="916" alt="image" src="https://github.com/user-attachments/assets/90177c00-40cd-46aa-9c28-c0ed851795ba" />
+<img width="1344" height="916" alt="Stream Tracker editor showing a video timeline and highlights" src="https://github.com/user-attachments/assets/90177c00-40cd-46aa-9c28-c0ed851795ba" />
 
 ---
 
@@ -27,9 +47,9 @@ Find your highlights on timeline, add your clips with simple tools as queue. Ren
 
 - **Automatic OBS Sync** — Tracking starts and stops automatically with your OBS stream or recording. Timestamps stay aligned with the video file, even across recording pauses.
 - **In-Game Flag Hotkeys** — Drop customizable markers (`💀` kill, `😂` funny, etc.) directly from your game without alt-tabbing.
-- **Activity Heatmap (Optional)** — Visualize high-intensity moments on the timeline based on mouse and keyboard APM. Supports FPS/MOBA presets, custom key sets, and app exclusions (e.g., Discord, Telegram).
-- **Microphone Heatmap (Optional)** — A separate heatmap lane shows how loud each moment was: the louder the second, the higher the peaks. Pick any microphone from your system; when the toggle is off the microphone is never listened to.
-- **Video Dynamic Heatmap** — A heatmap of the visual dynamics: keyframes are decoded into tiny grayscale matrices and compared — where the picture changes often, the lane lights up; static stretches stay dark. Processing starts automatically when a video is opened (toggleable) with a progress bar, and the result is cached next to the video.
+- **Activity Heatmap (Optional)** — Visualize high-intensity moments on the timeline based on mouse and keyboard APM. Supports FPS/MOBA presets, custom key sets, and app exclusions (e.g., Discord).
+- **Microphone Heatmap (Optional)** — A separate heatmap lane shows how loud each moment was. Choose any microphone from your system; when disabled, it is not monitored.
+- **Video Dynamic Heatmap** — See visual changes across your video at a glance. Keyframes are analyzed to highlight dynamic moments and distinguish them from static stretches.
 - **Fast Highlight Clipper** — Set in/out points (or snap around a marker), crop the frame if needed, and batch-render clips from 1000 kbps up to source bitrate.
 - **Unobtrusive Tray Mode** — Runs quietly in the system tray while you play; open the editor only when you're ready to cut.
 - **Bilingual UI** — Switch between English (default) and Russian in settings.
@@ -57,7 +77,7 @@ Download the latest build for your platform from the [**Releases**](https://gith
 | **Arch / CachyOS / Manjaro** | `sudo pacman -S ffmpeg` |
 
 > [!TIP]
-> **No manual setup needed:** The Linux AppImage bundles FFmpeg out of the box. If FFmpeg is missing, the app offers to download and install it automatically at startup (or from **Settings → Dependencies** and **Help** at any time). The **Help** menu also checks your system and provides copyable commands for any missing dependencies.
+> **No manual setup needed:** The Linux AppImage bundles FFmpeg out of the box. If FFmpeg is missing, the app offers to download and install it automatically at startup (or from **Settings → Dependencies**).
 
 ## Usage
 
