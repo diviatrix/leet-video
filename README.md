@@ -19,7 +19,7 @@ Stream Tracker connects to OBS Studio and builds a timeline of your stream or re
 - **Find the action** — Optional mouse/keyboard, microphone, and video-dynamics heatmaps make active moments easy to spot.
 - **Cut your highlights** — Choose the moments you want, add them to the render queue, and export your clips together.
 
-<img width="1344" height="916" alt="Stream Tracker editor showing a video timeline and highlights" src="https://github.com/user-attachments/assets/90177c00-40cd-46aa-9c28-c0ed851795ba" />
+<img width="1346" height="998" alt="image" src="https://github.com/user-attachments/assets/a875dec7-807f-4daf-98fd-a78d0f83b9b1" />
 
 ---
 
