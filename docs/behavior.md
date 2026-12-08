@@ -287,6 +287,9 @@ Behavior:
 
 ## UI statuses
 
+The tracker status line (top bar) is a neutral-colored line where **only the
+concrete ✓/✗ marks are colored** — green ✓ and red ✗; labels stay neutral.
+
 - Tracker: `no OBS` / `connected` / `recording (N markers)` / `streaming`.
 - APM: `APM ✓ (actions)` — input capture is running and actions are written.
 - Tracking (writing to JSON): a green frame around the window and a green tray

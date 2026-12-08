@@ -1,6 +1,6 @@
 
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { api, convertFileSrc } from "./api";
 import Timeline from "./Timeline";
@@ -465,24 +465,40 @@ export default function App() {
     return () => window.removeEventListener("keydown", onKey);
   }, [togglePlay]);
 
-  const statusText = !config
-    ? "…"
+  const statusSegments = !config
+    ? ["…"]
     : !status
-      ? t("app.tracker_starting")
-      : [
-          status.obs_connected ? "OBS ✓" : "OBS ✗",
-          status.recording ? t("app.recording", status.session_stem ?? "") : null,
-          status.streaming ? t("app.streaming", status.session_stem ?? "") : null,
-          status.hotkeys_supported
-            ? status.hotkeys_active
-              ? t("app.hotkeys_ok", status.hotkeys_backend)
-              : t("app.hotkeys_bad")
-            : t("app.hotkeys_unavailable"),
-          status.apm_active ? t("app.apm_status", status.apm_actions) : null,
-          status.markers_written > 0 ? t("app.markers_count", status.markers_written) : null,
-        ]
-          .filter(Boolean)
-          .join(" · ");
+      ? [t("app.tracker_starting")]
+      : (
+          [
+            status.obs_connected ? "OBS ✓" : "OBS ✗",
+            status.recording ? t("app.recording", status.session_stem ?? "") : null,
+            status.streaming ? t("app.streaming", status.session_stem ?? "") : null,
+            status.hotkeys_supported
+              ? status.hotkeys_active
+                ? t("app.hotkeys_ok", status.hotkeys_backend)
+                : t("app.hotkeys_bad")
+              : t("app.hotkeys_unavailable"),
+            status.apm_active ? t("app.apm_status", status.apm_actions) : null,
+            status.markers_written > 0 ? t("app.markers_count", status.markers_written) : null,
+          ] as (string | null)[]
+        )
+          .filter((s): s is string => Boolean(s));
+
+  const renderStatus = (text: string) =>
+    text.split(/([✓✗])/).map((part, i) =>
+      part === "✓" ? (
+        <span key={i} className="mark-ok">
+          ✓
+        </span>
+      ) : part === "✗" ? (
+        <span key={i} className="mark-bad">
+          ✗
+        </span>
+      ) : (
+        <Fragment key={i}>{part}</Fragment>
+      ),
+    );
 
   if (!config) return <div className="boot">{t("app.boot")}</div>;
 
@@ -498,8 +514,13 @@ export default function App() {
         </button>
         <button onClick={() => setHelpOpen(true)}>{t("app.help")}</button>
         <span className="spacer" />
-        <span className={"status " + (status?.obs_connected ? "ok" : "bad")} title={status?.error ?? ""}>
-          {statusText}
+        <span className="status" title={status?.error ?? ""}>
+          {statusSegments.map((seg, i) => (
+            <Fragment key={i}>
+              {i > 0 && " · "}
+              {renderStatus(seg)}
+            </Fragment>
+          ))}
         </span>
       </header>
 
