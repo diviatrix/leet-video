@@ -756,6 +756,24 @@ export default function App() {
             >
               {markersLocked ? "🔒" : "🔓"}
             </button>
+            <select
+              className="heat-style-select"
+              title={t("timeline.style")}
+              value={config.timeline.style}
+              onChange={(e) => {
+                const style = e.target.value as "bars" | "curve" | "filled";
+                const next: Config = {
+                  ...config,
+                  timeline: { ...config.timeline, style },
+                };
+                setConfig(next);
+                void api.saveConfig(next).catch(() => {});
+              }}
+            >
+              <option value="bars">{t("timeline.style_bars")}</option>
+              <option value="curve">{t("timeline.style_curve")}</option>
+              <option value="filled">{t("timeline.style_filled")}</option>
+            </select>
           </div>
           <Timeline
             height={timelineHeight}

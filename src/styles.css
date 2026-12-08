@@ -493,6 +493,11 @@ button.rec {
   cursor: pointer;
 }
 
+.heat-style-select {
+  padding: 1px 4px;
+  font-size: 12px;
+}
+
 .modal-actions {
   display: flex;
   gap: 8px;
