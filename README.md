@@ -55,7 +55,7 @@ Download the latest build for your platform from the [**Releases**](https://gith
 | **Arch / CachyOS / Manjaro** | `sudo pacman -S ffmpeg` |
 
 > [!TIP]
-> **No manual setup needed on AppImage or Windows:** The Linux AppImage bundles FFmpeg out of the box. On Windows, you can install it directly from the app via **Help → Install automatically**. The **Help** menu also checks your system and provides copyable commands for any missing dependencies.
+> **No manual setup needed:** The Linux AppImage bundles FFmpeg out of the box. If FFmpeg is missing, the app offers to download and install it automatically at startup (or from **Settings → Dependencies** and **Help** at any time). The **Help** menu also checks your system and provides copyable commands for any missing dependencies.
 
 ## Usage
 

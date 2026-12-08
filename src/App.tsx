@@ -8,6 +8,7 @@ import MarkerList from "./MarkerList";
 import ClipQueue from "./ClipQueue";
 import Settings from "./Settings";
 import HelpDeps from "./HelpDeps";
+import FfmpegPrompt from "./FfmpegPrompt";
 import VideoDynamic from "./VideoDynamic";
 import { makeT } from "./i18n";
 import { IconIn, IconOut, IconScissors } from "./icons";
@@ -69,6 +70,7 @@ export default function App() {
   const [dynProgress, setDynProgress] = useState<DynamicProgress | null>(null);
   const [dynError, setDynError] = useState<string | null>(null);
   const [dynCancelled, setDynCancelled] = useState(false);
+  const [ffmpegPrompt, setFfmpegPrompt] = useState(false);
 
   const projectRef = useRef<ProjectDto | null>(null);
   projectRef.current = project;
@@ -173,6 +175,35 @@ export default function App() {
     },
     [runDynamic],
   );
+
+  useEffect(() => {
+    if (!config) return;
+    let alive = true;
+    void api
+      .depsStatus()
+      .then((d) => {
+        if (alive && !d.ffmpeg && config.deps.ffmpeg_prompt) setFfmpegPrompt(true);
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [config]);
+
+  const declineFfmpegPrompt = () => {
+    setFfmpegPrompt(false);
+    const cur = configRef.current;
+    if (cur) {
+      const next: Config = { ...cur, deps: { ...cur.deps, ffmpeg_prompt: false } };
+      setConfig(next);
+      void api.saveConfig(next).catch(() => {});
+    }
+  };
+
+  const ffmpegInstalled = (path: string) => {
+    setFfmpegPrompt(false);
+    setNotice(tRef.current("notice.ffmpeg_installed", path));
+  };
 
   const openProject = useCallback(async (path: string) => {
     try {
@@ -741,6 +772,13 @@ export default function App() {
       )}
 
       {helpOpen && <HelpDeps t={t} onClose={() => setHelpOpen(false)} />}
+      {ffmpegPrompt && (
+        <FfmpegPrompt
+          t={t}
+          onDecline={declineFfmpegPrompt}
+          onInstalled={ffmpegInstalled}
+        />
+      )}
     </div>
   );
 }

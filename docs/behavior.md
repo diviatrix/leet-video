@@ -179,12 +179,14 @@ The **Microphone** tab:
 The **Help** window shows what the app is missing on this system and how to
 install it:
 
-- **FFmpeg** (needed for clip export):
+- **FFmpeg** (needed for clip export and Video Dynamic):
   - found → the resolved path is shown;
   - AppImage build → FFmpeg is already included, nothing to install;
-  - Windows → the app downloads and installs FFmpeg automatically: at the
-    first render (ShareX-style, without any manual steps) or from Help →
-    "Install automatically"; the download has retries and a fallback mirror;
+  - **missing → the app asks at startup**: "Clip export and Video Dynamic
+    depend on FFmpeg — download and install it automatically?" Yes — the app
+    downloads a static build (two mirrors, retries) into its data directory;
+    No — the question is not shown again (`deps.ffmpeg_prompt` in the config),
+    but downloading stays available in **Settings → Dependencies** and in Help;
   - Debian/Ubuntu → a copyable command `sudo apt install ffmpeg`;
   - Arch-based → a copyable command `sudo pacman -S ffmpeg`.
 - It also reminds that OBS Studio 28+ is required for tracking.
@@ -275,8 +277,8 @@ Behavior:
 - **"Render"** → `st-export` runs the queue through ffmpeg: frame-accurate
   boundaries (re-encode) or fast_copy (on request). Re-encode quality — from
   1000 kbps up to the source video bitrate ("encode quality" slider in
-  Settings → Export; default — the source bitrate). If FFmpeg is missing on
-  Windows, the app downloads and installs it automatically before rendering.
+  Settings → Export; default — the source bitrate). If FFmpeg is missing, the
+  app downloads and installs it automatically before rendering.
 - Output file names and collision behavior — see schema.md → "Render".
 - The clips save folder is configured in Settings → Export (folder dialog;
   empty = next to the video in `/clips`).

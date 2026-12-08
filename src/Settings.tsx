@@ -3,7 +3,7 @@ import { api } from "./api";
 import ApmSettings from "./ApmSettings";
 import MicSettings from "./MicSettings";
 import type { TFn } from "./i18n";
-import type { ApmConfig, Config, FlagDef, Language, MicConfig } from "./types";
+import type { ApmConfig, Config, DepsStatus, FlagDef, Language, MicConfig } from "./types";
 
 const CODE_TO_TOKEN: Record<string, string> = {
   Escape: "Escape",
@@ -51,6 +51,10 @@ interface Props {
 export default function Settings({ t, config, onClose }: Props) {
   const [draft, setDraft] = useState<Config>(() => JSON.parse(JSON.stringify(config)));
   const [tab, setTab] = useState<"general" | "apm" | "mic">("general");
+  const [deps, setDeps] = useState<DepsStatus | null>(null);
+  const [depsBusy, setDepsBusy] = useState(false);
+  const [depsInstalled, setDepsInstalled] = useState<string | null>(null);
+  const [depsError, setDepsError] = useState<string | null>(null);
   const [capturing, setCapturing] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -74,6 +78,25 @@ export default function Settings({ t, config, onClose }: Props) {
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
   }, [capturing]);
+
+  useEffect(() => {
+    api.depsStatus().then(setDeps).catch(() => {});
+  }, []);
+
+  const installDeps = async () => {
+    setDepsBusy(true);
+    setDepsError(null);
+    try {
+      const path = await api.installFfmpeg();
+      setDepsInstalled(path);
+      const fresh = await api.depsStatus().catch(() => null);
+      if (fresh) setDeps(fresh);
+    } catch (e) {
+      setDepsError(String(e));
+    } finally {
+      setDepsBusy(false);
+    }
+  };
 
   const patchFlag = (id: string, update: Partial<FlagDef>) =>
     setDraft((d) => ({
@@ -320,6 +343,25 @@ export default function Settings({ t, config, onClose }: Props) {
                 </label>
                 <span className="dim">{t("dynamic.auto_hint")}</span>
               </div>
+            </section>
+            <section>
+              <h3>{t("deps.title")}</h3>
+              <div className="form-row">
+                {deps?.ffmpeg ? (
+                  <span className="ok">{t("help.ffmpeg_found", deps.ffmpeg_path ?? "")}</span>
+                ) : (
+                  <>
+                    <span className="bad">{t("help.ffmpeg_missing")}</span>
+                    <button type="button" disabled={depsBusy} onClick={() => void installDeps()}>
+                      {depsBusy ? t("help.installing") : t("deps.install_ffmpeg")}
+                    </button>
+                    {depsInstalled && (
+                      <span className="ok">{t("help.installed", depsInstalled)}</span>
+                    )}
+                  </>
+                )}
+              </div>
+              {depsError && <div className="bad">{t("help.install_failed", depsError)}</div>}
             </section>
           </>
         )}

@@ -271,7 +271,7 @@ async fn render_clips_inner(
     };
     std::fs::create_dir_all(&out_dir).map_err(err)?;
 
-    if st_export::find_ffmpeg().is_err() && cfg!(windows) {
+    if st_export::find_ffmpeg().is_err() {
         #[derive(Clone, Serialize)]
         struct Notice {
             key: String,
@@ -434,6 +434,11 @@ const FFMPEG_WIN_MIRRORS: &[&str] = &[
     "https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip",
 ];
 
+const FFMPEG_LINUX_MIRRORS: &[&str] = &[
+    "https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-linux64-gpl.tar.xz",
+    "https://johnvansickle.com/ffmpeg/releases/ffmpeg-release-amd64-static.tar.xz",
+];
+
 async fn run_tool(program: &str, args: &[String]) -> Result<(), String> {
     let out = tokio::process::Command::new(program)
         .args(args)
@@ -470,20 +475,30 @@ fn find_file(dir: &Path, name: &str) -> Option<PathBuf> {
 
 #[tauri::command]
 async fn install_ffmpeg() -> Result<String, String> {
-    if !cfg!(windows) {
-        return Err("automatic ffmpeg installation is only available on Windows".into());
-    }
     download_ffmpeg().await
 }
 
 async fn download_ffmpeg() -> Result<String, String> {
     let dir = st_core::app_data_dir().map_err(err)?.join("ffmpeg");
     std::fs::create_dir_all(&dir).map_err(err)?;
-    let zip = dir.join("ffmpeg-release.zip");
-    let zip_s = zip.to_string_lossy().into_owned();
+    let (archive, bins, mirrors): (&str, &[&str], &[&str]) = if cfg!(windows) {
+        (
+            "ffmpeg-release.zip",
+            &["ffmpeg.exe", "ffprobe.exe"],
+            FFMPEG_WIN_MIRRORS,
+        )
+    } else {
+        (
+            "ffmpeg-release.tar.xz",
+            &["ffmpeg", "ffprobe"],
+            FFMPEG_LINUX_MIRRORS,
+        )
+    };
+    let archive_path = dir.join(archive);
+    let archive_s = archive_path.to_string_lossy().into_owned();
     let dir_s = dir.to_string_lossy().into_owned();
     let mut errors: Vec<String> = Vec::new();
-    for url in FFMPEG_WIN_MIRRORS {
+    for url in mirrors {
         let curl = run_tool(
             "curl",
             &[
@@ -495,7 +510,7 @@ async fn download_ffmpeg() -> Result<String, String> {
                 "--connect-timeout".into(),
                 "20".into(),
                 "-o".into(),
-                zip_s.clone(),
+                archive_s.clone(),
                 (*url).into(),
             ],
         )
@@ -504,19 +519,19 @@ async fn download_ffmpeg() -> Result<String, String> {
             Ok(()) => {
                 run_tool(
                     "tar",
-                    &["-xf".into(), zip_s.clone(), "-C".into(), dir_s.clone()],
+                    &["-xf".into(), archive_s.clone(), "-C".into(), dir_s.clone()],
                 )
                 .await
             }
             Err(e) => Err(e),
         };
         match extracted {
-            Ok(()) if find_file(&dir, "ffmpeg.exe").is_some() => break,
-            Ok(()) => errors.push(format!("{url}: ffmpeg.exe not found in the archive")),
+            Ok(()) if find_file(&dir, bins[0]).is_some() => break,
+            Ok(()) => errors.push(format!("{url}: {} not found in the archive", bins[0])),
             Err(e) => errors.push(format!("{url}: {e}")),
         }
     }
-    for name in ["ffmpeg.exe", "ffprobe.exe"] {
+    for name in bins {
         let found = find_file(&dir, name)
             .ok_or_else(|| format!("{name} not found: {}", errors.join("; ")))?;
         let target = dir.join(name);
@@ -524,13 +539,13 @@ async fn download_ffmpeg() -> Result<String, String> {
             std::fs::rename(&found, &target).map_err(err)?;
         }
     }
-    let _ = std::fs::remove_file(&zip);
+    let _ = std::fs::remove_file(&archive_path);
     for entry in std::fs::read_dir(&dir).map_err(err)?.flatten() {
         if entry.path().is_dir() {
             let _ = std::fs::remove_dir_all(entry.path());
         }
     }
-    Ok(dir.join("ffmpeg.exe").to_string_lossy().into_owned())
+    Ok(dir.join(bins[0]).to_string_lossy().into_owned())
 }
 
 fn err<E: std::fmt::Display>(e: E) -> String {

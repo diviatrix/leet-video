@@ -43,6 +43,10 @@ export interface DynamicConfig {
   auto: boolean;
 }
 
+export interface DepsConfig {
+  ffmpeg_prompt: boolean;
+}
+
 export interface DynSample {
   t: number;
   d: number;
@@ -77,6 +81,7 @@ export interface Config {
   apm: ApmConfig;
   mic: MicConfig;
   dynamic: DynamicConfig;
+  deps: DepsConfig;
   ui: UiConfig;
 }
 

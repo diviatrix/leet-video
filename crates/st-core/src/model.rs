@@ -164,6 +164,19 @@ impl Default for DynamicConfig {
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DepsConfig {
+    pub ffmpeg_prompt: bool,
+}
+
+impl Default for DepsConfig {
+    fn default() -> Self {
+        Self {
+            ffmpeg_prompt: true,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "lowercase")]
 pub enum Language {
@@ -202,6 +215,9 @@ pub struct Config {
     pub dynamic: DynamicConfig,
 
     #[serde(default)]
+    pub deps: DepsConfig,
+
+    #[serde(default)]
     pub ui: UiConfig,
 }
 
@@ -220,6 +236,7 @@ impl Default for Config {
             apm: ApmConfig::default(),
             mic: MicConfig::default(),
             dynamic: DynamicConfig::default(),
+            deps: DepsConfig::default(),
             ui: UiConfig::default(),
         }
     }
@@ -694,6 +711,7 @@ mod tests {
     fn config_serde_roundtrip() {
         let cfg = Config::default();
         assert!(cfg.dynamic.auto);
+        assert!(cfg.deps.ffmpeg_prompt);
         let s = serde_json::to_string_pretty(&cfg).unwrap();
         let back: Config = serde_json::from_str(&s).unwrap();
         assert_eq!(cfg, back);

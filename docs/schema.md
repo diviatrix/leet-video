@@ -67,6 +67,9 @@ Windows — `%APPDATA%\stream-tracker\config.json`.
   "dynamic": {
     "auto": true
   },
+  "deps": {
+    "ffmpeg_prompt": true
+  },
   "ui": {
     "language": "en"
   }
@@ -87,6 +90,7 @@ Windows — `%APPDATA%\stream-tracker\config.json`.
 | `apm` | object | APM recording settings (see below); added as a compatible field, old files get the default |
 | `mic` | object | microphone activity recording settings (see below); added as a compatible field, old files get the default |
 | `dynamic` | object | "Video Dynamic" processing settings (see section 5); added as a compatible field, old files get the default |
+| `deps` | object | dependency handling; `deps.ffmpeg_prompt` (bool) — ask at startup to download FFmpeg when it is missing (default `true`; set to `false` when the user declines) |
 | `ui.language` | string | interface language: `en` (default) \| `ru` |
 
 ### Flag
@@ -162,6 +166,12 @@ Settings of the visual dynamics analysis (see section 5).
 | Field | Type | Description |
 |---|---|---|
 | `dynamic.auto` | bool | start processing automatically right when a video is opened; default `true` |
+
+### Dependencies
+
+| Field | Type | Description |
+|---|---|---|
+| `deps.ffmpeg_prompt` | bool | ask at startup to download FFmpeg when it is not installed; default `true`, set to `false` when the user declines (downloading stays available in Settings) |
 
 ---
 
