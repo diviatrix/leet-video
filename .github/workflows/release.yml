@@ -37,6 +37,10 @@ jobs:
             docker rm -f stream-tracker-builder >/dev/null 2>&1 || true
             docker create --name stream-tracker-builder \
               -v "$GITHUB_WORKSPACE:/workspace" \
+              -v stream-tracker-cargo-registry:/home/builder/.cargo/registry \
+              -v stream-tracker-cargo-git:/home/builder/.cargo/git \
+              -v stream-tracker-npm:/home/builder/.npm \
+              -v stream-tracker-xwin:/home/builder/.cache \
               stream-tracker-builder sleep infinity
           fi
           docker start stream-tracker-builder

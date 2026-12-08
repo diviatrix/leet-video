@@ -42,8 +42,13 @@ white screen.
 ```
 
 Builds every platform every time: Linux (AppImage + deb), Arch (makepkg),
-Windows (NSIS, cargo-xwin cross-build). Artifacts go to `build/` in the
-repository root:
+Windows (NSIS, cargo-xwin cross-build) — **in parallel**, each with its own
+`CARGO_TARGET_DIR` (`target/build-linux`, `target/build-arch`,
+`target/build-win`), so the steps never invalidate each other's caches. Step
+logs are in `target/build-logs/`. The frontend is built once per invocation
+through a lock (`scripts/build-frontend.mjs`) shared by all steps. Release
+profile uses thin LTO (fast links, small binary). Artifacts go to `build/` in
+the repository root:
 
 | File | Content |
 |---|---|
@@ -76,8 +81,10 @@ The runner only needs Docker: the workflow builds **one** build image
 (`packaging/ci/Dockerfile`; base — Arch: native makepkg, GStreamer plugin
 dependencies match the bundled plugins; NSIS comes from a Debian package) and
 works in **one** container `stream-tracker-builder` via `docker exec`. The
-container is not removed, only stopped (`docker stop`) — cargo/npm caches
-persist between runs, repeated builds are fast.
+container is **stopped, never removed** (`docker stop`) — and all download
+caches live in named volumes (`cargo` registry and git, `npm`, `cargo-xwin`
+SDK), so nothing is re-downloaded: neither between runs, nor after the
+container or the image is recreated. Repeated builds are fast.
 
 Inside the container `./scripts/build-release.sh` (build all platforms) and
 `./scripts/publish-release.sh` (upload `build/*.tar.gz` to the release) run.

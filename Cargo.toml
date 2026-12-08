@@ -32,5 +32,5 @@ dirs = "5"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time", "net", "process", "io-util"] }
 
 [profile.release]
-lto = true
+lto = "thin"
 strip = true

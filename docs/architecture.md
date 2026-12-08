@@ -126,8 +126,12 @@ other (only on `st-core`).
     in a working file `<stem>.vdyn` next to the video, so re-opening the video
     does not re-decode anything.
 13. **Builds are made inside one Docker image** (`packaging/ci/Dockerfile`, see
-    build.md): one reusable container (stopped, not removed — caches persist),
-    the runner only needs Docker.
+    build.md): one reusable container (stopped, never removed), download
+    caches in named volumes (cargo registry/git, npm, cargo-xwin SDK), all
+    three platforms compiled **in parallel** with separate `CARGO_TARGET_DIR`s
+    (no fingerprint cross-invalidation: makepkg's `CFLAGS`/`LDFLAGS` from
+    makepkg.conf no longer poison the plain builds' cache), thin LTO for fast
+    links. The runner only needs Docker.
 
 ## Rejected options
 

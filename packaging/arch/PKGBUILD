@@ -1,6 +1,6 @@
 
 pkgname=stream-tracker-git
-pkgver=0.1.r7.gf5c565f
+pkgver=0.1.r8.g26f0cc5
 pkgrel=1
 pkgdesc="Stream companion: OBS clips, timeline, export"
 arch=('x86_64')
@@ -57,20 +57,23 @@ pkgver() {
 
 prepare() {
   cd "$_repo_root"
-  npm ci
+  if [ ! -d node_modules ] || [ package-lock.json -nt node_modules ]; then
+    npm ci
+  fi
   cargo fetch --locked
 }
 
 build() {
   cd "$_repo_root"
-  npm run build
+  node scripts/build-frontend.mjs
   cargo build --frozen --release --package stream-tracker-app --features custom-protocol
 }
 
 package() {
   cd "$_repo_root"
 
-  install -Dm755 target/release/stream-tracker-app \
+  local _target="${CARGO_TARGET_DIR:-$_repo_root/target}"
+  install -Dm755 "$_target/release/stream-tracker-app" \
     "$pkgdir/usr/bin/stream-tracker-app"
 
   install -Dm644 "$srcdir/libgsttauriasset-x86_64.so" \

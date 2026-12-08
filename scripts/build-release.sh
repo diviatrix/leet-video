@@ -3,9 +3,8 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 repo_root=$PWD
-bundle_dir="$repo_root/target/release/bundle"
-nsis_dir="$repo_root/target/x86_64-pc-windows-msvc/release/bundle/nsis"
 build_dir="$repo_root/build"
+log_dir="$repo_root/target/build-logs"
 ver=$(node -p "require('$repo_root/src-tauri/tauri.conf.json').version")
 
 echo "== Environment"
@@ -24,20 +23,58 @@ if [ ! -d "$repo_root/src-tauri/gstreamer-plugins" ] || [ ! -d "$repo_root/src-t
   "$repo_root/scripts/fetch-gstreamer-plugins.sh"
 fi
 
-echo "== Linux bundles (AppImage + deb)"
-npm run tauri build -- --bundles appimage,deb
-
-echo "== Arch (pacman)"
-rm -f "$repo_root"/target/stream-tracker-git-*-x86_64.pkg.tar.zst
-(cd packaging/arch && PKGDEST="$repo_root/target" makepkg -f -d --noconfirm)
-
-echo "== Windows (NSIS, cross-build)"
 if [ -d "$HOME/.local/nsis/usr/share/nsis" ]; then
   export NSISDIR="$HOME/.local/nsis/usr/share/nsis"
 fi
-npm run tauri build -- --runner cargo-xwin --target x86_64-pc-windows-msvc
+
+mkdir -p "$log_dir"
+rm -f "$repo_root"/target/stream-tracker-git-*-x86_64.pkg.tar.zst
+
+echo "== Frontend (built once for all platforms)"
+node scripts/build-frontend.mjs
+export ST_SKIP_FRONTEND=1
+
+echo "== Platforms build in parallel (logs in target/build-logs)"
+(
+  CARGO_TARGET_DIR="$repo_root/target/build-linux" \
+    npm run tauri build -- --bundles appimage,deb
+) >"$log_dir/linux.log" 2>&1 &
+pid_linux=$!
+
+(
+  cd packaging/arch &&
+    CARGO_TARGET_DIR="$repo_root/target/build-arch" \
+      PKGDEST="$repo_root/target" \
+      makepkg -f -d --noconfirm
+) >"$log_dir/arch.log" 2>&1 &
+pid_arch=$!
+
+(
+  CARGO_TARGET_DIR="$repo_root/target/build-win" \
+    npm run tauri build -- --runner cargo-xwin --target x86_64-pc-windows-msvc
+) >"$log_dir/windows.log" 2>&1 &
+pid_windows=$!
+
+fail=0
+wait_for() {
+  local name=$1
+  local pid=$2
+  if wait "$pid"; then
+    echo "== $name: ok"
+  else
+    echo "== $name: FAILED (target/build-logs/$name.log)" >&2
+    tail -n 25 "$log_dir/$name.log" >&2
+    fail=1
+  fi
+}
+wait_for linux "$pid_linux"
+wait_for arch "$pid_arch"
+wait_for windows "$pid_windows"
+[ "$fail" -eq 0 ] || exit 1
 
 echo "== Archives -> $build_dir"
+bundle_dir="$repo_root/target/build-linux/release/bundle"
+nsis_dir="$repo_root/target/build-win/x86_64-pc-windows-msvc/release/bundle/nsis"
 shopt -s nullglob
 appimages=("$bundle_dir"/appimage/*.AppImage)
 debs=("$bundle_dir"/deb/*.deb)
