@@ -10,6 +10,7 @@
 [![OBS Studio](https://img.shields.io/badge/OBS%20Studio-28%2B-302E31?style=flat-square&logo=obsstudio&logoColor=white)](https://obsproject.com/)
 
 </div>
+<img width="1344" height="916" alt="image" src="https://github.com/user-attachments/assets/90177c00-40cd-46aa-9c28-c0ed851795ba" />
 
 ---
 
