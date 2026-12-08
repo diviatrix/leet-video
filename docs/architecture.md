@@ -49,7 +49,10 @@ other (only on `st-core`).
 - **Tracker** (background mode, lives in the tray): keeps the OBS ws session,
   opens/creates a timeline file when a recording starts, appends a marker on a
   hotkey. The timecode comes from `GetRecordStatus.outputDuration` (active
-  recording time, pauses excluded).
+  recording time, pauses excluded). Inside the tracker the capture engines
+  (hotkeys, APM input, microphone) and the OBS client are independent
+  subsystems: the captures start once per config and survive OBS reconnects —
+  the OBS client is only the source of sessions and video timestamps.
 - **Editor**: opens the video + neighboring JSON (timeline and clip queue),
   shows flags on the timeline, lets you edit markers and clips, sends the queue
   to render.
@@ -105,7 +108,13 @@ other (only on `st-core`).
     (PulseAudio/cpal) that only runs while the toggle is on; a disabled
     microphone is never opened. Levels are shown as a separate heatmap lane on
     the timeline — the louder the second, the higher the peak.
-11. **Builds are made inside one Docker image** (`packaging/ci/Dockerfile`, see
+11. **Capture subsystems are independent of the OBS connection.** Hotkeys,
+    APM input capture and microphone capture start once per config and survive
+    OBS reconnects; only a config change (toggles, keys, device) restarts
+    them. While OBS is disconnected their events are dropped — there is no
+    reliable video time to map them to — and when OBS is back, writing resumes
+    immediately without restarting the engines.
+12. **Builds are made inside one Docker image** (`packaging/ci/Dockerfile`, see
     build.md): one reusable container (stopped, not removed — caches persist),
     the runner only needs Docker.
 

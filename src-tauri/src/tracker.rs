@@ -14,7 +14,11 @@ use st_obs::{self as obs, ObsClient, ObsEvent};
 
 use crate::AppState;
 
-const RECONNECT_BACKOFF: Duration = Duration::from_secs(3);
+const RECONNECT_BACKOFF_MAX: u64 = 30;
+
+fn reconnect_backoff(attempt: u32) -> Duration {
+    Duration::from_secs((1u64 << attempt.min(5)).min(RECONNECT_BACKOFF_MAX))
+}
 
 const APM_FLUSH_INTERVAL: Duration = Duration::from_secs(5);
 
@@ -254,14 +258,142 @@ impl MicSink {
     }
 }
 
+struct Captures {
+    _hotkeys: Option<HotkeyEngine>,
+    key_rx: Option<mpsc::UnboundedReceiver<hotkeys::KeyEvent>>,
+    apm: ApmSink,
+    apm_rx: Option<mpsc::UnboundedReceiver<hotkeys::apm::ApmEvent>>,
+    mic: MicSink,
+    mic_rx: Option<mpsc::UnboundedReceiver<f32>>,
+}
+
+impl Captures {
+    fn start(app: &AppHandle, config: &st_core::Config) -> Self {
+        let support = hotkeys::support();
+        let supported = support != hotkeys::HotkeySupport::None;
+        let backend = match support {
+            hotkeys::HotkeySupport::Global => "polling",
+            hotkeys::HotkeySupport::XGrab => "XGrabKey",
+            hotkeys::HotkeySupport::Portal => "system portal",
+            hotkeys::HotkeySupport::None => "—",
+        };
+        let mut bindings: Vec<(String, Combo)> = Vec::new();
+        for flag in &config.flags {
+            if flag.hotkey.trim().is_empty() {
+                continue;
+            }
+            match hotkeys::parse_combo(&flag.hotkey) {
+                Ok(combo) => bindings.push((flag.id.clone(), combo)),
+                Err(e) => update_status(app, |s| s.error = Some(e.to_string())),
+            }
+        }
+
+        let mut engine = None;
+        let mut key_rx = None;
+        if supported && !bindings.is_empty() {
+            match hotkeys::start(bindings, Some(app.config().identifier.clone())) {
+                Ok((e, rx)) => {
+                    engine = Some(e);
+                    key_rx = Some(rx);
+                }
+                Err(e) => update_status(app, |s| s.error = Some(e.to_string())),
+            }
+        }
+        update_status(app, |s| {
+            s.hotkeys_supported = supported;
+            s.hotkeys_backend = backend.to_string();
+            s.hotkeys_active = key_rx.is_some();
+            if !supported {
+                s.error = Some(
+                    "Hotkeys unavailable: no system handler — markers can only be added in the editor"
+                        .into(),
+                );
+            }
+        });
+
+        let (apm, apm_rx) = ApmSink::start(config);
+        update_status(app, |s| s.apm_active = apm.engine.is_some());
+
+        let (mut mic, mic_rx) = MicSink::start(config);
+        update_status(app, |s| {
+            s.mic_active = mic.capture.is_some();
+            s.mic_level = 0.0;
+            if let Some(e) = mic.error.take() {
+                s.error = Some(e);
+            }
+        });
+
+        Self {
+            _hotkeys: engine,
+            key_rx,
+            apm,
+            apm_rx,
+            mic,
+            mic_rx,
+        }
+    }
+
+    fn flush_all(&mut self, app: &AppHandle) {
+        self.apm.flush(app, true);
+        self.mic.flush(app, true);
+    }
+
+    fn discard_pending(&mut self) {
+        while self.key_rx.as_mut().is_some_and(|rx| rx.try_recv().is_ok()) {}
+        while self.apm_rx.as_mut().is_some_and(|rx| rx.try_recv().is_ok()) {}
+        while self.mic_rx.as_mut().is_some_and(|rx| rx.try_recv().is_ok()) {}
+    }
+}
+
 pub async fn run(app: AppHandle, mut restart_rx: mpsc::UnboundedReceiver<()>) {
     loop {
         let config = { app.state::<AppState>().config.lock().unwrap().clone() };
-        let end = run_session(&app, &config, &mut restart_rx).await;
+        let mut captures = Captures::start(&app, &config);
+        run_obs(&app, &config, &mut captures, &mut restart_rx).await;
+    }
+}
+
+async fn run_obs(
+    app: &AppHandle,
+    config: &st_core::Config,
+    captures: &mut Captures,
+    restart_rx: &mut mpsc::UnboundedReceiver<()>,
+) {
+    let mut attempt = 0u32;
+    loop {
+        let mut obs_session = loop {
+            tokio::select! {
+                res = obs::connect(&config.obs) => match res {
+                    Ok(session) => break session,
+                    Err(e) => {
+                        update_status(app, |s| s.error = Some(e.to_string()));
+                        tokio::select! {
+                            _ = sleep(reconnect_backoff(attempt)) => {
+                                attempt += 1;
+                                captures.discard_pending();
+                                continue;
+                            }
+                            _ = restart_rx.recv() => return,
+                        }
+                    }
+                },
+                _ = restart_rx.recv() => return,
+            }
+        };
+        attempt = 0;
+        let client = obs_session.client.clone();
+        captures.discard_pending();
+        update_status(app, |s| {
+            s.obs_connected = true;
+            s.error = None;
+        });
+
+        let end = connected_loop(app, &client, &mut obs_session, captures, restart_rx).await;
+        captures.flush_all(app);
         match end {
-            SessionEnd::Restart => continue,
+            SessionEnd::Restart => return,
             SessionEnd::Disconnected(reason) => {
-                update_status(&app, |s| {
+                update_status(app, |s| {
                     s.error = Some(reason);
                     s.obs_connected = false;
                     s.recording = false;
@@ -269,99 +401,23 @@ pub async fn run(app: AppHandle, mut restart_rx: mpsc::UnboundedReceiver<()>) {
                     s.session_stem = None;
                 });
                 tokio::select! {
-                    _ = sleep(RECONNECT_BACKOFF) => {}
-                    _ = restart_rx.recv() => {}
+                    _ = sleep(reconnect_backoff(attempt)) => {}
+                    _ = restart_rx.recv() => return,
                 }
+                attempt += 1;
+                captures.discard_pending();
             }
         }
     }
 }
 
-async fn run_session(
+async fn connected_loop(
     app: &AppHandle,
-    config: &st_core::Config,
+    client: &ObsClient,
+    obs_session: &mut obs::ObsSession,
+    captures: &mut Captures,
     restart_rx: &mut mpsc::UnboundedReceiver<()>,
 ) -> SessionEnd {
-    let support = hotkeys::support();
-    let supported = support != hotkeys::HotkeySupport::None;
-    let backend = match support {
-        hotkeys::HotkeySupport::Global => "polling",
-        hotkeys::HotkeySupport::XGrab => "XGrabKey",
-        hotkeys::HotkeySupport::Portal => "system portal",
-        hotkeys::HotkeySupport::None => "—",
-    };
-    let mut bindings: Vec<(String, Combo)> = Vec::new();
-    for flag in &config.flags {
-        if flag.hotkey.trim().is_empty() {
-            continue;
-        }
-        match hotkeys::parse_combo(&flag.hotkey) {
-            Ok(combo) => bindings.push((flag.id.clone(), combo)),
-            Err(e) => update_status(app, |s| s.error = Some(e.to_string())),
-        }
-    }
-
-    let _engine: Option<HotkeyEngine>;
-    let mut key_rx: Option<mpsc::UnboundedReceiver<hotkeys::KeyEvent>> = None;
-    if supported && !bindings.is_empty() {
-        match hotkeys::start(bindings, Some(app.config().identifier.clone())) {
-            Ok((e, rx)) => {
-                _engine = Some(e);
-                key_rx = Some(rx);
-            }
-            Err(e) => {
-                _engine = None;
-                update_status(app, |s| s.error = Some(e.to_string()));
-            }
-        }
-    } else {
-        _engine = None;
-    }
-    update_status(app, |s| {
-        s.hotkeys_supported = supported;
-        s.hotkeys_backend = backend.to_string();
-        s.hotkeys_active = key_rx.is_some();
-        if !supported {
-            s.error = Some(
-                "Hotkeys unavailable: no system handler — markers can only be added in the editor"
-                    .into(),
-            );
-        }
-    });
-
-    let (mut apm, mut apm_rx) = ApmSink::start(config);
-    update_status(app, |s| s.apm_active = apm.engine.is_some());
-
-    let (mut mic, mut mic_rx) = MicSink::start(config);
-    update_status(app, |s| {
-        s.mic_active = mic.capture.is_some();
-        s.mic_level = 0.0;
-        if let Some(e) = mic.error.take() {
-            s.error = Some(e);
-        }
-    });
-
-    let mut obs_session = loop {
-        tokio::select! {
-            res = obs::connect(&config.obs) => match res {
-                Ok(session) => break session,
-                Err(e) => {
-                    update_status(app, |s| s.error = Some(e.to_string()));
-                    tokio::select! {
-                        _ = sleep(RECONNECT_BACKOFF) => continue,
-                        _ = restart_rx.recv() => return SessionEnd::Restart,
-                    }
-                }
-            },
-            _ = restart_rx.recv() => return SessionEnd::Restart,
-        }
-    };
-    let client = obs_session.client.clone();
-    update_status(app, |s| {
-        s.obs_connected = true;
-        s.error = None;
-    });
-
     let mut session = Session::None;
     if client
         .get_record_status()
@@ -369,25 +425,25 @@ async fn run_session(
         .map(|s| s.active)
         .unwrap_or(false)
     {
-        session = begin_provisional_recording(app, &client).await;
+        session = begin_provisional_recording(app, client).await;
     }
 
     let mut apm_flush = tokio::time::interval(APM_FLUSH_INTERVAL);
     loop {
         let key_event = async {
-            match key_rx.as_mut() {
+            match captures.key_rx.as_mut() {
                 Some(rx) => rx.recv().await,
                 None => std::future::pending().await,
             }
         };
         let apm_event = async {
-            match apm_rx.as_mut() {
+            match captures.apm_rx.as_mut() {
                 Some(rx) => rx.recv().await,
                 None => std::future::pending().await,
             }
         };
         let mic_event = async {
-            match mic_rx.as_mut() {
+            match captures.mic_rx.as_mut() {
                 Some(rx) => rx.recv().await,
                 None => std::future::pending().await,
             }
@@ -395,77 +451,70 @@ async fn run_session(
         tokio::select! {
             incoming = obs_session.events.recv() => {
                 let Some(event) = incoming else {
-                    apm.flush(app, true);
-                    mic.flush(app, true);
                     return SessionEnd::Disconnected("OBS closed the connection".into());
                 };
                 let before = session_path(&session).map(Path::to_path_buf);
-                session = handle_obs_event(app, &client, event, session).await;
+                session = handle_obs_event(app, client, event, session).await;
 
                 if session_path(&session).map(Path::to_path_buf) != before {
-                    apm.flush(app, true);
-                    mic.flush(app, true);
+                    captures.flush_all(app);
                 }
             }
             key = key_event => {
                 let Some(key) = key else {
-
-                    key_rx = None;
+                    captures.key_rx = None;
                     continue;
                 };
-                if let Some(updated) = add_marker(app, &client, &key.flag_id, &session).await {
+                if let Some(updated) = add_marker(app, client, &key.flag_id, &session).await {
                     let _ = app.emit("timeline-updated", TimelineUpdated { stem: updated });
                 }
             }
             ev = apm_event => {
                 if ev.is_none() {
-
-                    apm_rx = None;
+                    captures.apm_rx = None;
                     continue;
                 }
 
                 let mut n = 1u32;
-                while apm_rx.as_mut().is_some_and(|rx| rx.try_recv().is_ok()) {
+                while captures.apm_rx.as_mut().is_some_and(|rx| rx.try_recv().is_ok()) {
                     n += 1;
                 }
                 if let (Some(t), Some(path)) =
-                    (session_time(&client, &session).await, session_path(&session))
+                    (session_time(client, &session).await, session_path(&session))
                 {
-                    apm.record(path, t, n);
+                    captures.apm.record(path, t, n);
                 }
             }
             level = mic_event => {
                 let Some(level) = level else {
-                    mic_rx = None;
+                    captures.mic_rx = None;
                     continue;
                 };
                 let mut levels = vec![level];
-                while let Some(rx) = mic_rx.as_mut() {
+                while let Some(rx) = captures.mic_rx.as_mut() {
                     match rx.try_recv() {
                         Ok(v) => levels.push(v),
                         Err(_) => break,
                     }
                 }
                 if let (Some(t), Some(path)) =
-                    (session_time(&client, &session).await, session_path(&session))
+                    (session_time(client, &session).await, session_path(&session))
                 {
                     let base = (t - 0.5).floor() as i64;
                     let count = levels.len() as i64;
                     for (i, lv) in levels.iter().enumerate() {
                         let key = (base - (count - 1 - i as i64)).max(0) as u64;
-                        mic.record(path, key, *lv);
+                        captures.mic.record(path, key, *lv);
                     }
                 }
-                mic.level = levels[levels.len() - 1];
-                update_status(app, |s| s.mic_level = mic.level);
+                captures.mic.level = levels[levels.len() - 1];
+                update_status(app, |s| s.mic_level = captures.mic.level);
             }
             _ = apm_flush.tick() => {
-                apm.flush(app, false);
-                mic.flush(app, false);
+                captures.apm.flush(app, false);
+                captures.mic.flush(app, false);
             }
             _ = restart_rx.recv() => {
-                apm.flush(app, true);
-                mic.flush(app, true);
                 return SessionEnd::Restart;
             }
         }

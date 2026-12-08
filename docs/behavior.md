@@ -15,12 +15,18 @@ One application, two modes, running simultaneously:
 ### Lifecycle
 
 1. Load `config.json` (create with defaults if missing).
-2. Connect to obs-websocket (`obs.host:obs.port`, auth by password). On
+2. Start the capture subsystems: hotkeys, APM input capture and microphone
+   capture run **independently of the OBS connection** and are restarted only
+   on a config change (toggles, keys, device).
+3. Connect to obs-websocket (`obs.host:obs.port`, auth by password). On
    connection loss — reconnect with backoff (1s → 2s → … → 30s), the status is
-   visible in the UI.
-3. If OBS is already recording when connected — bind to the current session
+   visible in the UI. The captures are not touched by a reconnect: they keep
+   running, their events during a disconnect are dropped (there is no reliable
+   video time to map them to), and when OBS is back, writing resumes
+   immediately.
+4. If OBS is already recording when connected — bind to the current session
    (`GetRecordStatus`).
-4. Subscribe to events: `RecordStateChanged`, `RecordFileChanged`,
+5. Subscribe to events: `RecordStateChanged`, `RecordFileChanged`,
    `StreamStateChanged`.
 
 ### Recording session
@@ -260,7 +266,7 @@ attempted without FFmpeg.
 
 | Situation | Behavior |
 |---|---|
-| OBS restarted during a recording | reconnect; a new recording = a new session |
+| OBS restarted during a recording | reconnect; a new recording = a new session; the capture engines (hotkeys, APM, microphone) survive the disconnect, samples from the gap are dropped |
 | App restarted in the middle of a recording | bind to the running recording: file name unknown → provisional stem `rec-<timestamp>.json` in the recording folder (`GetRecordDirectory`); on stop the file is renamed to the real stem, `source.video_file` is filled, markers are merged with the existing file by id |
 | Recording file renamed manually | the timeline is not found — an empty project opens; the JSON is not deleted |
 | Video opened without JSON | empty timeline; markers are added manually; saving creates `<stem>.json` |
