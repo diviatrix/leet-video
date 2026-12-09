@@ -229,3 +229,21 @@ export interface DepsStatus {
   packaging: "appimage" | "other";
   distro: string;
 }
+
+export interface HighlightItem {
+  start: number;
+  end: number;
+  score: number;
+  reason: string;
+  sources: string[];
+}
+export interface Highlights {
+  aiUsed: boolean;
+  items: HighlightItem[];
+}
+export interface HighlightProgress {
+  stage: string;
+  done: number;
+  total: number;
+  percent: number;
+}

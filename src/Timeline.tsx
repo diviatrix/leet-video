@@ -12,6 +12,7 @@ interface Props {
   apm: ApmSample[];
   mic: MicSample[];
   dynamic: DynSample[];
+  highlights: { start: number; end: number }[];
   showFlags: boolean;
   showApm: boolean;
   showMic: boolean;
@@ -82,6 +83,7 @@ export default function Timeline(props: Props) {
       apm,
       mic,
       dynamic,
+      highlights,
       showFlags,
       showApm,
       showMic,
@@ -130,6 +132,15 @@ export default function Timeline(props: Props) {
       const x2 = timeToX(outPoint);
       ctx.fillStyle = "rgba(56,189,248,0.16)";
       ctx.fillRect(x1, RULER_H, x2 - x1, edgeBottom - RULER_H);
+    }
+    for (const hl of highlights) {
+      const hx1 = timeToX(hl.start);
+      const hx2 = timeToX(hl.end);
+      if (hx2 < 0 || hx1 > w) continue;
+      ctx.fillStyle = "rgba(251,191,36,0.10)";
+      ctx.fillRect(hx1, RULER_H, Math.max(2 * u, hx2 - hx1), edgeBottom - RULER_H);
+      ctx.fillStyle = "rgba(251,191,36,0.55)";
+      ctx.fillRect(hx1, RULER_H, Math.max(2 * u, hx2 - hx1), u);
     }
     const drawEdge = (t: number | null, color: string, label: string) => {
       if (t === null) return;

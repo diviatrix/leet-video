@@ -224,6 +224,26 @@ Behavior:
   installed automatically (like clip export).
 - Cancel stops the decoding immediately, the working file is not written.
 
+### Highlights
+
+The **Highlights** tab (right sidebar) finds the best moments of an opened
+video automatically:
+
+1. **Signal candidates** (always): dynamics peaks from `<stem>.vdyn`, speech
+   density and exclamation cues from the transcript (when it exists), and user
+   markers produce ranked candidate windows (offline, instant).
+2. **AI verification** (when an AI backend is configured): three frames per
+   candidate are sent to the configured model, which scores the moment and
+   gives a short reason. Failures degrade to signal ranking — the run never
+   fails because of AI.
+
+The result is saved to `<stem>.highlights.json` (schema.md → section 6).
+Click a highlight row to seek and set In/Out; the flag button adds a marker at
+the segment start. Highlight spans are drawn on the timeline over the heatmap.
+The label above the list shows whether the ranking is AI-verified or
+signal-only. Long runs show staged progress (signals / AI review) and can be
+cancelled.
+
 ### Opening a project
 
 1. The user opens a video file (dialog, `rfd`). The video starts playing;

@@ -23,6 +23,7 @@ pub struct AppState {
     pub render_busy: Mutex<bool>,
     pub dynamic_cancel: Arc<AtomicBool>,
     pub dynamic_busy: Mutex<bool>,
+    pub highlight_cancel: Arc<AtomicBool>,
     pub obs_client: Mutex<Option<st_obs::ObsClient>>,
 }
 #[derive(Serialize)]
@@ -960,6 +961,213 @@ fn dynamic_status(state: State<'_, AppState>, video_path: String) -> DynamicStat
 fn dynamic_cancel(state: State<'_, AppState>) {
     state.dynamic_cancel.store(true, Ordering::SeqCst);
 }
+#[derive(Serialize, Clone)]
+#[serde(rename_all = "camelCase")]
+struct HighlightItemDto {
+    start: f64,
+    end: f64,
+    score: f32,
+    reason: String,
+    sources: Vec<String>,
+}
+#[derive(Serialize, Clone)]
+#[serde(rename_all = "camelCase")]
+struct HighlightsDto {
+    ai_used: bool,
+    items: Vec<HighlightItemDto>,
+}
+impl From<st_core::HighlightsFile> for HighlightsDto {
+    fn from(file: st_core::HighlightsFile) -> Self {
+        Self {
+            ai_used: file.ai_used,
+            items: file
+                .items
+                .into_iter()
+                .map(|i| HighlightItemDto {
+                    start: i.start,
+                    end: i.end,
+                    score: i.score,
+                    reason: i.reason,
+                    sources: i.sources,
+                })
+                .collect(),
+        }
+    }
+}
+#[derive(Serialize, Clone)]
+#[serde(rename_all = "camelCase")]
+struct HighlightProgressDto {
+    stage: String,
+    done: usize,
+    total: usize,
+    percent: u32,
+}
+fn emit_highlight_progress(app: &AppHandle, stage: &str, done: usize, total: usize) {
+    let _ = app.emit(
+        "highlight-progress",
+        HighlightProgressDto {
+            stage: stage.into(),
+            done,
+            total,
+            percent: ((done * 100).checked_div(total).unwrap_or(0)) as u32,
+        },
+    );
+}
+async fn extract_png(ffmpeg: &Path, video: &Path, t: f64) -> Option<Vec<u8>> {
+    let out = tokio::process::Command::from(st_core::process::tool_command(ffmpeg))
+        .args([
+            "-v",
+            "error",
+            "-ss",
+            &format!("{t:.3}"),
+            "-i",
+            &video.to_string_lossy(),
+            "-frames:v",
+            "1",
+            "-vf",
+            "scale=256:-1",
+            "-f",
+            "image2pipe",
+            "-vcodec",
+            "png",
+            "pipe:1",
+        ])
+        .output()
+        .await
+        .ok()?;
+    if out.status.success() && !out.stdout.is_empty() {
+        Some(out.stdout)
+    } else {
+        None
+    }
+}
+#[tauri::command]
+fn highlights_cancel(state: State<'_, AppState>) {
+    state.highlight_cancel.store(true, Ordering::SeqCst);
+    state.dynamic_cancel.store(true, Ordering::SeqCst);
+}
+#[tauri::command]
+fn load_highlights(video: String) -> Result<HighlightsDto, String> {
+    let video_path = PathBuf::from(&video);
+    let dir = video_path
+        .parent()
+        .ok_or_else(|| format!("bad video path: {video}"))?;
+    let stem = st_core::video_stem(&video_path);
+    Ok(
+        st_core::load_highlights(&st_core::highlights_path(dir, &stem))
+            .map_err(err)?
+            .map(HighlightsDto::from)
+            .unwrap_or(HighlightsDto {
+                ai_used: false,
+                items: Vec::new(),
+            }),
+    )
+}
+#[tauri::command]
+async fn highlights_generate(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    video: String,
+    timeline: String,
+) -> Result<HighlightsDto, String> {
+    let video_path = PathBuf::from(&video);
+    if !video_path.exists() {
+        return Err(format!("video file not found: {video}"));
+    }
+    state.highlight_cancel.store(false, Ordering::SeqCst);
+    state.dynamic_cancel.store(false, Ordering::SeqCst);
+    let dyn_status = dynamic_process_inner(app.clone(), &state, &video).await?;
+    if state.highlight_cancel.load(Ordering::SeqCst) {
+        return Err("cancelled".into());
+    }
+    let samples: Vec<st_highlight::DynSample> = dyn_status
+        .samples
+        .iter()
+        .map(|s| st_highlight::DynSample { t: s.t, d: s.d })
+        .collect();
+    let cues: Vec<st_highlight::Cue> = st_core::load_transcript(&transcript_for(&timeline))
+        .ok()
+        .flatten()
+        .map(|tf| {
+            tf.segments
+                .into_iter()
+                .map(|s| st_highlight::Cue {
+                    start: s.start,
+                    end: s.end,
+                    text: s.text,
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    let markers: Vec<f64> = st_core::load_timeline(Path::new(&timeline))
+        .ok()
+        .flatten()
+        .map(|tl| tl.markers.into_iter().map(|m| m.t).collect())
+        .unwrap_or_default();
+    let candidates = st_highlight::build_candidates(
+        &samples,
+        &cues,
+        &markers,
+        &st_highlight::Options::default(),
+    );
+    let total = candidates.len() + 1;
+    emit_highlight_progress(&app, "signals", 1, total);
+    let cfg = state.config.lock().unwrap().clone();
+    let client = if cfg.ai.provider != st_core::AiProvider::None {
+        st_ai::AiClient::new(cfg.ai.clone()).ok()
+    } else {
+        None
+    };
+    let ffmpeg = st_export::find_ffmpeg().ok();
+    let mut items = Vec::new();
+    let mut ai_used = false;
+    for (i, c) in candidates.iter().enumerate() {
+        if state.highlight_cancel.load(Ordering::SeqCst) {
+            return Err("cancelled".into());
+        }
+        let mut score = c.score;
+        let mut reason = String::new();
+        let mut sources: Vec<String> = c.sources.iter().map(|s| s.to_string()).collect();
+        if let (Some(client), Some(ffmpeg)) = (&client, &ffmpeg) {
+            let mut msg = st_ai::ChatMessage::user(st_ai::highlight_prompt(c.start, c.end));
+            for k in 0..3u32 {
+                let t = c.start + (c.end - c.start) * f64::from(0.25 + 0.25 * k as f32);
+                if let Some(png) = extract_png(ffmpeg, &video_path, t).await {
+                    msg = msg.with_image(png);
+                }
+            }
+            if !msg.images.is_empty() {
+                if let Ok(text) = client.chat(&[msg]).await {
+                    if let Some((s, r)) = st_ai::highlight_reply(&text) {
+                        score = s;
+                        reason = r;
+                        sources.push("ai".into());
+                        ai_used = true;
+                    }
+                }
+            }
+        }
+        if reason.is_empty() {
+            reason = format!("Signal-ranked moment ({})", sources.join(", "));
+        }
+        items.push(st_core::HighlightItem {
+            start: c.start,
+            end: c.end,
+            score,
+            reason,
+            sources,
+        });
+        emit_highlight_progress(&app, "vision", i + 2, total);
+    }
+    let file = st_core::HighlightsFile::new(items, ai_used);
+    let dir = video_path
+        .parent()
+        .ok_or_else(|| format!("bad video path: {video}"))?;
+    let stem = st_core::video_stem(&video_path);
+    st_core::save_highlights(&st_core::highlights_path(dir, &stem), &file).map_err(err)?;
+    emit_highlight_progress(&app, "done", total, total);
+    Ok(HighlightsDto::from(file))
+}
 #[tauri::command]
 async fn dynamic_process(
     app: AppHandle,
@@ -1039,6 +1247,7 @@ pub fn run() {
             render_busy: Mutex::new(false),
             dynamic_cancel: Arc::new(AtomicBool::new(false)),
             dynamic_busy: Mutex::new(false),
+            highlight_cancel: Arc::new(AtomicBool::new(false)),
             obs_client: Mutex::new(None),
         };
         tauri::Builder::default()
@@ -1105,6 +1314,9 @@ pub fn run() {
                 ai_models,
                 transcribe,
                 load_transcript,
+                load_highlights,
+                highlights_generate,
+                highlights_cancel,
                 stt_models,
                 stt_download,
                 stt_delete,

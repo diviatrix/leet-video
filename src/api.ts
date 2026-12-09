@@ -17,6 +17,7 @@ import type {
   TrackerStatus,
   TranscriptFile,
   SttModelStatus,
+  Highlights,
 } from "./types";
 export const api = {
   getConfig: () => invoke<Config>("get_config"),
@@ -54,6 +55,10 @@ export const api = {
   dynamicStatus: (videoPath: string) => invoke<DynamicStatus>("dynamic_status", { videoPath }),
   dynamicProcess: (videoPath: string) => invoke<DynamicStatus>("dynamic_process", { videoPath }),
   dynamicCancel: () => invoke<void>("dynamic_cancel"),
+  highlightsGenerate: (video: string, timeline: string) =>
+    invoke<Highlights>("highlights_generate", { video, timeline }),
+  loadHighlights: (video: string) => invoke<Highlights>("load_highlights", { video }),
+  highlightsCancel: () => invoke<void>("highlights_cancel"),
   obsControl: (action: "start_record" | "stop_record" | "start_stream" | "stop_stream") =>
     invoke<void>("obs_control", { action }),
   showNotification: (title: string, body: string) =>

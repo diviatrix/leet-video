@@ -504,9 +504,59 @@ pub(crate) mod ollama {
             .collect())
     }
 }
+pub fn highlight_prompt(start: f64, end: f64) -> String {
+    format!(
+        "Rate a moment of a recorded live stream as a highlight clip candidate. The attached frames come from the segment {:.1}s to {:.1}s. Score from 0.0 (skip) to 1.0 (great standalone clip). Reply only with JSON: {{\"score\": <float 0..1>, \"reason\": \"<max 5 words>\"}}",
+        start, end
+    )
+}
+pub fn highlight_reply(text: &str) -> Option<(f32, String)> {
+    let start = text.find('{')?;
+    let end = text.rfind('}')?;
+    let parsed: serde_json::Value = serde_json::from_str(&text[start..=end]).ok()?;
+    let raw = parsed.get("score")?;
+    let mut score = raw
+        .as_f64()
+        .or_else(|| raw.as_str().and_then(|s| s.parse().ok()))? as f32;
+    if score > 1.0 {
+        score /= 10.0;
+    }
+    let score = score.clamp(0.0, 1.0);
+    let reason = parsed
+        .get("reason")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .trim()
+        .to_string();
+    Some((score, reason))
+}
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn highlight_reply_parses_json() {
+        assert_eq!(
+            highlight_reply(r#"{"score": 0.8, "reason": "big team fight"}"#),
+            Some((0.8, "big team fight".into()))
+        );
+        assert_eq!(
+            highlight_reply("text {\"score\": 7, \"reason\": \"x\"} tail"),
+            Some((0.7, "x".into()))
+        );
+        assert_eq!(highlight_reply("no json"), None);
+        assert_eq!(highlight_reply("{\"reason\": \"x\"}"), None);
+    }
+    #[test]
+    fn highlight_reply_clamps_scores() {
+        assert_eq!(
+            highlight_reply("{\"score\": 12, \"reason\": \"\"}"),
+            Some((1.0, String::new()))
+        );
+        assert_eq!(
+            highlight_reply("{\"score\": -3, \"reason\": \"\"}"),
+            Some((0.0, String::new()))
+        );
+    }
     fn cfg(provider: AiProvider) -> AiConfig {
         AiConfig {
             provider,

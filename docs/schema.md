@@ -481,3 +481,36 @@ interval**:
 small changes → small `d`, scene cuts → large `d`. The last keyframe produces
 no sample. Samples are sorted by `t`; the heatmap draws each sample over its
 interval.
+
+## 6. Highlights — `<stem>.highlights.json`
+
+Working result of highlight detection (behavior.md → Highlights). Written next
+to the video, fully rewritten on every generation.
+
+```json
+{
+  "version": 1,
+  "generated_at": "2026-08-18T12:00:00Z",
+  "ai_used": true,
+  "items": [
+    {
+      "start": 12.5,
+      "end": 36.5,
+      "score": 0.82,
+      "reason": "big team fight",
+      "sources": ["dynamics", "speech", "ai"]
+    }
+  ]
+}
+```
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `version` | int | Schema version (current: 1). |
+| `generated_at` | ISO 8601 | Generation timestamp. |
+| `ai_used` | bool | `true` when at least one item was scored by the AI vision pass; `false` — signal ranking only. |
+| `items[]` | array | Highlight items sorted by `start` ascending. |
+| `items[].start`, `items[].end` | float | Segment bounds in seconds relative to the video start. |
+| `items[].score` | float | Final score, 0..=1: AI score when verified, otherwise signal score. |
+| `items[].reason` | string | Short human-readable reason (AI text or generated signal summary). |
+| `items[].sources` | string[] | Contributing signals: `dynamics`, `speech`, `marker`, `ai`. |

@@ -4509,6 +4509,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "st-highlight"
+version = "0.4.0"
+
+[[package]]
 name = "st-hotkeys"
 version = "0.4.0"
 dependencies = [
@@ -4574,6 +4578,7 @@ dependencies = [
  "st-core",
  "st-dynamic",
  "st-export",
+ "st-highlight",
  "st-hotkeys",
  "st-obs",
  "st-stt",

@@ -1,4 +1,4 @@
-use crate::model::{ClipsFile, Config, DataConfig, Timeline, TranscriptFile};
+use crate::model::{ClipsFile, Config, DataConfig, HighlightsFile, Timeline, TranscriptFile};
 use serde::de::DeserializeOwned;
 use serde::Serialize;
 use std::collections::HashSet;
@@ -79,11 +79,20 @@ pub fn session_json_dir(data: &DataConfig, video_dir: Option<&Path>) -> Result<P
     }
     data_dir(data)
 }
+pub fn highlights_path(dir: &Path, stem: &str) -> PathBuf {
+    dir.join(format!("{stem}.highlights.json"))
+}
 pub fn load_transcript(path: &Path) -> Result<Option<TranscriptFile>> {
     load_json(path)
 }
 pub fn save_transcript(path: &Path, transcript: &TranscriptFile) -> Result<()> {
     save_json(path, transcript)
+}
+pub fn load_highlights(path: &Path) -> Result<Option<HighlightsFile>> {
+    load_json(path)
+}
+pub fn save_highlights(path: &Path, highlights: &HighlightsFile) -> Result<()> {
+    save_json(path, highlights)
 }
 #[derive(Debug, Default, Clone)]
 pub struct ProjectFiles {
@@ -184,7 +193,7 @@ pub fn save_clips(path: &Path, clips: &ClipsFile) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::{Marker, SourceInfo, SourceKind};
+    use crate::model::{HighlightItem, Marker, SourceInfo, SourceKind};
     fn source() -> SourceInfo {
         SourceInfo {
             kind: SourceKind::Recording,
@@ -285,6 +294,25 @@ mod tests {
         let files = resolve_project_files(&video);
         assert!(files.timeline.is_some());
         assert!(files.clips.is_none());
+    }
+    #[test]
+    fn highlights_round_trip() {
+        let dir = std::env::temp_dir();
+        let path = highlights_path(&dir, "hl-test");
+        let file = HighlightsFile::new(
+            vec![HighlightItem {
+                start: 1.0,
+                end: 2.5,
+                score: 0.5,
+                reason: "x".into(),
+                sources: vec!["dynamics".into()],
+            }],
+            true,
+        );
+        save_highlights(&path, &file).unwrap();
+        let loaded = load_highlights(&path).unwrap().unwrap();
+        assert_eq!(loaded, file);
+        std::fs::remove_file(&path).unwrap();
     }
     #[test]
     fn video_stem_strips_extension() {

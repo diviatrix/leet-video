@@ -4,6 +4,7 @@ import { api, convertFileSrc } from "./api";
 import SidebarTabs from "./SidebarTabs";
 import Timeline from "./Timeline";
 import TranscriptPanel from "./TranscriptPanel";
+import HighlightsPanel from "./HighlightsPanel";
 import MarkerList from "./MarkerList";
 import ClipQueue from "./ClipQueue";
 import Settings from "./Settings";
@@ -24,6 +25,7 @@ import type {
   RenderReport,
   Timeline as TimelineFile,
   TrackerStatus,
+  HighlightItem,
 } from "./types";
 import { basename, fmtHms, stem } from "./time";
 export default function App() {
@@ -69,6 +71,18 @@ export default function App() {
     () => localStorage.getItem("showDynamic") !== "0",
   );
   const [dynSamples, setDynSamples] = useState<DynSample[]>([]);
+  const [highlights, setHighlights] = useState<HighlightItem[]>([]);
+  useEffect(() => {
+    const video = project?.video_path;
+    if (!video) {
+      setHighlights([]);
+      return;
+    }
+    api
+      .loadHighlights(video)
+      .then((h) => setHighlights(h.items))
+      .catch(() => setHighlights([]));
+  }, [project?.video_path]);
   const [dynProcessing, setDynProcessing] = useState(false);
   const [dynProgress, setDynProgress] = useState<DynamicProgress | null>(null);
   const [dynError, setDynError] = useState<string | null>(null);
@@ -339,6 +353,11 @@ export default function App() {
     },
     [persistTimeline],
   );
+  const pickPhrase = useCallback((start: number, end: number) => {
+    setInPoint(start);
+    setOutPoint(end);
+    if (videoRef.current) videoRef.current.currentTime = start;
+  }, []);
   const addMarker = useCallback(
     (t: number, flagId: string) => {
       if (!flagId) return;
@@ -760,6 +779,7 @@ export default function App() {
             apm={project?.timeline?.apm ?? []}
             mic={project?.timeline?.mic ?? []}
             dynamic={dynSamples}
+            highlights={highlights}
             showFlags={showFlags}
             showApm={showApm}
             showMic={showMic}
@@ -836,11 +856,21 @@ export default function App() {
                   timelinePath={project.timeline_path}
                   videoPath={project.video_path ?? null}
                   defaultLanguage={config.stt.language}
-                  onPickPhrase={(start, end) => {
-                    setInPoint(start);
-                    setOutPoint(end);
-                    if (videoRef.current) videoRef.current.currentTime = start;
-                  }}
+                  onPickPhrase={pickPhrase}
+                />
+              ) : (
+                <div className="dim pad">{t("sidebar.open_video")}</div>
+              )
+            }
+            highlights={
+              project?.video_path ? (
+                <HighlightsPanel
+                  t={t}
+                  timelinePath={project.timeline_path}
+                  videoPath={project.video_path}
+                  onPickPhrase={pickPhrase}
+                  onAddMarker={(tt) => addMarker(tt, currentFlag)}
+                  onChanged={setHighlights}
                 />
               ) : (
                 <div className="dim pad">{t("sidebar.open_video")}</div>

@@ -5,7 +5,8 @@ use std::sync::atomic::AtomicBool;
 #[ignore]
 async fn smoke_analyze_real_video() {
     let video = PathBuf::from(std::env::var("VDYN_SMOKE_VIDEO").expect("VDYN_SMOKE_VIDEO"));
-    let ffmpeg = PathBuf::from(std::env::var("VDYN_SMOKE_FFMPEG").unwrap_or_else(|_| "ffmpeg".into()));
+    let ffmpeg =
+        PathBuf::from(std::env::var("VDYN_SMOKE_FFMPEG").unwrap_or_else(|_| "ffmpeg".into()));
     let ffprobe =
         PathBuf::from(std::env::var("VDYN_SMOKE_FFPROBE").unwrap_or_else(|_| "ffprobe".into()));
     let opts = st_dynamic::AnalyzeOptions {

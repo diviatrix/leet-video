@@ -862,6 +862,14 @@ button.rec {
   padding-top: var(--sp-3);
 }
 
+.hl-row {
+  display: flex;
+  gap: var(--sp-1);
+  align-items: stretch;
+}
+.hl-row .transcript-row {
+  flex: 1;
+}
 .transcript-list {
   display: flex;
   flex-direction: column;

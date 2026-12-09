@@ -27,6 +27,7 @@ st-export.workspace = true
 st-audio.workspace = true
 st-dynamic.workspace = true
 st-stt.workspace = true
+st-highlight.workspace = true
 reqwest = { version = "0.13", default-features = false, features = ["native-tls"] }
 
 [lib]
