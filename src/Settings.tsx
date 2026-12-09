@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { api } from "./api";
+import ModelPicker from "./ModelPicker";
 import ApmSettings from "./ApmSettings";
 import MicSettings from "./MicSettings";
 import type { TFn } from "./i18n";
@@ -55,10 +56,11 @@ export function comboFromEvent(e: KeyboardEvent): string | null {
 interface Props {
   t: TFn;
   config: Config;
-  onClose: (saved: Config | null) => void;
+  onClose: () => void;
+  onSaved: (saved: Config) => void;
 }
 
-export default function Settings({ t, config, onClose }: Props) {
+export default function Settings({ t, config, onClose, onSaved }: Props) {
   const [draft, setDraft] = useState<Config>(() => JSON.parse(JSON.stringify(config)));
   const [tab, setTab] = useState<"general" | "flags" | "apm" | "mic" | "dynamic" | "timeline" | "ai">("general");
   const [deps, setDeps] = useState<DepsStatus | null>(null);
@@ -70,6 +72,8 @@ export default function Settings({ t, config, onClose }: Props) {
   const [aiResult, setAiResult] = useState<string | null>(null);
   const [aiHint, setAiHint] = useState<string | null>(null);
   const [aiModels, setAiModels] = useState<AiModel[]>([]);
+  const [lastSaved, setLastSaved] = useState(() => JSON.stringify(config));
+  const dirty = JSON.stringify(draft) !== lastSaved;
   const aiProvider = draft.ai.provider;
   const showAiKey = aiProvider === "openai" || aiProvider === "claude" || aiProvider === "openrouter" || aiProvider === "custom";
   const showAiBaseUrl = aiProvider === "ollama" || aiProvider === "custom";
@@ -189,16 +193,20 @@ export default function Settings({ t, config, onClose }: Props) {
     }
     try {
       await api.saveConfig(draft);
-      onClose(draft);
+      setLastSaved(JSON.stringify(draft));
+      onSaved(draft);
     } catch (e) {
       setError(String(e));
     }
   };
 
   return (
-    <div className="modal-backdrop" onClick={() => onClose(null)}>
+    <div className="modal-backdrop">
       <div className="modal" onClick={(e) => e.stopPropagation()}>
         <h2>{t("settings.title")}</h2>
+        <button className="modal-close" title={t("settings.close")} onClick={() => onClose()}>
+          ✕
+        </button>
 
         <div className="tabs">
           <button
@@ -482,10 +490,11 @@ export default function Settings({ t, config, onClose }: Props) {
             <div className="form-row">
               <label>
                 {t("settings.ai_model")}
-                <input
-                  list="ai-model-ids"
+                <ModelPicker
+                  t={t}
                   value={draft.ai.model}
-                  onChange={(e) => setDraft({ ...draft, ai: { ...draft.ai, model: e.target.value } })}
+                  models={aiModels}
+                  onChange={(model) => setDraft({ ...draft, ai: { ...draft.ai, model } })}
                 />
               </label>
               <button onClick={loadAiModels}>{t("settings.ai_load_models")}</button>
@@ -494,25 +503,17 @@ export default function Settings({ t, config, onClose }: Props) {
               <div className="form-row">
                 <label>
                   {t("settings.ai_transcribe_model")}
-                  <input
-                    list="ai-model-ids"
+                  <ModelPicker
+                    t={t}
                     value={draft.ai.transcribe_model}
-                    onChange={(e) =>
-                      setDraft({ ...draft, ai: { ...draft.ai, transcribe_model: e.target.value } })
+                    models={aiModels}
+                    onChange={(transcribe_model) =>
+                      setDraft({ ...draft, ai: { ...draft.ai, transcribe_model } })
                     }
                   />
                 </label>
               </div>
             )}
-            <datalist id="ai-model-ids">
-              {aiModels.map((m) => (
-                <option
-                  key={m.id}
-                  value={m.id}
-                  label={[m.name, m.price_in, m.price_out].filter(Boolean).join(" \u00b7 ")}
-                />
-              ))}
-            </datalist>
             <div className="form-row">
               <button onClick={checkAi}>{t("settings.ai_check")}</button>
               {aiResult && <span>{aiResult}</span>}
@@ -763,7 +764,8 @@ export default function Settings({ t, config, onClose }: Props) {
         {error && <div className="bad">{error}</div>}
 
         <div className="modal-actions">
-          <button onClick={() => onClose(null)}>{t("settings.cancel")}</button>
+          {!dirty && <span className="dim">{t("settings.saved")}</span>}
+          <button onClick={() => onClose()}>{t("settings.cancel")}</button>
           <button className="primary" onClick={save}>
             {t("settings.save")}
           </button>

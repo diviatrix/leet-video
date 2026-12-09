@@ -879,14 +879,12 @@ export default function App() {
         <Settings
           t={t}
           config={config}
-          onClose={(saved) => {
-            setSettingsOpen(false);
-            if (saved) {
-              setConfig(saved);
-              setCurrentFlag((cur) =>
-                saved.flags.some((f) => f.id === cur) ? cur : (saved.flags[0]?.id ?? ""),
-              );
-            }
+          onClose={() => setSettingsOpen(false)}
+          onSaved={(saved) => {
+            setConfig(saved);
+            setCurrentFlag((cur) =>
+              saved.flags.some((f) => f.id === cur) ? cur : (saved.flags[0]?.id ?? ""),
+            );
           }}
         />
       )}

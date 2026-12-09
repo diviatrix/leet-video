@@ -69,6 +69,76 @@ body {
   cursor: pointer;
 }
 
+.modal-close {
+  position: absolute;
+  top: 10px;
+  right: 12px;
+  background: none;
+  border: none;
+  color: #9ca3af;
+  font-size: 16px;
+  cursor: pointer;
+  padding: 2px 6px;
+}
+
+.modal-close:hover {
+  color: #ffffff;
+}
+
+.model-picker {
+  position: relative;
+}
+
+.model-picker-list {
+  position: absolute;
+  z-index: 20;
+  left: 0;
+  right: 0;
+  top: 100%;
+  margin-top: 4px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  max-height: 240px;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+}
+
+.model-picker-search {
+  position: sticky;
+  top: 0;
+  background: var(--panel);
+  margin: 6px;
+}
+
+.model-picker-item {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  text-align: left;
+  background: none;
+  border: none;
+  color: inherit;
+  padding: 6px 10px;
+  cursor: pointer;
+}
+
+.model-picker-item:hover,
+.model-picker-item.active {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.model-picker-id {
+  font-weight: 600;
+}
+
+.model-picker-price {
+  margin-left: auto;
+  white-space: nowrap;
+  color: #9ca3af;
+}
+
 .main {
   flex: 1;
   display: flex;
@@ -388,6 +458,7 @@ button.rec {
 }
 
 .modal {
+  position: relative;
   background: var(--panel);
   border: 1px solid var(--border);
   border-radius: 10px;
