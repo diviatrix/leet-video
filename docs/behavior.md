@@ -199,14 +199,17 @@ attempted without FFmpeg.
 A separate **Video Dynamic** block appears when a video is opened (right
 panel). It runs the visual dynamics analysis of the video:
 
-1. **Keyframes only.** A working file `<stem>.vdyn` is created next to the
-   video (format — schema.md → section 5): keyframe timestamps and grayscale
-   matrices (wide side 8..=128 px). The video itself is never modified.
+1. **Frame sampling.** A working file `<stem>.vdyn` is created next to the
+   video (format — schema.md → section 5): sampled frame timestamps and
+   grayscale matrices (wide side 8..=128 px) — every Nth frame by default, or
+   keyframes only. Frames are decoded, scaled and converted to grayscale in a
+   single streaming pass with no intermediate files. The video itself is never
+   modified.
 2. **Matrix comparison.** Neighboring keyframe matrices are compared (mean
    absolute pixel difference, 0..=1). No visual change → 0, small change →
    small value, scene cut → large value.
 3. **Dynamic heatmap.** The timeline gets a separate heatmap lane "Dynamic"
-   (violet): one bar per keyframe interval, the more the picture changes —
+   (violet): one bar per sample interval, the more the picture changes —
    the higher the peak. Unchanged stretches stay dark.
 
 Behavior:

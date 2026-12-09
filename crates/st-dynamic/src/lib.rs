@@ -169,16 +169,11 @@ pub fn is_fresh(file: &VdynFile, video: &Path, opts: AnalyzeOptions) -> bool {
 fn bad_format() -> std::io::Error {
     std::io::Error::new(std::io::ErrorKind::InvalidData, "bad .vdyn file")
 }
-fn progress_at(stage: &str, t: f64, duration: f64, done: usize, total: usize) -> u32 {
-    let frac = if duration > 0.0 {
-        (t / duration).clamp(0.0, 1.0)
-    } else if total > 0 {
-        done as f64 / total as f64
-    } else {
-        0.0
-    };
-    let base = if stage == "frames" { 0.0 } else { 50.0 };
-    ((base + frac * 50.0) as u32).min(100)
+fn progress_at(t: f64, duration: f64) -> u32 {
+    if duration <= 0.0 {
+        return 0;
+    }
+    ((t / duration).clamp(0.0, 1.0) * 100.0) as u32
 }
 pub fn vdyn_path(video: &Path) -> PathBuf {
     video.with_extension("vdyn")
@@ -214,76 +209,17 @@ pub async fn analyze(
         parse_dims(&dims).ok_or_else(|| AnalyzeError::Probe("no video dimensions".into()))?;
     let (ow, oh) = target_size(w, h, opts.matrix_size);
     let frame_bytes = ow as usize * oh as usize;
-    let mut probe_args = vec![
-        "-v".into(),
-        "error".into(),
-        "-select_streams".into(),
-        "v:0".into(),
-    ];
-    if frame_step == 0 {
-        probe_args.push("-skip_frame".into());
-        probe_args.push("nokey".into());
-    }
-    probe_args.extend([
-        "-show_entries".into(),
-        "frame=best_effort_timestamp_time".into(),
-        "-of".into(),
-        "csv=p=0".into(),
-        video_s.clone(),
-    ]);
     on_progress(AnalyzeProgress {
         percent: 0,
-        stage: "frames",
+        stage: "analyze",
     });
-    let mut times: Vec<f64> = Vec::new();
-    {
-        use tokio::io::{AsyncBufReadExt, BufReader};
-        let mut child = tool_command(ffprobe)
-            .args(&probe_args)
-            .stdin(std::process::Stdio::null())
-            .stdout(std::process::Stdio::piped())
-            .stderr(std::process::Stdio::null())
-            .spawn()
-            .map_err(|e| AnalyzeError::Probe(format!("ffprobe: {e}")))?;
-        let stdout = child.stdout.take().unwrap();
-        let mut lines = BufReader::new(stdout).lines();
-        let mut last_pct = 0u32;
-        while let Some(line) = lines.next_line().await.map_err(AnalyzeError::Io)? {
-            if let Ok(t) = line.trim().parse::<f64>() {
-                times.push(t);
-                let pct = progress_at("frames", t, duration, times.len(), 0);
-                if pct != last_pct {
-                    last_pct = pct;
-                    on_progress(AnalyzeProgress {
-                        percent: pct,
-                        stage: "frames",
-                    });
-                }
-            }
-            if cancel.load(Ordering::Relaxed) {
-                let _ = child.kill().await;
-                return Err(AnalyzeError::Cancelled);
-            }
-        }
-        let status = child.wait().await.map_err(AnalyzeError::Io)?;
-        if !status.success() {
-            return Err(AnalyzeError::Probe("ffprobe frame listing failed".into()));
-        }
-    }
-    times.sort_by(|a, b| a.total_cmp(b));
-    if frame_step > 1 {
-        times = times.into_iter().step_by(frame_step as usize).collect();
-    }
-    if times.is_empty() {
-        return Err(AnalyzeError::NoKeyframes);
-    }
     let mtime = meta
         .modified()
         .ok()
         .and_then(|m| m.duration_since(std::time::UNIX_EPOCH).ok())
         .map(|d| d.as_secs() as i64)
         .unwrap_or(0);
-    let mut decode_args: Vec<String> = vec!["-v".to_string(), "error".to_string()];
+    let mut decode_args: Vec<String> = vec!["-v".to_string(), "info".to_string()];
     if frame_step == 0 {
         decode_args.push("-skip_frame".to_string());
         decode_args.push("nokey".to_string());
@@ -296,7 +232,9 @@ pub async fn analyze(
         String::new()
     };
     decode_args.push("-vf".to_string());
-    decode_args.push(format!("{select}scale={ow}:{oh}:flags=area,format=gray"));
+    decode_args.push(format!(
+        "{select}scale={ow}:{oh}:flags=area,format=gray,showinfo"
+    ));
     decode_args.push("-fps_mode".to_string());
     decode_args.push("passthrough".to_string());
     decode_args.push("-f".to_string());
@@ -309,10 +247,14 @@ pub async fn analyze(
         .stderr(std::process::Stdio::piped())
         .spawn()
         .map_err(|e| AnalyzeError::Decode(e.to_string()))?;
-    let mut stdout = child.stdout.take().unwrap();
-    let total = times.len();
-    let mut frames: Vec<Frame> = Vec::with_capacity(total);
+    let stdout = child.stdout.take().unwrap();
+    let stderr = child.stderr.take().unwrap();
+    let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<f64>();
+    let pts_task = tokio::spawn(collect_pts(stderr, tx));
+    let mut stdout = tokio::io::BufReader::with_capacity(1 << 20, stdout);
+    let mut frames: Vec<Frame> = Vec::new();
     let mut buf = vec![0u8; frame_bytes];
+    let mut last_pct = 0u32;
     loop {
         if cancel.load(Ordering::Relaxed) {
             let _ = child.kill().await;
@@ -320,17 +262,19 @@ pub async fn analyze(
         }
         match stdout.read_exact(&mut buf).await {
             Ok(_) => {
-                let t = times[frames.len().min(total - 1)];
                 frames.push(Frame {
-                    t,
+                    t: 0.0,
                     pixels: buf.clone(),
                 });
-                on_progress(AnalyzeProgress {
-                    percent: progress_at("analyze", t, duration, frames.len().min(total), total),
-                    stage: "analyze",
-                });
-                if frames.len() >= total {
-                    break;
+                while let Ok(t) = rx.try_recv() {
+                    let pct = progress_at(t, duration);
+                    if pct != last_pct {
+                        last_pct = pct;
+                        on_progress(AnalyzeProgress {
+                            percent: pct,
+                            stage: "analyze",
+                        });
+                    }
                 }
             }
             Err(e) if e.kind() == std::io::ErrorKind::UnexpectedEof => break,
@@ -341,7 +285,14 @@ pub async fn analyze(
         }
     }
     let _ = child.wait().await;
-    frames.truncate(total);
+    let times = pts_task
+        .await
+        .map_err(|e| AnalyzeError::Decode(e.to_string()))?;
+    let n = frames.len().min(times.len());
+    frames.truncate(n);
+    for (frame, t) in frames.iter_mut().zip(times) {
+        frame.t = t;
+    }
     if frames.is_empty() {
         return Err(AnalyzeError::NoKeyframes);
     }
@@ -354,6 +305,26 @@ pub async fn analyze(
         frame_step: opts.frame_step,
         frames,
     })
+}
+fn pts_from_line(line: &str) -> Option<f64> {
+    let pos = line.find("pts_time:")?;
+    let rest = &line[pos + "pts_time:".len()..];
+    rest.split_whitespace().next()?.parse().ok()
+}
+async fn collect_pts(
+    stderr: tokio::process::ChildStderr,
+    tx: tokio::sync::mpsc::UnboundedSender<f64>,
+) -> Vec<f64> {
+    use tokio::io::{AsyncBufReadExt, BufReader};
+    let mut times = Vec::new();
+    let mut lines = BufReader::new(stderr).lines();
+    while let Ok(Some(line)) = lines.next_line().await {
+        if let Some(t) = pts_from_line(&line) {
+            let _ = tx.send(t);
+            times.push(t);
+        }
+    }
+    times
 }
 async fn run_capture(cmd: &Path, args: &[String], name: &str) -> Result<String, AnalyzeError> {
     let out = tool_command(cmd)
@@ -394,6 +365,14 @@ mod tests {
             frame_step: 0,
             frames,
         }
+    }
+    #[test]
+    fn pts_from_line_parses_showinfo() {
+        let line =
+            "[Parsed_showinfo_0 @ 0x55] n:   0 pts:      0 pts_time:0       duration:     0.04";
+        assert_eq!(pts_from_line(line), Some(0.0));
+        assert_eq!(pts_from_line("n: 3 pts: 1200 pts_time:12.5 x"), Some(12.5));
+        assert_eq!(pts_from_line("garbage"), None);
     }
     #[test]
     fn target_size_keeps_aspect_and_bounds() {
