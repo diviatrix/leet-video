@@ -356,14 +356,20 @@ an already running stream resumes its session.
 
 Speech recognition builds a text transcript of the session so clips can be cut
 by text. Two recognition paths, chosen in Settings → Voice ("Speech
-recognition"): **Local (on-device)** — whisper.cpp engine inside the app, CPU
-inference with a downloaded GGML model from the catalog (Settings → Voice);
-**AI backend** — the configured AI inference backend with a transcription
-model (Settings → AI; `openai` or `custom` providers). Off by default.
+recognition"): **Local (on-device)** — speech recognition inside the app, CPU
+inference with a downloaded model from the catalog (Settings → Voice):
+whisper.cpp for the Whisper family, sherpa-onnx for the Parakeet, Paraformer
+and Qwen3-ASR families; **AI backend** — the configured AI inference backend
+with a transcription model (Settings → AI; `openai` or `custom` providers).
+Off by default.
 
-Local models: catalog of popular whisper models (tiny/base/small/medium,
-multilingual and English-only) downloadable into `models/` in the tracker dir
-with progress; the selected model runs fully offline afterwards.
+Local models: a catalog across four families — Whisper (tiny…large-v3,
+multilingual and English-only), Parakeet TDT 0.6B (English), Paraformer
+bilingual (Chinese/English), Qwen3-ASR 0.6B (multilingual) — downloadable into
+`models/` in the tracker dir with progress; the selected model runs fully
+offline afterwards. Recognition languages are model-defined: Whisper and
+Qwen3-ASR are multilingual, Parakeet is English, Paraformer is
+Chinese/English.
 
 The transcription language is chosen per run in the Transcript tab (default
 from Settings → Voice); `auto` detects it. Progress is reported per stage:

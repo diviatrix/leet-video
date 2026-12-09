@@ -100,6 +100,7 @@ export interface SttConfig {
 export interface SttModelStatus {
   id: string;
   name: string;
+  family: string;
   filename: string;
   size_mb: number;
   downloaded: boolean;

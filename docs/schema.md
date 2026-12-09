@@ -121,6 +121,11 @@ Windows — `%APPDATA%\stream-tracker\config.json`.
 | `ai.api_key` | string | API key (`openai`, `claude`, `openrouter`, `custom`); stored locally only, never logged |
 | `ai.model` | string | chat/vision model name |
 | `ai.transcribe_model` | string | audio transcription model name (`openai`, `custom` only; other providers have no transcription endpoint) |
+| `stt.engine` | string | speech recognition engine: `none` (default) \| `local` — on-device (whisper.cpp / sherpa-onnx) \| `ai` — the AI backend |
+| `stt.model` | string | local model catalog id (see section 4 → "Local speech models") |
+| `stt.language` | string | default transcription language code or `auto` (default) |
+| `data.dir` | string | session data directory; empty (default) = `<Documents>/stream-tracker` |
+| `data.same_as_records` | bool | keep session JSON next to recordings (default `true`); stream sessions always use `data.dir` |
 | `timeline.style` | string | heatmap drawing style: `bars` (default) \| `curve` \| `filled` |
 | `timeline.opacity` | int | heatmap opacity, 0..=100 (default `100`); overlapping types mix colors |
 | `timeline.color_flags` | string | marker/flag color, `#rrggbb` (default `#ef4444`) |
@@ -410,9 +415,9 @@ editor's stale copy**, samples missing from disk are kept.
 ## 4. Transcript — `<stem>.transcript.json`
 
 Speech recognition result for a session (see behavior.md → "Text Timeline").
-Produced by the Transcribe job from the session video — via the local
-whisper.cpp engine or the AI inference backend; consumed by the transcript
-panel in the editor. Segment sources: `segments[]` from the recognition engine
+Produced by the Transcribe job from the session video — via the local engines
+(whisper.cpp / sherpa-onnx) or the AI inference backend; consumed by the
+transcript panel in the editor. Segment sources: `segments[]` from the recognition engine
 with chunk offsets applied (10-minute chunks).
 
 ```json
@@ -514,3 +519,19 @@ to the video, fully rewritten on every generation.
 | `items[].score` | float | Final score, 0..=1: AI score when verified, otherwise signal score. |
 | `items[].reason` | string | Short human-readable reason (AI text or generated signal summary). |
 | `items[].sources` | string[] | Contributing signals: `dynamics`, `speech`, `marker`, `ai`. |
+
+### Local speech models
+
+Downloaded models live in `models/` inside the tracker dir
+(`<Documents>/stream-tracker/models`). Layout depends on the engine family of
+the catalog entry:
+
+| Family | Engine | Layout |
+| --- | --- | --- |
+| `whisper` | whisper.cpp | single GGML file `models/<filename>` |
+| `parakeet`, `paraformer` | sherpa-onnx | directory `models/<id>/` with ONNX graphs + `tokens.txt` |
+| `qwen3` | sherpa-onnx | directory `models/<id>/` with ONNX graphs + `tokenizer/` (vocab/merges/config) |
+
+A model counts as downloaded only when **all** files of its catalog entry are
+present. Downloads go through the shared downloader (`.part` + rename,
+retries); the catalog stores file names, sizes and HTTPS URLs per entry.

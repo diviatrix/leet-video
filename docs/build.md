@@ -35,6 +35,17 @@ required: `cargo build --release --package stream-tracker-app --features custom-
 Without the feature the WebView loads devUrl instead of embedded assets — a
 white screen.
 
+### C++ ABI (Linux)
+
+All C++ in the build must use the old libstdc++ ABI
+(`_GLIBCXX_USE_CXX11_ABI=0`). The prebuilt sherpa-onnx/onnxruntime archives are
+old-ABI, while whisper.cpp is compiled from source; mixing regex/string COMDATs
+from both ABIs in one binary corrupts the heap (crash in onnxruntime device
+discovery). `.cargo/config.toml` sets `CXXFLAGS` when it is not already set; if
+your environment defines `CXXFLAGS` (e.g. makepkg), append
+`-D_GLIBCXX_USE_CXX11_ABI=0` yourself — the Arch PKGBUILD does this in
+`build()`.
+
 ## Versioning
 
 The single source of the app version is `Cargo.toml` → `[workspace.package]

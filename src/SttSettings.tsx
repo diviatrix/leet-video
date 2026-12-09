@@ -116,6 +116,7 @@ export default function SttSettings({ t, stt, onChange }: Props) {
                     onChange={() => onChange({ ...stt, model: m.id })}
                   />
                   <span>{m.name}</span>
+                  <span className="dim">{m.family}</span>
                   <span className="dim">≈ {m.size_mb} MB</span>
                 </label>
                 {m.id in progress ? (

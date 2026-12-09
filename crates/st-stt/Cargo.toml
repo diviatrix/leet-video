@@ -3,13 +3,18 @@ name = "st-stt"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "stream-tracker local speech recognition (whisper.cpp)"
+description = "stream-tracker local speech recognition (whisper.cpp, sherpa-onnx)"
 
 [lib]
 name = "st_stt"
 path = "src/lib.rs"
 
+[features]
+default = ["sherpa"]
+sherpa = ["dep:sherpa-onnx"]
+
 [dependencies]
 st-core = { path = "../st-core" }
 thiserror = "2"
 whisper-rs = "0.16"
+sherpa-onnx = { version = "2.0.4", optional = true }

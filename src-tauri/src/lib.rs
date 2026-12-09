@@ -220,19 +220,18 @@ async fn transcribe(
         st_core::SttEngine::Ai => Some(st_ai::AiClient::new(settings.ai.clone()).map_err(err)?),
         _ => None,
     };
-    let model_path = match engine {
+    let local_model = match engine {
         st_core::SttEngine::Local => {
             let model = st_stt::catalog::model_by_id(&settings.stt.model)
                 .ok_or_else(|| format!("unknown model: {}", settings.stt.model))?;
             let dir = st_core::models_dir().map_err(err)?;
-            let p = dir.join(model.filename);
-            if !p.is_file() {
+            if !st_stt::catalog::is_installed(&dir, model) {
                 return Err(format!(
                     "model not downloaded: {} (Settings → Voice)",
                     model.name
                 ));
             }
-            Some(p)
+            Some((model, dir))
         }
         _ => None,
     };
@@ -306,12 +305,13 @@ async fn transcribe(
                 .map_err(err)?
                 .segments
         } else {
-            let model_path = model_path.clone().unwrap();
+            let (model, models_dir) = local_model.clone().unwrap();
             let chunk_path = chunk_wav.clone();
             let language = language.clone();
             tauri::async_runtime::spawn_blocking(move || {
                 st_stt::transcribe(
-                    &model_path,
+                    model,
+                    &models_dir,
                     &chunk_path,
                     st_stt::default_threads(),
                     &language,
@@ -345,6 +345,7 @@ fn load_transcript(timeline: String) -> Result<Option<st_core::TranscriptFile>, 
 struct SttModelStatus {
     id: String,
     name: String,
+    family: String,
     filename: String,
     size_mb: u32,
     downloaded: bool,
@@ -358,9 +359,10 @@ fn stt_models() -> Result<Vec<SttModelStatus>, String> {
         .map(|m| SttModelStatus {
             id: m.id.to_string(),
             name: m.name.to_string(),
-            filename: m.filename.to_string(),
-            size_mb: m.size_mb,
-            downloaded: dir.join(m.filename).is_file(),
+            family: m.family.label().to_string(),
+            filename: m.files[0].name.to_string(),
+            size_mb: m.total_size_mb(),
+            downloaded: st_stt::catalog::is_installed(&dir, m),
         })
         .collect())
 }
@@ -377,37 +379,44 @@ async fn stt_download(app: AppHandle, id: String) -> Result<String, String> {
     let model = st_stt::catalog::model_by_id(&id).ok_or_else(|| format!("unknown model: {id}"))?;
     let dir = st_core::models_dir().map_err(err)?;
     std::fs::create_dir_all(&dir).map_err(err)?;
-    let dest = dir.join(model.filename);
-    if dest.is_file() {
-        return Ok(dest.to_string_lossy().into_owned());
+    let total_all: u64 = model.files.iter().map(|f| f.size_mb as u64).sum::<u64>() * 1_000_000;
+    let mut done_all: u64 = 0;
+    let mut last_dest = dir.clone();
+    for f in model.files {
+        let dest = st_stt::catalog::file_path(&dir, model, f);
+        if let Some(parent) = dest.parent() {
+            std::fs::create_dir_all(parent).map_err(err)?;
+        }
+        if dest.is_file() {
+            done_all += f.size_mb as u64 * 1_000_000;
+            last_dest = dest;
+            continue;
+        }
+        let emit_app = app.clone();
+        let emit_id = id.clone();
+        let base = done_all;
+        downloader::download(f.url, &dest, move |p| {
+            let _ = emit_app.emit(
+                "stt-download",
+                SttDownloadProgress {
+                    id: emit_id.clone(),
+                    received: base + p.received,
+                    total: total_all,
+                },
+            );
+        })
+        .await?;
+        done_all += f.size_mb as u64 * 1_000_000;
+        last_dest = dest;
     }
-    let tmp = dir.join(format!("{}.part", model.filename));
-    let _ = std::fs::remove_file(&tmp);
-    let emit_id = id.clone();
-    let emit_app = app.clone();
-    downloader::download(model.url, &dest, move |p| {
-        let _ = emit_app.emit(
-            "stt-download",
-            SttDownloadProgress {
-                id: emit_id.clone(),
-                received: p.received,
-                total: p.total,
-            },
-        );
-    })
-    .await?;
-    Ok(dest.to_string_lossy().into_owned())
+    Ok(last_dest.to_string_lossy().into_owned())
 }
 
 #[tauri::command]
 fn stt_delete(id: String) -> Result<(), String> {
     let model = st_stt::catalog::model_by_id(&id).ok_or_else(|| format!("unknown model: {id}"))?;
     let dir = st_core::models_dir().map_err(err)?;
-    let path = dir.join(model.filename);
-    if path.is_file() {
-        std::fs::remove_file(path).map_err(err)?;
-    }
-    Ok(())
+    st_stt::catalog::remove(&dir, model).map_err(err)
 }
 #[tauri::command]
 async fn pick_file(kind: String) -> Result<Option<String>, String> {

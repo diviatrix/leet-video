@@ -60,6 +60,7 @@ build() {
   CFLAGS="${CFLAGS//-flto=auto/}"
   CXXFLAGS="${CXXFLAGS//-flto=auto/}"
   LDFLAGS="${LDFLAGS//-flto=auto/}"
+  CXXFLAGS="$CXXFLAGS -D_GLIBCXX_USE_CXX11_ABI=0"
   export CFLAGS CXXFLAGS LDFLAGS
   cd "$_repo_root"
   node scripts/build-frontend.mjs
