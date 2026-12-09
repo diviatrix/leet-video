@@ -43,7 +43,9 @@ big features or feature packs (for example LLM video analysis, audio LLM
 analysis with text-edited timeline crops); **z** — bumped before every push.
 `tauri.conf.json` intentionally has no `version` field — Tauri reads the
 version from `Cargo.toml`; the build scripts and the Arch `pkgver()` derive
-from the same value. The app shows its version in the Help window.
+from the same value. The app shows its version in the Help window. Bump the
+version only with `./scripts/bump-version.sh x|y|z` (`--dry-run` to preview) —
+never by editing `Cargo.toml` by hand.
 
 ## Quick local builds (single platform)
 
