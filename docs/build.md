@@ -35,20 +35,35 @@ required: `cargo build --release --package stream-tracker-app --features custom-
 Without the feature the WebView loads devUrl instead of embedded assets — a
 white screen.
 
+## Quick local builds (single platform)
+
+On a machine with the toolchain installed no Docker is needed — each platform
+has its own script with environment checks (shared steps live in
+`scripts/build-lib.sh`: npm, frontend, plugin fetch, packing):
+
+```bash
+./scripts/build-linux.sh    # AppImage + deb
+./scripts/build-arch.sh     # pacman package (+ install.sh)
+./scripts/build-windows.sh  # NSIS installer (cargo-xwin cross-build)
+```
+
+Each script builds only its platform into its own `CARGO_TARGET_DIR`, packs
+the same tarballs as the release pipeline (table below) into `build/`, and
+prints status lines only — step logs are in `target/build-logs/`. A missing
+tool fails fast with the tool name.
+
 ## Release builds (all platforms)
 
 ```bash
 ./scripts/build-release.sh
 ```
 
-Builds every platform every time: Linux (AppImage + deb), Arch (makepkg),
-Windows (NSIS, cargo-xwin cross-build) — **in parallel**, each with its own
-`CARGO_TARGET_DIR` (`target/build-linux`, `target/build-arch`,
+The CI orchestrator: shared prep once (npm, frontend), then the three platform
+scripts above run **in parallel** with `ST_SKIP_NPM`/`ST_SKIP_FRONTEND` set,
+each with its own `CARGO_TARGET_DIR` (`target/build-linux`, `target/build-arch`,
 `target/build-win`), so the steps never invalidate each other's caches. Step
-logs are in `target/build-logs/`. The frontend is built once per invocation
-through a lock (`scripts/build-frontend.mjs`) shared by all steps. Release
-profile uses thin LTO (fast links, small binary). Artifacts go to `build/` in
-the repository root:
+logs are in `target/build-logs/`. Release profile uses thin LTO (fast links,
+small binary). Artifacts go to `build/` in the repository root:
 
 | File | Content |
 |---|---|
