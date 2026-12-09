@@ -944,3 +944,9 @@ button.rec {
   align-items: center;
   gap: var(--sp-2);
 }
+
+.work-progress {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+}

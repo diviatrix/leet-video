@@ -1,3 +1,4 @@
+mod downloader;
 mod tracker;
 use serde::Serialize;
 use st_core::{
@@ -380,40 +381,20 @@ async fn stt_download(app: AppHandle, id: String) -> Result<String, String> {
         return Ok(dest.to_string_lossy().into_owned());
     }
     let tmp = dir.join(format!("{}.part", model.filename));
-    let mut resp = reqwest::get(model.url).await.map_err(err)?;
-    if !resp.status().is_success() {
-        return Err(format!("download failed: {}", resp.status()));
-    }
-    let total = resp.content_length().unwrap_or(0);
-    let mut file = std::fs::File::create(&tmp).map_err(err)?;
-    let mut received: u64 = 0;
-    let mut last_emit = std::time::Instant::now();
-    use std::io::Write as _;
-    while let Some(chunk) = resp.chunk().await.map_err(err)? {
-        file.write_all(&chunk).map_err(err)?;
-        received += chunk.len() as u64;
-        if last_emit.elapsed().as_millis() >= 200 {
-            let _ = app.emit(
-                "stt-download",
-                SttDownloadProgress {
-                    id: id.clone(),
-                    received,
-                    total,
-                },
-            );
-            last_emit = std::time::Instant::now();
-        }
-    }
-    drop(file);
-    std::fs::rename(&tmp, &dest).map_err(err)?;
-    let _ = app.emit(
-        "stt-download",
-        SttDownloadProgress {
-            id: id.clone(),
-            received,
-            total,
-        },
-    );
+    let _ = std::fs::remove_file(&tmp);
+    let emit_id = id.clone();
+    let emit_app = app.clone();
+    downloader::download(model.url, &dest, move |p| {
+        let _ = emit_app.emit(
+            "stt-download",
+            SttDownloadProgress {
+                id: emit_id.clone(),
+                received: p.received,
+                total: p.total,
+            },
+        );
+    })
+    .await?;
     Ok(dest.to_string_lossy().into_owned())
 }
 
@@ -661,7 +642,7 @@ async fn render_clips_inner(
                 args: Vec::new(),
             },
         );
-        let path = download_ffmpeg().await?;
+        let path = download_ffmpeg(app.clone()).await?;
         let _ = app.emit(
             "tracker-notice",
             Notice {
@@ -860,10 +841,10 @@ fn find_file(dir: &Path, name: &str) -> Option<PathBuf> {
     None
 }
 #[tauri::command]
-async fn install_ffmpeg() -> Result<String, String> {
-    download_ffmpeg().await
+async fn install_ffmpeg(app: AppHandle) -> Result<String, String> {
+    download_ffmpeg(app).await
 }
-async fn download_ffmpeg() -> Result<String, String> {
+async fn download_ffmpeg(app: AppHandle) -> Result<String, String> {
     let dir = st_core::app_data_dir().map_err(err)?.join("ffmpeg");
     std::fs::create_dir_all(&dir).map_err(err)?;
     let (archive, bins, mirrors): (&str, &[&str], &[&str]) = if cfg!(windows) {
@@ -884,23 +865,12 @@ async fn download_ffmpeg() -> Result<String, String> {
     let dir_s = dir.to_string_lossy().into_owned();
     let mut errors: Vec<String> = Vec::new();
     for url in mirrors {
-        let curl = run_tool(
-            "curl",
-            &[
-                "-fsSL".into(),
-                "--retry".into(),
-                "3".into(),
-                "--retry-delay".into(),
-                "2".into(),
-                "--connect-timeout".into(),
-                "20".into(),
-                "-o".into(),
-                archive_s.clone(),
-                (*url).into(),
-            ],
-        )
+        let emit_app = app.clone();
+        let downloaded = downloader::download(url, &archive_path, move |p| {
+            let _ = emit_app.emit("ffmpeg-download", p);
+        })
         .await;
-        let extracted = match curl {
+        let extracted = match downloaded {
             Ok(()) => {
                 run_tool(
                     "tar",
@@ -1023,7 +993,7 @@ async fn dynamic_process_inner(
         return Ok(cached);
     }
     if cfg!(windows) && (st_export::find_ffmpeg().is_err() || st_export::find_ffprobe().is_err()) {
-        download_ffmpeg().await?;
+        download_ffmpeg(app.clone()).await?;
     }
     let ffmpeg = st_export::find_ffmpeg().map_err(|e| e.to_string())?;
     let ffprobe = st_export::find_ffprobe().map_err(|e| e.to_string())?;

@@ -3,6 +3,7 @@ import { listen } from "@tauri-apps/api/event";
 import { api } from "./api";
 import type { TFn } from "./i18n";
 import { LANGUAGES } from "./languages";
+import WorkProgress from "./WorkProgress";
 import { fmtShort } from "./time";
 import type { TranscriptFile } from "./types";
 
@@ -93,12 +94,7 @@ export default function TranscriptPanel({
               </select>
             </label>
           </div>
-          {stage && (
-            <div className="form-row">
-              <span className="dim">{stageLabel}</span>
-              <progress className="progress-bar" value={stage.percent} max={100} />
-            </div>
-          )}
+          {stage && <WorkProgress label={stageLabel ?? ""} value={stage.percent} />}
         </>
       ) : (
         <div className="dim">{t("transcript.open_video")}</div>

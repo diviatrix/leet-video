@@ -3,6 +3,7 @@ import { listen } from "@tauri-apps/api/event";
 import { api } from "./api";
 import type { TFn } from "./i18n";
 import { LANGUAGES } from "./languages";
+import WorkProgress from "./WorkProgress";
 import type { SttConfig, SttEngine, SttModelStatus } from "./types";
 
 interface Props {
@@ -118,7 +119,7 @@ export default function SttSettings({ t, stt, onChange }: Props) {
                   <span className="dim">≈ {m.size_mb} MB</span>
                 </label>
                 {m.id in progress ? (
-                  <progress className="progress-bar" value={progress[m.id]} max={100} />
+                  <WorkProgress label={`${progress[m.id]}%`} value={progress[m.id]} />
                 ) : m.downloaded ? (
                   <button type="button" onClick={() => remove(m.id)}>
                     {t("voice.delete")}

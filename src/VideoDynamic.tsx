@@ -1,5 +1,6 @@
 import type { TFn } from "./i18n";
 import type { DynSample, DynamicProgress } from "./types";
+import WorkProgress from "./WorkProgress";
 interface Props {
   t: TFn;
   samples: DynSample[];
@@ -29,11 +30,8 @@ export default function VideoDynamic({
       <p className="dim">{t("dynamic.subtitle")}</p>
       {processing ? (
         <>
-          <progress className="progress-bar" value={pct} max={100} />
+          <WorkProgress label={`${t("dynamic.processing", pct)} · ${stageLabel}`} value={pct} />
           <div className="form-row">
-            <span className="dim">
-              {t("dynamic.processing", pct)} · {stageLabel}
-            </span>
             <button type="button" onClick={onCancel}>
               {t("dynamic.cancel")}
             </button>
