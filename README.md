@@ -70,6 +70,9 @@ Download the latest build for your platform from the [**Releases**](https://gith
 ## Usage
 
 1. **Launch** Stream Tracker (runs in the system tray) and OBS Studio.
+
+   > **Connect to OBS:** In OBS, open **Tools → WebSocket Server Settings** and make sure the WebSocket server is enabled (on by default in OBS 28+). Note the port (4455 by default) and set a password if you like. Enter the same host, port, and password in Stream Tracker (**Settings → OBS Connection**). If no password is set in OBS, leave it empty.
+
 2. **Start streaming or recording** in OBS — Stream Tracker connects automatically and saves an event file alongside your video.
 3. **Flag moments** during gameplay using your configured hotkeys.
 4. **Open your VOD** in the editor (**Open video**) to inspect flag markers, the activity heatmaps, and clip boundaries.
