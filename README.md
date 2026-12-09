@@ -5,7 +5,7 @@
 **A lightweight OBS Studio companion for marking moments and cutting highlights in minutes.**
 
 [![Release](https://img.shields.io/github/v/release/diviatrix/stream-tracker?style=flat-square)](https://github.com/diviatrix/stream-tracker/releases)
-[![License: PolyForm Noncommercial](https://img.shields.io/badge/License-PolyForm%20Noncommercial-orange.svg?style=flat-square)](LICENSE)
+[![License: Noncommercial](https://img.shields.io/badge/License-Custom%20Noncommercial-orange.svg?style=flat-square)](LICENSE)
 [![Platform](https://img.shields.io/badge/Platform-Windows%20%7C%20Linux-lightgrey?style=flat-square)](#installation)
 [![OBS Studio](https://img.shields.io/badge/OBS%20Studio-28%2B-302E31?style=flat-square&logo=obsstudio&logoColor=white)](https://obsproject.com/)
 
@@ -115,5 +115,5 @@ All options are available in the in-app **Settings** menu:
 
 - **Building from source:** See [docs/build.md](docs/build.md).
 - **Documentation:** Architecture, JSON schemas, and behavior specs are in [`docs/`](docs/README.md).
-- **License:** Distributed under the [PolyForm Noncommercial License 1.0.0](LICENSE). Commercial use requires explicit written permission from the creator.
+- **License:** Distributed under the [Stream Tracker Noncommercial License 1.0](LICENSE). Anyone may copy, fork, and modify the repository for personal, educational, research, and non-profit use. Commercial use of the code is prohibited, and the code must never become part of a paid or commercial product in original or modified form, unless the creator grants an explicit written commercial license. Third-party modules remain under their respective licenses.
 

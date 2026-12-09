@@ -1,65 +1,74 @@
-Copyright (c) 2026 diviatrix
+Stream Tracker Noncommercial License 1.0
 
-PolyForm Noncommercial License 1.0.0
+Copyright (c) 2026 diviatrix (the "Creator")
 
-https://polyformproject.org/licenses/noncommercial/1.0.0
+Definitions
 
-Acceptance
+"Software" means the contents of this repository as released by the Creator:
+source code, object code, documentation, build scripts, configuration, and
+assets.
 
-In order to get any license under these terms, you must agree to them as both strict obligations and conditions to all your licenses.
+"Derivative Work" means any work based on the Software: a fork, modification,
+adaptation, port, translation, compilation, or the Software or any part of it
+incorporated into a larger work.
 
-Copyright License
+"Commercial Use" means any use of the Software or a Derivative Work that
+directly or indirectly generates revenue or commercial advantage, including
+but not limited to: selling, licensing, or sublicensing them; offering them as
+part of any paid product or service; incorporating them, in whole or in part,
+into any paid, commercial, or revenue-generating product or service; producing
+paid work with them; or using them in any business activity.
 
-The licensor grants you a copyright license for the software to do everything you might do with the software that would otherwise infringe the licensor's copyright in it for any permitted purpose. However, you may only distribute the software according to Distribution License and make changes or new works based on the software according to Changes and New Works License.
+"Personal Use" means any use that is not Commercial Use: personal,
+educational, research, and non-profit use.
 
-Distribution License
+Grant
 
-The licensor grants you an additional copyright license to distribute copies of the software. Your license to distribute covers distributing the software with changes and new works permitted by Changes and New Works License.
+Subject to the terms of this license, the Creator grants you a worldwide,
+royalty-free, non-exclusive license to use, copy, fork, modify, and
+redistribute the Software and Derivative Works for Personal Use only.
 
-Notices
+Conditions
 
-You must ensure that anyone who gets a copy of any part of the software from you also gets a copy of these terms or the URL for them above, as well as copies of any plain-text lines beginning with Required Notice: that the licensor provided with the software. For example:
+1. Every copy of the Software or a Derivative Work, in source or binary form,
+   must include this license text and the copyright notice.
+2. Derivative Works must be licensed under this license only. You may not
+   grant broader rights to the Software or any Derivative Work than this
+   license grants you.
 
-Required Notice: Copyright Yoyodyne, Inc. (http://example.com)
+Restrictions
 
-Changes and New Works License
+1. Commercial Use of the Software or any Derivative Work is prohibited without
+   a separate written commercial license signed by the Creator.
+2. The Software or any Derivative Work must never become, in whole or in part,
+   a component of any paid or commercial product or service — in original,
+   modified, or otherwise changed form, whether distributed or not.
 
-The licensor grants you an additional copyright license to make changes and new works based on the software for any permitted purpose.
+Commercial licensing
 
-Patent License
+Commercial rights are granted only under a separate written license agreement
+with the Creator. Contact: https://github.com/diviatrix
 
-The licensor grants you a patent license for the software that covers patent claims the licensor can license, or becomes able to license, that you would infringe by using the software.
+Third-party components
 
-Noncommercial Purposes
+The Software includes and depends on third-party modules and libraries
+(including GStreamer plugins, FFmpeg, Rust crates, and npm packages). All
+rights in those components are owned by their respective license holders and
+remain governed by their own licenses. This license applies only to the
+original work in this repository.
 
-Any noncommercial purpose is a permitted purpose.
+No trademark, brand, or logo rights are granted by this license.
 
-Personal Uses
+No warranty
 
-Personal use for research, experiment, and testing for the benefit of public knowledge, personal study, private entertainment, hobby projects, amateur pursuits, or religious observance, without any anticipated commercial application, is use for a permitted purpose.
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+CREATOR BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN
+ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
+WITH THE SOFTWARE OR ITS USE.
 
-Noncommercial Organizations
+Termination
 
-Use by any charitable organization, educational institution, public research organization, public safety or health organization, environmental protection organization, or government institution is use for a permitted purpose regardless of the source of funding or obligations resulting from the funding.
-
-Fair Use
-
-You may have "fair use" rights for the software under the law. These terms do not limit them.
-
-No Other Rights
-
-These terms do not allow you to sublicense or transfer any of your licenses to anyone else, or prevent the licensor from granting licenses to anyone else. These terms do not imply any other licenses.
-
-Patent Defense
-
-If you make any written claim that the software infringes or contributes to infringement of any patent, your patent license for the software granted under these terms ends immediately. If your company makes such a claim, your patent license ends immediately for work on behalf of your company.
-
-Violations
-
-The first time you are notified in writing that you have violated any of these terms, or do anything with the software not covered by your licenses, your licenses can continue or come back as long as you fix the violation within 32 days of the notice. If you do not do so, your licenses end immediately.
-
-If you violate these terms by bringing a patent claim described in Patent Defense in court, your license ends immediately.
-
-No Liability
-
-As far as the law allows, the software comes as is, without any warranty or condition, and the licensor will not be liable to you for any damages arising out of these terms or the use or nature of the software, under any kind of legal claim.
+This license terminates automatically if you violate its terms. It is
+reinstated only by a written statement from the Creator.
