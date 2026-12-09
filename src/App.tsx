@@ -46,7 +46,12 @@ export default function App() {
   const [rendering, setRendering] = useState(false);
   const [renderProgress, setRenderProgress] = useState<RenderProgress | null>(null);
   const [renderReport, setRenderReport] = useState<RenderReport | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [notice, setNoticeRaw] = useState<string | null>(null);
+  const trackingNotice = useRef(false);
+  const setNotice = (text: string | null, tracking = false) => {
+    trackingNotice.current = tracking;
+    setNoticeRaw(text);
+  };
   const [timelineHeight, setTimelineHeight] = useState(() => {
     const saved = Number(localStorage.getItem("timelineHeight"));
     return Number.isFinite(saved) && saved >= 80 ? saved : 180;
@@ -101,7 +106,12 @@ export default function App() {
 
   useEffect(() => {
     const unsubs: Array<Promise<() => void>> = [
-      listen<TrackerStatus>("tracker-status", (e) => setStatus(e.payload)),
+      listen<TrackerStatus>("tracker-status", (e) => {
+        setStatus(e.payload);
+        if (!e.payload.recording && !e.payload.streaming && trackingNotice.current) {
+          setNotice(null);
+        }
+      }),
       listen<{ stem: string }>("timeline-updated", (e) => {
 
         const p = projectRef.current;
@@ -126,7 +136,10 @@ export default function App() {
       listen<DynamicProgress>("dynamic-progress", (e) => setDynProgress(e.payload)),
       listen<{ key: string; args: string[] }>("tracker-notice", (e) => {
         const { key, args } = e.payload;
-        setNotice(tRef.current(`notice.${key}`, ...args));
+        setNotice(
+          tRef.current(`notice.${key}`, ...args),
+          key === "recording_started" || key === "stream_started",
+        );
         // Desktop notification when tracking (record/stream) starts.
         if (key === "recording_started" || key === "stream_started") {
           void api
