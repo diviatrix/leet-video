@@ -20,6 +20,7 @@ chrono.workspace = true
 uuid.workspace = true
 rfd = "0.15"
 st-core.workspace = true
+st-ai.workspace = true
 st-obs.workspace = true
 st-hotkeys.workspace = true
 st-export.workspace = true

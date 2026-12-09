@@ -88,6 +88,13 @@ Windows — `%APPDATA%\stream-tracker\config.json`.
     "color_apm": "#38bdf8",
     "color_mic": "#fb923c",
     "color_dyn": "#a78bfa"
+  },
+  "ai": {
+    "provider": "none",
+    "base_url": "",
+    "api_key": "",
+    "model": "",
+    "transcribe_model": ""
   }
 }
 ```
@@ -109,6 +116,11 @@ Windows — `%APPDATA%\stream-tracker\config.json`.
 | `deps` | object | dependency handling; `deps.ffmpeg_prompt` (bool) — ask at startup to download FFmpeg when it is missing (default `true`; set to `false` when the user declines) |
 | `ui.language` | string | interface language: `en` (default) \| `ru` |
 | `window.close_behavior` | string | what the window close button does: `hide_to_tray` (default; the tracker keeps running in the background) \| `close` (quit the app) |
+| `ai.provider` | string | AI inference backend: `none` (default) — AI off \| `openai` — OpenAI-compatible API (ChatGPT, OpenRouter, LocalAI, whisper.cpp server) \| `ollama` — local Ollama |
+| `ai.base_url` | string | API base URL including the version segment where the provider has one: `https://api.openai.com/v1` (openai) \| `http://localhost:11434` (ollama) |
+| `ai.api_key` | string | API key for the provider; stored locally only, never logged |
+| `ai.model` | string | chat/vision model name |
+| `ai.transcribe_model` | string | audio transcription model name (`openai` provider only; ollama has no transcription endpoint) |
 | `timeline.style` | string | heatmap drawing style: `bars` (default) \| `curve` \| `filled` |
 | `timeline.opacity` | int | heatmap opacity, 0..=100 (default `100`); overlapping types mix colors |
 | `timeline.color_flags` | string | marker/flag color, `#rrggbb` (default `#ef4444`) |

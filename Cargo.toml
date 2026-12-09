@@ -2,6 +2,7 @@
 resolver = "2"
 members = [
     "crates/st-core",
+    "crates/st-ai",
     "crates/st-obs",
     "crates/st-hotkeys",
     "crates/st-export",
@@ -17,6 +18,7 @@ license = "LicenseRef-Stream-Tracker-Noncommercial-1.0"
 
 [workspace.dependencies]
 st-core = { path = "crates/st-core" }
+st-ai = { path = "crates/st-ai" }
 st-obs = { path = "crates/st-obs" }
 st-hotkeys = { path = "crates/st-hotkeys" }
 st-export = { path = "crates/st-export" }

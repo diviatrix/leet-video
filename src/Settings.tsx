@@ -4,6 +4,7 @@ import ApmSettings from "./ApmSettings";
 import MicSettings from "./MicSettings";
 import type { TFn } from "./i18n";
 import type {
+  AiConfig,
   ApmConfig,
   CloseBehavior,
   Config,
@@ -58,13 +59,14 @@ interface Props {
 
 export default function Settings({ t, config, onClose }: Props) {
   const [draft, setDraft] = useState<Config>(() => JSON.parse(JSON.stringify(config)));
-  const [tab, setTab] = useState<"general" | "flags" | "apm" | "mic" | "dynamic" | "timeline">("general");
+  const [tab, setTab] = useState<"general" | "flags" | "apm" | "mic" | "dynamic" | "timeline" | "ai">("general");
   const [deps, setDeps] = useState<DepsStatus | null>(null);
   const [depsBusy, setDepsBusy] = useState(false);
   const [depsInstalled, setDepsInstalled] = useState<string | null>(null);
   const [depsError, setDepsError] = useState<string | null>(null);
   const [capturing, setCapturing] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [aiResult, setAiResult] = useState<string | null>(null);
 
   useEffect(() => {
     if (!capturing) return;
@@ -201,6 +203,9 @@ export default function Settings({ t, config, onClose }: Props) {
             onClick={() => setTab("timeline")}
           >
             {t("settings.tab_timeline")}
+          </button>
+          <button className={tab === "ai" ? "tab active" : "tab"} onClick={() => setTab("ai")}>
+            {t("settings.tab_ai")}
           </button>
         </div>
 
@@ -396,6 +401,83 @@ export default function Settings({ t, config, onClose }: Props) {
               {depsError && <div className="bad">{t("help.install_failed", depsError)}</div>}
             </section>
           </>
+        )}
+
+        {tab === "ai" && (
+          <section>
+            <h3>{t("settings.ai")}</h3>
+            <div className="form-row">
+              <label>
+                {t("settings.ai_provider")}
+                <select
+                  value={draft.ai.provider}
+                  onChange={(e) =>
+                    setDraft({
+                      ...draft,
+                      ai: { ...draft.ai, provider: e.target.value as AiConfig["provider"] },
+                    })
+                  }
+                >
+                  <option value="none">{t("settings.ai_provider_none")}</option>
+                  <option value="openai">{t("settings.ai_provider_openai")}</option>
+                  <option value="ollama">{t("settings.ai_provider_ollama")}</option>
+                </select>
+              </label>
+            </div>
+            <div className="form-row">
+              <label>
+                {t("settings.ai_base_url")}
+                <input
+                  value={draft.ai.base_url}
+                  onChange={(e) => setDraft({ ...draft, ai: { ...draft.ai, base_url: e.target.value } })}
+                />
+              </label>
+            </div>
+            <div className="form-row">
+              <label>
+                {t("settings.ai_api_key")}
+                <input
+                  type="password"
+                  value={draft.ai.api_key}
+                  onChange={(e) => setDraft({ ...draft, ai: { ...draft.ai, api_key: e.target.value } })}
+                />
+              </label>
+            </div>
+            <div className="form-row">
+              <label>
+                {t("settings.ai_model")}
+                <input
+                  value={draft.ai.model}
+                  onChange={(e) => setDraft({ ...draft, ai: { ...draft.ai, model: e.target.value } })}
+                />
+              </label>
+            </div>
+            <div className="form-row">
+              <label>
+                {t("settings.ai_transcribe_model")}
+                <input
+                  value={draft.ai.transcribe_model}
+                  onChange={(e) =>
+                    setDraft({ ...draft, ai: { ...draft.ai, transcribe_model: e.target.value } })
+                  }
+                />
+              </label>
+            </div>
+            <div className="form-row">
+              <button
+                onClick={() => {
+                  setAiResult(null);
+                  api
+                    .aiCheck(draft.ai)
+                    .then((m) => setAiResult(t("settings.ai_check_ok", m)))
+                    .catch((e) => setAiResult(String(e)));
+                }}
+              >
+                {t("settings.ai_check")}
+              </button>
+              {aiResult && <span>{aiResult}</span>}
+            </div>
+          </section>
         )}
 
         {tab === "flags" && (

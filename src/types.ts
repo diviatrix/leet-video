@@ -105,6 +105,16 @@ export interface TimelineConfig {
   color_dyn: string;
 }
 
+export type AiProvider = "none" | "openai" | "ollama";
+
+export interface AiConfig {
+  provider: AiProvider;
+  base_url: string;
+  api_key: string;
+  model: string;
+  transcribe_model: string;
+}
+
 export interface Config {
   version: number;
   obs: ObsConfig;
@@ -117,6 +127,7 @@ export interface Config {
   ui: UiConfig;
   window: WindowConfig;
   timeline: TimelineConfig;
+  ai: AiConfig;
 }
 
 export type SourceKind = "recording" | "stream";

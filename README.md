@@ -33,6 +33,8 @@ Stream Tracker connects to OBS Studio and builds a timeline of your stream or re
 - **Fast Highlight Clipper** — Set in/out points (or snap around a marker), crop the frame if needed, and batch-render clips from 1000 kbps up to source bitrate.
 - **Unobtrusive Tray Mode** — Runs quietly in the system tray while you play; open the editor only when you're ready to cut.
 - **Bilingual UI** — Switch between English (default) and Russian in settings.
+- **Flags, Batteries Included** — A ready-made flag set out of the box (`🚩` Mark, `⭐` Highlight, `😂` Funny, `💀` Fail), full editing with hotkeys, and import/export of flag sets.
+- **Pluggable AI Inference** — Run a **local neural network** (Ollama) or plug in **third-party inference** — ChatGPT, OpenRouter, Claude, and any OpenAI-compatible API — with voice and image recognition support (configured in Settings → AI).
 
 ## 🔮 Plans
 
@@ -40,7 +42,6 @@ What's cooking for the next versions:
 
 - **🧠 AI Highlight Detection** — Neural networks will automatically find and highlight the best moments straight from the footage. The analysis runs in layers: first the existing signal sources — APM, microphone, and video dynamics — narrow down the candidates, then the original frames are analyzed on top of them to decide what genuinely is an action/highlight moment.
 - **📝 AI Text Timeline** — Speech recognition builds a full text timeline of your stream, so you can **edit and crop clips by text**: select a phrase — get the clip. Local processing by default — modern speech models run comfortably even on CPU, so your audio never has to leave your machine.
-- **🚩 Flags, Batteries Included** — A set of ready-made flag presets out of the box. And a choice of brains behind the AI features: run a **local neural network** or plug in **third-party inference** — ChatGPT, OpenRouter, Claude, and others — with voice and image recognition support.
 
 ## Installation
 

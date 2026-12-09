@@ -364,6 +364,29 @@ impl Default for UiConfig {
     }
 }
 
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum AiProvider {
+    #[default]
+    None,
+    Openai,
+    Ollama,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct AiConfig {
+    #[serde(default)]
+    pub provider: AiProvider,
+    #[serde(default)]
+    pub base_url: String,
+    #[serde(default)]
+    pub api_key: String,
+    #[serde(default)]
+    pub model: String,
+    #[serde(default)]
+    pub transcribe_model: String,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Config {
     pub version: u32,
@@ -391,6 +414,9 @@ pub struct Config {
 
     #[serde(default)]
     pub timeline: TimelineConfig,
+
+    #[serde(default)]
+    pub ai: AiConfig,
 }
 
 impl Default for Config {
@@ -407,6 +433,7 @@ impl Default for Config {
             ui: UiConfig::default(),
             window: WindowConfig::default(),
             timeline: TimelineConfig::default(),
+            ai: AiConfig::default(),
         }
     }
 }
@@ -942,6 +969,23 @@ mod tests {
         let back: Config = serde_json::from_str(&s).unwrap();
         assert_eq!(cfg, back);
         assert_eq!(cfg.flag("mark").unwrap().hotkey, "Ctrl+Alt+1");
+    }
+
+    #[test]
+    fn config_without_ai_gets_defaults() {
+        let json = serde_json::json!({
+            "version": 1,
+            "obs": {"host": "localhost", "port": 4455, "password": "x"},
+            "flags": [],
+            "export": {"dir": "", "codec": "h264", "quality": 100, "container": "mp4", "fast_copy": false}
+        });
+        let cfg: Config = serde_json::from_value(json).unwrap();
+        assert_eq!(cfg.ai, AiConfig::default());
+        assert_eq!(cfg.ai.provider, AiProvider::None);
+        assert_eq!(
+            serde_json::to_value(&cfg).unwrap()["ai"]["provider"],
+            "none"
+        );
     }
 
     #[test]

@@ -1,0 +1,14 @@
+[package]
+name = "st-ai"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+st-core = { path = "../st-core" }
+serde_json.workspace = true
+thiserror.workspace = true
+reqwest = { version = "0.12", default-features = false, features = ["json", "multipart", "native-tls"] }
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["rt", "macros"] }
