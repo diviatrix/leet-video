@@ -1,119 +1,87 @@
-
-
 export interface ObsConfig {
   host: string;
   port: number;
   password: string;
 }
-
 export interface FlagDef {
   id: string;
   name: string;
   emoji: string;
   hotkey: string;
 }
-
 export interface FlagSetFile {
   version: number;
   flags: FlagDef[];
 }
-
 export interface ExportConfig {
   dir: string;
   codec: "h264" | "h265";
-
   quality: number;
   container: "mp4" | "mkv";
   fast_copy: boolean;
 }
-
 export type ApmKeyProfile = "custom" | "fps" | "moba";
-
 export interface ApmConfig {
   keyboard: boolean;
   mouse: boolean;
-
   excluded_apps: string[];
   key_profile: ApmKeyProfile;
-
   keys: string[];
 }
-
 export interface MicConfig {
   enabled: boolean;
   device_id: string;
 }
-
 export type DynamicMode = "keyframes" | "every_nth";
-
 export interface DynamicConfig {
   auto: boolean;
   mode: DynamicMode;
-  /** frame step for mode "every_nth": 1..600 (1 = every frame) */
   stride: number;
-  /** long side of the comparison matrix, 8..128 */
   matrix_size: number;
 }
-
 export interface DepsConfig {
   ffmpeg_prompt: boolean;
 }
-
 export interface DynSample {
   t: number;
   d: number;
 }
-
 export interface DynamicStatus {
   processed: boolean;
   samples: DynSample[];
 }
-
 export interface DynamicProgress {
-  /** overall progress 0..=100 */
   percent: number;
-  /** "frames" = splitting video into frames, "analyze" = comparing frames */
   stage: "frames" | "analyze";
 }
-
 export interface AudioDevice {
   id: string;
   name: string;
 }
-
 export type Language = "en" | "ru";
-
 export interface UiConfig {
   language: Language;
 }
-
 export type CloseBehavior = "hide_to_tray" | "close";
-
 export interface WindowConfig {
   close_behavior: CloseBehavior;
 }
-
 export type TimelineStyle = "bars" | "curve" | "filled";
-
 export interface TimelineConfig {
   style: TimelineStyle;
-  /** heatmap opacity, percent 0..=100 */
   opacity: number;
   color_flags: string;
   color_apm: string;
   color_mic: string;
   color_dyn: string;
 }
-
 export type AiProvider = "none" | "openai" | "claude" | "openrouter" | "ollama" | "custom";
-
 export interface AiModel {
   id: string;
   name: string | null;
   price_in: string | null;
   price_out: string | null;
 }
-
 export interface AiConfig {
   provider: AiProvider;
   base_url: string;
@@ -121,7 +89,6 @@ export interface AiConfig {
   model: string;
   transcribe_model: string;
 }
-
 export interface Config {
   version: number;
   obs: ObsConfig;
@@ -136,16 +103,13 @@ export interface Config {
   timeline: TimelineConfig;
   ai: AiConfig;
 }
-
 export type SourceKind = "recording" | "stream";
-
 export interface SourceInfo {
   kind: SourceKind;
   video_file: string | null;
   stream_started_at: string | null;
   recording_started_at: string | null;
 }
-
 export interface Marker {
   id: string;
   t: number;
@@ -153,17 +117,14 @@ export interface Marker {
   note: string;
   updated: string;
 }
-
 export interface ApmSample {
   t: number;
   n: number;
 }
-
 export interface MicSample {
   t: number;
   l: number;
 }
-
 export interface Timeline {
   version: number;
   created: string;
@@ -172,14 +133,12 @@ export interface Timeline {
   apm: ApmSample[];
   mic: MicSample[];
 }
-
 export interface Crop {
   x: number;
   y: number;
   w: number;
   h: number;
 }
-
 export interface Clip {
   id: string;
   name: string;
@@ -189,12 +148,10 @@ export interface Clip {
   flag: string | null;
   enabled: boolean;
 }
-
 export interface ClipsFile {
   version: number;
   clips: Clip[];
 }
-
 export interface ProjectDto {
   video_path: string | null;
   timeline_path: string;
@@ -203,7 +160,6 @@ export interface ProjectDto {
   clips: ClipsFile | null;
   known_marker_ids: string[];
 }
-
 export interface TrackerStatus {
   obs_connected: boolean;
   recording: boolean;
@@ -212,17 +168,13 @@ export interface TrackerStatus {
   markers_written: number;
   hotkeys_active: boolean;
   hotkeys_supported: boolean;
-
   hotkeys_backend: string;
-
   apm_active: boolean;
-
   apm_actions: number;
   mic_active: boolean;
   mic_level: number;
   error: string | null;
 }
-
 export interface RenderProgress {
   clip_index: number;
   clip_count: number;
@@ -230,13 +182,11 @@ export interface RenderProgress {
   seconds_done: number;
   duration: number;
 }
-
 export interface RenderReport {
   outputs: string[];
   errors: [string, string][];
   cancelled: boolean;
 }
-
 export interface DepsStatus {
   ffmpeg: boolean;
   ffmpeg_path: string | null;

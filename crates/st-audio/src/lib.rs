@@ -1,32 +1,25 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::thread::JoinHandle;
-
 use tokio::sync::mpsc;
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AudioDevice {
     pub id: String,
     pub name: String,
 }
-
 #[derive(Debug, thiserror::Error)]
 pub enum AudioError {
     #[error("audio backend unavailable: {0}")]
     Backend(String),
-
     #[error("microphone not found: {0}")]
     DeviceNotFound(String),
-
     #[error("failed to open the microphone: {0}")]
     Open(String),
 }
-
 pub struct MicCapture {
     stop: Arc<AtomicBool>,
     join: Option<JoinHandle<()>>,
 }
-
 impl Drop for MicCapture {
     fn drop(&mut self) {
         self.stop.store(true, Ordering::Relaxed);
@@ -35,31 +28,25 @@ impl Drop for MicCapture {
         }
     }
 }
-
 pub struct PeakWindow {
     peak: f32,
 }
-
 impl PeakWindow {
     pub fn new() -> Self {
         Self { peak: 0.0 }
     }
-
     pub fn push(&mut self, v: f32) {
         self.peak = self.peak.max(v.abs());
     }
-
     pub fn take(&mut self) -> f32 {
         std::mem::take(&mut self.peak)
     }
 }
-
 impl Default for PeakWindow {
     fn default() -> Self {
         Self::new()
     }
 }
-
 pub fn start_capture(
     device_id: &str,
 ) -> Result<(MicCapture, mpsc::UnboundedReceiver<f32>), AudioError> {
@@ -84,28 +71,21 @@ pub fn start_capture(
         Err(_) => Err(AudioError::Backend("capture thread stopped".into())),
     }
 }
-
 #[cfg(target_os = "linux")]
 #[path = "platform/linux.rs"]
 mod platform;
-
 #[cfg(target_os = "windows")]
 #[path = "platform/windows.rs"]
 mod platform;
-
 #[cfg(not(any(target_os = "linux", target_os = "windows")))]
 mod platform {
+    use crate::{AudioDevice, AudioError};
     use std::sync::atomic::AtomicBool;
     use std::sync::mpsc::SyncSender;
-
     use tokio::sync::mpsc::UnboundedSender;
-
-    use crate::{AudioDevice, AudioError};
-
     pub fn list_devices() -> Vec<AudioDevice> {
         Vec::new()
     }
-
     pub(crate) fn capture_loop(
         _device_id: &str,
         _stop: &AtomicBool,
@@ -115,13 +95,10 @@ mod platform {
         let _ = ready.send(Err(AudioError::Backend("unsupported platform".to_string())));
     }
 }
-
 pub use platform::list_devices;
-
 #[cfg(test)]
 mod tests {
     use super::PeakWindow;
-
     #[test]
     fn peak_window_tracks_max_abs_and_resets() {
         let mut w = PeakWindow::new();

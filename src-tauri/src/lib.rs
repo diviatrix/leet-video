@@ -1,38 +1,29 @@
 mod tracker;
-
-use std::collections::HashSet;
-use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
-
 use serde::Serialize;
-use tauri::menu::{Menu, MenuItem};
-use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-use tauri::{AppHandle, Emitter, Manager, State, WindowEvent};
-use uuid::Uuid;
-
 use st_core::{
     self, config_path, load_or_create_config, resolve_project_files, save_json,
     save_timeline_merged, tracker_dir, video_stem, Clip, ClipsFile, Config, FlagDef, FlagSetFile,
     Timeline,
 };
-// tool_command: child processes never flash a console window on Windows.
 use st_export::{clip_output_name, render_queue, unique_output_path, RenderJob, RenderProgress};
-
+use std::collections::HashSet;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+use tauri::menu::{Menu, MenuItem};
+use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
+use tauri::{AppHandle, Emitter, Manager, State, WindowEvent};
+use uuid::Uuid;
 pub struct AppState {
     pub config: Mutex<Config>,
     pub status: Mutex<tracker::TrackerStatus>,
-
     pub restart_tx: tokio::sync::mpsc::UnboundedSender<()>,
     pub render_cancel: Arc<AtomicBool>,
     pub render_busy: Mutex<bool>,
     pub dynamic_cancel: Arc<AtomicBool>,
     pub dynamic_busy: Mutex<bool>,
-
-    /// Live obs-websocket handle of the tracker task, used by `obs_control`.
     pub obs_client: Mutex<Option<st_obs::ObsClient>>,
 }
-
 #[derive(Serialize)]
 pub struct ProjectDto {
     pub video_path: Option<String>,
@@ -40,10 +31,8 @@ pub struct ProjectDto {
     pub timeline: Option<Timeline>,
     pub clips_path: String,
     pub clips: Option<ClipsFile>,
-
     pub known_marker_ids: Vec<Uuid>,
 }
-
 #[derive(Serialize, Clone)]
 pub struct RenderProgressDto {
     pub clip_index: usize,
@@ -52,41 +41,34 @@ pub struct RenderProgressDto {
     pub seconds_done: f64,
     pub duration: f64,
 }
-
 #[derive(Serialize)]
 pub struct RenderReportDto {
     pub outputs: Vec<String>,
     pub errors: Vec<(String, String)>,
     pub cancelled: bool,
 }
-
 #[tauri::command]
 fn get_config(state: State<AppState>) -> Config {
     state.config.lock().unwrap().clone()
 }
-
 #[tauri::command]
 fn save_config(state: State<AppState>, config: Config) -> Result<(), String> {
     let path = config_path().map_err(err)?;
     save_json(&path, &config).map_err(err)?;
     *state.config.lock().unwrap() = config;
-
     let _ = state.restart_tx.send(());
     Ok(())
 }
-
 #[tauri::command]
 async fn ai_check(settings: st_core::AiConfig) -> Result<String, String> {
     let client = st_ai::AiClient::new(settings).map_err(err)?;
     client.check().await.map_err(err)
 }
-
 #[tauri::command]
 async fn ai_models(settings: st_core::AiConfig) -> Result<Vec<st_ai::AiModel>, String> {
     let client = st_ai::AiClient::new(settings).map_err(err)?;
     client.models().await.map_err(err)
 }
-
 #[tauri::command]
 async fn pick_file(kind: String) -> Result<Option<String>, String> {
     let mut dialog = rfd::AsyncFileDialog::new().set_title("Open");
@@ -100,7 +82,6 @@ async fn pick_file(kind: String) -> Result<Option<String>, String> {
         .await
         .map(|f| f.path().to_string_lossy().into_owned()))
 }
-
 #[tauri::command]
 async fn pick_folder() -> Result<Option<String>, String> {
     Ok(rfd::AsyncFileDialog::new()
@@ -109,12 +90,10 @@ async fn pick_folder() -> Result<Option<String>, String> {
         .await
         .map(|f| f.path().to_string_lossy().into_owned()))
 }
-
 #[tauri::command]
 fn app_version() -> String {
     env!("CARGO_PKG_VERSION").to_string()
 }
-
 #[tauri::command]
 async fn import_flags() -> Result<Option<FlagSetFile>, String> {
     let Some(file) = rfd::AsyncFileDialog::new()
@@ -130,7 +109,6 @@ async fn import_flags() -> Result<Option<FlagSetFile>, String> {
     set.validate()?;
     Ok(Some(set))
 }
-
 #[tauri::command]
 async fn export_flags(flags: Vec<FlagDef>) -> Result<Option<String>, String> {
     let set = FlagSetFile::from_flags(flags);
@@ -148,7 +126,6 @@ async fn export_flags(flags: Vec<FlagDef>) -> Result<Option<String>, String> {
     std::fs::write(file.path(), text).map_err(|e| e.to_string())?;
     Ok(Some(file.path().to_string_lossy().into_owned()))
 }
-
 #[tauri::command]
 fn open_folder(path: String) -> Result<(), String> {
     let p = PathBuf::from(&path);
@@ -180,7 +157,6 @@ fn open_folder(path: String) -> Result<(), String> {
         .map_err(|e| format!("failed to open folder: {e}"))?;
     Ok(())
 }
-
 #[tauri::command]
 fn load_project(path: String) -> Result<ProjectDto, String> {
     let p = PathBuf::from(&path);
@@ -188,7 +164,6 @@ fn load_project(path: String) -> Result<ProjectDto, String> {
         .extension()
         .map(|e| e.eq_ignore_ascii_case("json"))
         .unwrap_or(false);
-
     if is_json {
         let timeline = st_core::load_timeline(&p).map_err(err)?;
         let clips_path = p
@@ -196,7 +171,6 @@ fn load_project(path: String) -> Result<ProjectDto, String> {
             .unwrap_or_else(|| Path::new("."))
             .join(format!("{}.clips.json", video_stem(&p)));
         let clips = st_core::load_clips(&clips_path).map_err(err)?;
-
         let video_path = timeline
             .as_ref()
             .and_then(|tl| tl.source.video_file.clone())
@@ -218,7 +192,6 @@ fn load_project(path: String) -> Result<ProjectDto, String> {
             clips,
         });
     }
-
     let files = resolve_project_files(&p);
     let timeline_path = files.timeline.unwrap_or_else(|| default_timeline_path(&p));
     let clips_path = files.clips.unwrap_or_else(|| {
@@ -241,7 +214,6 @@ fn load_project(path: String) -> Result<ProjectDto, String> {
         clips,
     })
 }
-
 fn default_timeline_path(video: &Path) -> PathBuf {
     let name = format!("{}.json", video_stem(video));
     if let Some(parent) = video.parent() {
@@ -253,7 +225,6 @@ fn default_timeline_path(video: &Path) -> PathBuf {
         .unwrap_or_else(|_| PathBuf::from("."))
         .join(name)
 }
-
 #[tauri::command]
 fn save_timeline_file(
     path: String,
@@ -263,27 +234,22 @@ fn save_timeline_file(
     let known: HashSet<Uuid> = known_marker_ids.into_iter().collect();
     save_timeline_merged(Path::new(&path), &timeline, &known).map_err(err)
 }
-
 #[tauri::command]
 fn load_timeline_file(path: String) -> Result<Option<Timeline>, String> {
     st_core::load_timeline(Path::new(&path)).map_err(err)
 }
-
 #[tauri::command]
 fn save_clips_file(path: String, clips: ClipsFile) -> Result<(), String> {
     st_core::save_clips(Path::new(&path), &clips).map_err(err)
 }
-
 #[tauri::command]
 fn tracker_status(state: State<AppState>) -> tracker::TrackerStatus {
     state.status.lock().unwrap().clone()
 }
-
 #[tauri::command]
 fn hotkeys_supported() -> bool {
     st_hotkeys::support() != st_hotkeys::HotkeySupport::None
 }
-
 #[tauri::command]
 async fn render_clips(
     app: AppHandle,
@@ -303,7 +269,6 @@ async fn render_clips(
     *state.render_busy.lock().unwrap() = false;
     result
 }
-
 async fn render_clips_inner(
     app: AppHandle,
     state: &AppState,
@@ -325,7 +290,6 @@ async fn render_clips_inner(
         PathBuf::from(&settings.dir)
     };
     std::fs::create_dir_all(&out_dir).map_err(err)?;
-
     if st_export::find_ffmpeg().is_err() {
         #[derive(Clone, Serialize)]
         struct Notice {
@@ -348,7 +312,6 @@ async fn render_clips_inner(
             },
         );
     }
-
     let mut taken = HashSet::new();
     let mut jobs = Vec::new();
     for clip in clips.iter().filter(|c| c.enabled) {
@@ -368,7 +331,6 @@ async fn render_clips_inner(
             cancelled: false,
         });
     }
-
     let cancel = state.render_cancel.clone();
     let progress = {
         let app = app.clone();
@@ -385,7 +347,6 @@ async fn render_clips_inner(
             );
         }
     };
-
     let report = render_queue(jobs, cancel, &progress)
         .await
         .map_err(|e| e.to_string())?;
@@ -399,26 +360,20 @@ async fn render_clips_inner(
         cancelled: report.cancelled,
     })
 }
-
 #[tauri::command]
 fn cancel_render(state: State<AppState>) {
     state.render_cancel.store(true, Ordering::SeqCst);
 }
-
 #[tauri::command]
 fn get_startup_path() -> Option<String> {
     std::env::args()
         .nth(1)
         .filter(|a| std::path::Path::new(a).exists())
 }
-
 #[tauri::command]
 fn log_error(message: String) {
     eprintln!("[ui-error] {message}");
 }
-
-/// Toggle an OBS output over the tracker's own websocket connection.
-/// Tracking starts/stops automatically — the tracker follows OBS events.
 #[tauri::command]
 async fn obs_control(state: State<'_, AppState>, action: String) -> Result<(), String> {
     let client = { state.obs_client.lock().unwrap().clone() };
@@ -438,14 +393,11 @@ async fn obs_control(state: State<'_, AppState>, action: String) -> Result<(), S
         .map(|_| ())
         .map_err(|e| e.to_string())
 }
-
 #[tauri::command]
 fn show_notification(app: AppHandle, title: String, body: String) {
     use tauri_plugin_notification::NotificationExt;
-    // Best effort: the platform may refuse (e.g. no notification daemon).
     let _ = app.notification().builder().title(title).body(body).show();
 }
-
 #[derive(Serialize)]
 pub struct DepsStatus {
     pub ffmpeg: bool,
@@ -454,7 +406,6 @@ pub struct DepsStatus {
     pub packaging: String,
     pub distro: String,
 }
-
 fn linux_distro_id() -> String {
     if cfg!(target_os = "linux") {
         if let Ok(text) = std::fs::read_to_string("/etc/os-release") {
@@ -467,13 +418,11 @@ fn linux_distro_id() -> String {
     }
     String::new()
 }
-
 #[derive(Clone, Serialize)]
 struct AudioDeviceDto {
     id: String,
     name: String,
 }
-
 #[tauri::command]
 async fn audio_devices() -> Result<Vec<AudioDeviceDto>, String> {
     tauri::async_runtime::spawn_blocking(st_audio::list_devices)
@@ -488,7 +437,6 @@ async fn audio_devices() -> Result<Vec<AudioDeviceDto>, String> {
         })
         .map_err(|e| e.to_string())
 }
-
 #[tauri::command]
 fn deps_status() -> DepsStatus {
     let ffmpeg = st_export::find_ffmpeg().ok();
@@ -512,17 +460,14 @@ fn deps_status() -> DepsStatus {
         distro: linux_distro_id(),
     }
 }
-
 const FFMPEG_WIN_MIRRORS: &[&str] = &[
     "https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-gpl.zip",
     "https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip",
 ];
-
 const FFMPEG_LINUX_MIRRORS: &[&str] = &[
     "https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-linux64-gpl.tar.xz",
     "https://johnvansickle.com/ffmpeg/releases/ffmpeg-release-amd64-static.tar.xz",
 ];
-
 async fn run_tool(program: &str, args: &[String]) -> Result<(), String> {
     let mut cmd = tokio::process::Command::from(st_core::process::tool_command(program));
     let out = cmd
@@ -539,7 +484,6 @@ async fn run_tool(program: &str, args: &[String]) -> Result<(), String> {
     }
     Ok(())
 }
-
 fn find_file(dir: &Path, name: &str) -> Option<PathBuf> {
     let mut stack = vec![dir.to_path_buf()];
     while let Some(d) = stack.pop() {
@@ -557,12 +501,10 @@ fn find_file(dir: &Path, name: &str) -> Option<PathBuf> {
     }
     None
 }
-
 #[tauri::command]
 async fn install_ffmpeg() -> Result<String, String> {
     download_ffmpeg().await
 }
-
 async fn download_ffmpeg() -> Result<String, String> {
     let dir = st_core::app_data_dir().map_err(err)?.join("ffmpeg");
     std::fs::create_dir_all(&dir).map_err(err)?;
@@ -632,29 +574,24 @@ async fn download_ffmpeg() -> Result<String, String> {
     }
     Ok(dir.join(bins[0]).to_string_lossy().into_owned())
 }
-
 fn err<E: std::fmt::Display>(e: E) -> String {
     e.to_string()
 }
-
 #[derive(Clone, Serialize)]
 struct DynSampleDto {
     t: f64,
     d: f32,
 }
-
 #[derive(Clone, Serialize)]
 struct DynamicStatusDto {
     processed: bool,
     samples: Vec<DynSampleDto>,
 }
-
 #[derive(Clone, Serialize)]
 struct DynamicProgressDto {
     percent: u32,
     stage: String,
 }
-
 fn dynamic_opts(config: &st_core::Config) -> st_dynamic::AnalyzeOptions {
     let dyn_cfg = &config.dynamic;
     st_dynamic::AnalyzeOptions {
@@ -667,7 +604,6 @@ fn dynamic_opts(config: &st_core::Config) -> st_dynamic::AnalyzeOptions {
         },
     }
 }
-
 fn dynamic_load(video_path: &str, opts: st_dynamic::AnalyzeOptions) -> DynamicStatusDto {
     let video = PathBuf::from(video_path);
     let cached = st_dynamic::read_vdyn(&st_dynamic::vdyn_path(&video))
@@ -687,18 +623,15 @@ fn dynamic_load(video_path: &str, opts: st_dynamic::AnalyzeOptions) -> DynamicSt
         },
     }
 }
-
 #[tauri::command]
 fn dynamic_status(state: State<'_, AppState>, video_path: String) -> DynamicStatusDto {
     let opts = dynamic_opts(&state.config.lock().unwrap());
     dynamic_load(&video_path, opts)
 }
-
 #[tauri::command]
 fn dynamic_cancel(state: State<'_, AppState>) {
     state.dynamic_cancel.store(true, Ordering::SeqCst);
 }
-
 #[tauri::command]
 async fn dynamic_process(
     app: AppHandle,
@@ -717,7 +650,6 @@ async fn dynamic_process(
     *state.dynamic_busy.lock().unwrap() = false;
     result
 }
-
 async fn dynamic_process_inner(
     app: AppHandle,
     state: &AppState,
@@ -762,16 +694,13 @@ async fn dynamic_process_inner(
             .collect(),
     })
 }
-
 pub fn run() {
     setup_gstreamer_plugins();
-
     if std::env::var_os("WEBKIT_DISABLE_DMABUF_RENDERER").is_none() {
         std::env::set_var("WEBKIT_DISABLE_DMABUF_RENDERER", "1");
         eprintln!("[web] WEBKIT_DISABLE_DMABUF_RENDERER=1 (GL video rendering)");
     }
     let (restart_tx, restart_rx) = tokio::sync::mpsc::unbounded_channel();
-
     let build_app = || {
         let config = load_or_create_config().unwrap_or_default();
         let state = AppState {
@@ -798,7 +727,6 @@ pub fn run() {
                     .default_window_icon()
                     .cloned()
                     .expect("app icon is set in tauri.conf.json");
-
                 let tray = TrayIconBuilder::with_id("tray")
                     .icon(icon)
                     .tooltip("stream-tracker")
@@ -881,13 +809,10 @@ pub fn run() {
             build_app().expect("failed to build the Tauri app")
         }
     };
-
     let handle = app.handle().clone();
     tauri::async_runtime::spawn(tracker::run(handle, restart_rx));
-
     app.run(|_app_handle, _event| {});
 }
-
 fn show_window(app: &AppHandle) {
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.show();
@@ -895,7 +820,6 @@ fn show_window(app: &AppHandle) {
         let _ = window.set_focus();
     }
 }
-
 fn setup_gstreamer_plugins() {
     let mut dirs: Vec<std::path::PathBuf> = Vec::new();
     let mut push = |dir: std::path::PathBuf| {
@@ -903,13 +827,11 @@ fn setup_gstreamer_plugins() {
             dirs.push(dir);
         }
     };
-
     let mut plugin_dirs = Vec::new();
     if let Ok(exe) = std::env::current_exe() {
         if let Some(exe_dir) = exe.parent() {
             plugin_dirs.push(exe_dir.join("gstreamer-plugins"));
             plugin_dirs.push(exe_dir.join("../lib/stream-tracker/gstreamer-plugins"));
-
             plugin_dirs.push(exe_dir.join("../../src-tauri/gstreamer-plugins"));
         }
     }
@@ -918,7 +840,6 @@ fn setup_gstreamer_plugins() {
         plugin_dirs.push(appdir.join("usr/lib/stream-tracker/gstreamer-plugins"));
     }
     plugin_dirs.push(std::path::PathBuf::from("src-tauri/gstreamer-plugins"));
-
     for dir in plugin_dirs {
         if let Some(parent) = dir.parent() {
             push(parent.join("gstreamer-1.0"));
@@ -928,7 +849,6 @@ fn setup_gstreamer_plugins() {
         }
         push(dir);
     }
-
     if dirs.is_empty() {
         eprintln!("[gst] bundled plugins not found, using system GStreamer");
         return;

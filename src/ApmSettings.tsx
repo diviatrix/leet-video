@@ -2,23 +2,19 @@ import { useState } from "react";
 import type { TFn } from "./i18n";
 import KeyboardPicker from "./KeyboardPicker";
 import type { ApmConfig, ApmKeyProfile } from "./types";
-
 interface Props {
   t: TFn;
   apm: ApmConfig;
   onChange: (apm: ApmConfig) => void;
 }
-
 const PROFILE_NAME: Record<ApmKeyProfile, string> = {
   custom: "apm.profile_custom",
   fps: "apm.profile_fps",
   moba: "apm.profile_moba",
 };
-
 export default function ApmSettings({ t, apm, onChange }: Props) {
   const [pickerOpen, setPickerOpen] = useState(false);
   const [newApp, setNewApp] = useState("");
-
   const addApp = () => {
     const name = newApp.trim();
     if (!name) return;
@@ -26,7 +22,6 @@ export default function ApmSettings({ t, apm, onChange }: Props) {
     onChange({ ...apm, excluded_apps: [...apm.excluded_apps, name] });
     setNewApp("");
   };
-
   return (
     <section>
       <h3>{t("apm.title")}</h3>
@@ -50,7 +45,6 @@ export default function ApmSettings({ t, apm, onChange }: Props) {
           {t("apm.mouse")}
         </label>
       </div>
-
       <h4>{t("apm.excluded")}</h4>
       <p className="dim">{t("apm.excluded_hint")}</p>
       <table className="app-table">
@@ -92,7 +86,6 @@ export default function ApmSettings({ t, apm, onChange }: Props) {
           {t("apm.add")}
         </button>
       </div>
-
       <h4>{t("apm.keys")}</h4>
       <div className="form-row">
         <button type="button" onClick={() => setPickerOpen(true)}>
@@ -103,7 +96,6 @@ export default function ApmSettings({ t, apm, onChange }: Props) {
         </span>
       </div>
       <p className="dim">{t("apm.mouse_hint")}</p>
-
       {pickerOpen && (
         <KeyboardPicker
           t={t}

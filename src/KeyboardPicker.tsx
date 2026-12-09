@@ -2,53 +2,45 @@ import { useState } from "react";
 import type { TFn } from "./i18n";
 import { APM_PRESETS, KEY_ROWS, isKey, type KeyDef } from "./keyboardLayout";
 import type { ApmConfig, ApmKeyProfile } from "./types";
-
 interface Props {
   t: TFn;
   apm: ApmConfig;
   onChange: (apm: ApmConfig) => void;
   onClose: () => void;
 }
-
 const PROFILE_KEY: Record<ApmKeyProfile, string> = {
   custom: "kb.profile_custom",
   fps: "kb.profile_fps",
   moba: "kb.profile_moba",
 };
-
 export default function KeyboardPicker({ t, apm, onChange, onClose }: Props) {
   const [keys, setKeys] = useState<Set<string>>(() => new Set(apm.keys));
   const [profile, setProfile] = useState<ApmKeyProfile>(apm.key_profile);
-
   const apply = (nextKeys: Set<string>, nextProfile: ApmKeyProfile) => {
     setKeys(nextKeys);
     setProfile(nextProfile);
     onChange({ ...apm, key_profile: nextProfile, keys: [...nextKeys] });
   };
-
   const onProfile = (p: ApmKeyProfile) => {
     const preset = p === "custom" ? null : APM_PRESETS[p];
     apply(preset ? new Set(preset) : keys, p);
   };
-
   const toggleKey = (code: string) => {
     const next = new Set(keys);
     if (next.has(code)) next.delete(code);
     else next.add(code);
     apply(next, "custom");
   };
-
   const keyNode = (key: KeyDef) => {
     const on = keys.has(key.code);
     return (
       <button
         key={key.code}
         type="button"
-        className={on ? "key key-on" : "key"}
-        style={{
-          width: `calc(var(--kb-u) * ${key.w ?? 1} + var(--kb-gap) * ${(key.w ?? 1) - 1})`,
-          height: `calc(var(--kb-u) * ${key.h ?? 1} + var(--kb-gap) * ${key.h ? key.h - 1 : 0})`,
-        }}
+        className="key"
+        data-on={on || undefined}
+        data-w={Math.round((key.w ?? 1) * 100)}
+        data-h={Math.round((key.h ?? 1) * 100)}
         title={t(on ? "kb.key_on" : "kb.key_off", key.label)}
         onClick={() => toggleKey(key.code)}
       >
@@ -56,7 +48,6 @@ export default function KeyboardPicker({ t, apm, onChange, onClose }: Props) {
       </button>
     );
   };
-
   return (
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal modal-kb" onClick={(e) => e.stopPropagation()}>
@@ -88,7 +79,7 @@ export default function KeyboardPicker({ t, apm, onChange, onClose }: Props) {
                   <span
                     key={`g${j}`}
                     className="kb-gap"
-                    style={{ width: `calc(var(--kb-u) * ${item.gap})` }}
+                    data-gap={Math.round(item.gap * 100)}
                   />
                 ),
               )}

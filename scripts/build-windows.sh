@@ -7,15 +7,13 @@ if [ -d "$HOME/.local/nsis/usr/share/nsis" ]; then
   export NSISDIR="$HOME/.local/nsis/usr/share/nsis"
 fi
 prepare_web
-
 echo "== windows (nsis)"
 CARGO_TARGET_DIR="$repo_root/target/build-win" \
   npm run tauri build -- --runner cargo-xwin --target x86_64-pc-windows-msvc >"$log_dir/windows.log" 2>&1
-
 nsis_dir="$repo_root/target/build-win/x86_64-pc-windows-msvc/release/bundle/nsis"
 shopt -s nullglob
 nsis=("$nsis_dir"/*.exe)
-if [ ${#nsis[@]} -lt 1 ]; then
+if [ ${
   echo "missing build artifact (NSIS installer) - see target/build-logs/windows.log" >&2
   exit 1
 fi

@@ -2,7 +2,6 @@ import { useState } from "react";
 import type { TFn } from "./i18n";
 import type { FlagDef, Marker } from "./types";
 import { fmtHms, parseHms } from "./time";
-
 interface Props {
   t: TFn;
   markers: Marker[];
@@ -14,13 +13,10 @@ interface Props {
   onDelete: (id: string) => void;
   onAdd: () => void;
 }
-
 export default function MarkerList(props: Props) {
   const { t, markers, flags, selectedId } = props;
   const [timeDraft, setTimeDraft] = useState<Record<string, string>>({});
-
   const flagById = new Map(flags.map((f) => [f.id, f]));
-
   return (
     <div className="panel">
       <div className="panel-head">

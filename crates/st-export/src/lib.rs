@@ -1,20 +1,16 @@
+use st_core::timefmt::parse_hms;
+use st_core::{Clip, Codec, Container, ExportConfig};
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
-
-use st_core::timefmt::parse_hms;
-use st_core::{Clip, Codec, Container, ExportConfig};
 use thiserror::Error;
 use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncReadExt, BufReader};
 use tokio::process::Command;
-
-/// Build a child process that never flashes a console window on Windows.
 fn tool_command(program: impl AsRef<std::ffi::OsStr>) -> Command {
     Command::from(st_core::process::tool_command(program))
 }
-
 #[derive(Debug, Error)]
 pub enum ExportError {
     #[error("ffmpeg not found: add it to PATH or set ST_FFMPEG")]
@@ -34,9 +30,7 @@ pub enum ExportError {
     #[error("failed to run ffmpeg: {0}")]
     Io(#[from] std::io::Error),
 }
-
 type Result<T> = std::result::Result<T, ExportError>;
-
 #[derive(Debug, Clone)]
 pub struct RenderJob {
     pub input: PathBuf,
@@ -44,7 +38,6 @@ pub struct RenderJob {
     pub clip: Clip,
     pub settings: ExportConfig,
 }
-
 pub fn clip_output_name(stem: &str, clip: &Clip, container: Container) -> String {
     let ext = match container {
         Container::Mp4 => "mp4",
@@ -52,7 +45,6 @@ pub fn clip_output_name(stem: &str, clip: &Clip, container: Container) -> String
     };
     format!("{stem}_{}.{}", sanitize(&clip.name), ext)
 }
-
 fn sanitize(name: &str) -> String {
     let mut out = String::new();
     let mut last_us = false;
@@ -72,7 +64,6 @@ fn sanitize(name: &str) -> String {
         trimmed
     }
 }
-
 pub fn unique_output_path(dir: &Path, name: &str, taken: &mut HashSet<PathBuf>) -> PathBuf {
     let mut candidate = dir.join(name);
     let mut n = 2;
@@ -89,13 +80,11 @@ pub fn unique_output_path(dir: &Path, name: &str, taken: &mut HashSet<PathBuf>) 
     taken.insert(candidate.clone());
     candidate
 }
-
 fn codec_args(codec: Codec, container: Container, bitrate_kbps: u32) -> Vec<String> {
     let mut args = match codec {
         Codec::H264 => vec!["-c:v".into(), "libx264".into()],
         Codec::H265 => vec!["-c:v".into(), "libx265".into()],
     };
-
     args.extend([
         "-preset".into(),
         "medium".into(),
@@ -111,11 +100,8 @@ fn codec_args(codec: Codec, container: Container, bitrate_kbps: u32) -> Vec<Stri
     }
     args
 }
-
 pub const MIN_BITRATE_KBPS: u32 = 1000;
-
 pub const FALLBACK_BITRATE_KBPS: u32 = 12_000;
-
 pub fn target_bitrate_kbps(quality: u8, source_kbps: Option<u32>) -> u32 {
     let source = source_kbps
         .unwrap_or(FALLBACK_BITRATE_KBPS)
@@ -123,7 +109,6 @@ pub fn target_bitrate_kbps(quality: u8, source_kbps: Option<u32>) -> u32 {
     let q = u32::from(quality.min(100));
     MIN_BITRATE_KBPS + (source - MIN_BITRATE_KBPS) * q / 100
 }
-
 pub fn build_ffmpeg_args(job: &RenderJob, source_kbps: Option<u32>) -> Result<Vec<String>> {
     let clip = &job.clip;
     if clip.out_point <= clip.in_point {
@@ -138,7 +123,6 @@ pub fn build_ffmpeg_args(job: &RenderJob, source_kbps: Option<u32>) -> Result<Ve
             name: clip.name.clone(),
         });
     }
-
     let duration = clip.duration();
     let mut args: Vec<String> = vec![
         "-hide_banner".into(),
@@ -152,7 +136,6 @@ pub fn build_ffmpeg_args(job: &RenderJob, source_kbps: Option<u32>) -> Result<Ve
         "-t".into(),
         format!("{:.3}", duration),
     ];
-
     if job.settings.fast_copy {
         args.extend(["-c".into(), "copy".into()]);
     } else {
@@ -180,7 +163,6 @@ pub fn build_ffmpeg_args(job: &RenderJob, source_kbps: Option<u32>) -> Result<Ve
     ]);
     Ok(args)
 }
-
 fn find_tool(env: &str, exe: &str) -> Result<PathBuf> {
     if let Ok(p) = std::env::var(env) {
         let p = PathBuf::from(p);
@@ -218,15 +200,12 @@ fn find_tool(env: &str, exe: &str) -> Result<PathBuf> {
     }
     Err(ExportError::NoFfmpeg)
 }
-
 pub fn find_ffmpeg() -> Result<PathBuf> {
     find_tool("ST_FFMPEG", "ffmpeg")
 }
-
 pub fn find_ffprobe() -> Result<PathBuf> {
     find_tool("ST_FFPROBE", "ffprobe")
 }
-
 pub async fn probe_video_bitrate_kbps(input: &Path) -> Option<u32> {
     let ffprobe = find_ffprobe().ok()?;
     for entries in ["stream=bit_rate", "format=bit_rate"] {
@@ -250,7 +229,6 @@ pub async fn probe_video_bitrate_kbps(input: &Path) -> Option<u32> {
             continue;
         }
         let text = String::from_utf8_lossy(&output.stdout);
-
         if let Some(bps) = text
             .trim()
             .lines()
@@ -263,7 +241,6 @@ pub async fn probe_video_bitrate_kbps(input: &Path) -> Option<u32> {
     }
     None
 }
-
 #[derive(Debug, Clone)]
 pub struct RenderProgress {
     pub clip_index: usize,
@@ -272,22 +249,18 @@ pub struct RenderProgress {
     pub seconds_done: f64,
     pub duration: f64,
 }
-
 #[derive(Debug, Default, Clone)]
 pub struct RenderReport {
     pub outputs: Vec<PathBuf>,
-
     pub errors: Vec<(String, String)>,
     pub cancelled: bool,
 }
-
 pub async fn render_queue(
     jobs: Vec<RenderJob>,
     cancel: Arc<AtomicBool>,
     on_progress: &(dyn Fn(RenderProgress) + Send + Sync),
 ) -> Result<RenderReport> {
     let ffmpeg = find_ffmpeg()?;
-
     let source_kbps = match jobs.first() {
         Some(job) => probe_video_bitrate_kbps(&job.input).await,
         None => None,
@@ -329,7 +302,6 @@ pub async fn render_queue(
     }
     Ok(report)
 }
-
 async fn render_one(
     ffmpeg: &Path,
     args: &[String],
@@ -344,11 +316,9 @@ async fn render_one(
         .stderr(Stdio::piped())
         .kill_on_drop(true)
         .spawn()?;
-
     let stdout = child.stdout.take().expect("stdout piped");
     let stderr = child.stderr.take().expect("stderr piped");
     let stderr_task = tokio::spawn(read_to_end(stderr));
-
     let mut lines = BufReader::new(stdout).lines();
     let mut cancelled = false;
     while let Some(line) = lines.next_line().await.map_err(ExportError::Io)? {
@@ -367,13 +337,11 @@ async fn render_one(
             }
         }
     }
-
     if cancelled {
         let _ = child.kill().await;
         let _ = stderr_task.await;
         return Err(ExportError::Cancelled);
     }
-
     let status = child.wait().await.map_err(ExportError::Io)?;
     let stderr = stderr_task
         .await
@@ -386,7 +354,6 @@ async fn render_one(
     }
     Ok(())
 }
-
 async fn read_to_end(mut reader: impl AsyncRead + Unpin) -> Result<Vec<u8>> {
     let mut buf = Vec::new();
     reader
@@ -395,12 +362,10 @@ async fn read_to_end(mut reader: impl AsyncRead + Unpin) -> Result<Vec<u8>> {
         .map_err(ExportError::Io)?;
     Ok(buf)
 }
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use st_core::{Crop, ExportConfig};
-
     fn job(clip: Clip, cfg: ExportConfig) -> RenderJob {
         RenderJob {
             input: PathBuf::from("/videos/stream.mkv"),
@@ -409,7 +374,6 @@ mod tests {
             settings: cfg,
         }
     }
-
     #[test]
     fn args_precise_reencode_with_crop() {
         let mut clip = Clip::new("kill_moment", 120.0, 127.5);
@@ -430,7 +394,6 @@ mod tests {
         assert!(s.contains("-progress pipe:1"));
         assert!(s.ends_with("/videos/clips/x.mp4"));
     }
-
     #[test]
     fn args_fast_copy_rejects_crop() {
         let mut clip = Clip::new("c", 0.0, 5.0);
@@ -449,7 +412,6 @@ mod tests {
             Err(ExportError::CropWithFastCopy { .. })
         ));
     }
-
     #[test]
     fn args_fast_copy_stream_copy() {
         let clip = Clip::new("c", 1.5, 4.0);
@@ -461,7 +423,6 @@ mod tests {
         assert!(s.contains("-c copy"));
         assert!(!s.contains("-c:v"));
     }
-
     #[test]
     fn args_reject_bad_range() {
         let clip = Clip::new("c", 5.0, 5.0);
@@ -470,7 +431,6 @@ mod tests {
             Err(ExportError::BadRange { .. })
         ));
     }
-
     #[test]
     fn h265_mp4_gets_hvc1_tag() {
         let clip = Clip::new("c", 0.0, 1.0);
@@ -482,20 +442,16 @@ mod tests {
         assert!(s.contains("-c:v libx265"));
         assert!(s.contains("-tag:v hvc1"));
     }
-
     #[test]
     fn bitrate_scales_from_1000k_to_source() {
         assert_eq!(target_bitrate_kbps(100, Some(8000)), 8000);
         assert_eq!(target_bitrate_kbps(0, Some(8000)), MIN_BITRATE_KBPS);
         assert_eq!(target_bitrate_kbps(50, Some(5000)), 3000);
-
         assert_eq!(target_bitrate_kbps(100, Some(600)), MIN_BITRATE_KBPS);
         assert_eq!(target_bitrate_kbps(100, None), FALLBACK_BITRATE_KBPS);
         assert_eq!(target_bitrate_kbps(0, None), MIN_BITRATE_KBPS);
-
         assert_eq!(target_bitrate_kbps(150, Some(8000)), 8000);
     }
-
     #[test]
     fn args_use_bitrate_not_crf() {
         let clip = Clip::new("c", 0.0, 1.0);
@@ -507,7 +463,6 @@ mod tests {
         assert!(s.contains("-bufsize 12000k"));
         assert!(!s.contains("-crf"));
     }
-
     #[test]
     fn output_naming_and_collisions() {
         let clip = Clip::new("kill moment! 3", 0.0, 1.0);
@@ -519,7 +474,6 @@ mod tests {
             clip_output_name("s", &Clip::new("", 0.0, 1.0), Container::Mkv),
             "s_clip.mkv"
         );
-
         let dir = tempfile::tempdir().unwrap();
         let mut taken = HashSet::new();
         let p1 = unique_output_path(dir.path(), "a.mp4", &mut taken);
@@ -530,7 +484,6 @@ mod tests {
         assert_eq!(p2.file_name().unwrap(), "a_2.mp4");
         assert_eq!(p3.file_name().unwrap(), "a_3.mp4");
     }
-
     #[test]
     fn find_ffmpeg_works_or_fails_cleanly() {
         match find_ffmpeg() {

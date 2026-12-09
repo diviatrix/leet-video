@@ -1,23 +1,17 @@
+use crate::{combo_pressed, Combo, Key, KeyEvent};
+use device_query::{DeviceQuery, DeviceState, Keycode};
 use std::collections::HashSet;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
-
-use device_query::{DeviceQuery, DeviceState, Keycode};
 use tokio::sync::mpsc;
-
-use crate::{combo_pressed, Combo, Key, KeyEvent};
-
 const POLL_INTERVAL: Duration = Duration::from_millis(20);
-
 trait KeySource {
     fn pressed(&self) -> HashSet<Key>;
 }
-
 struct DeviceQuerySource {
     state: DeviceState,
 }
-
 impl DeviceQuerySource {
     fn new() -> Self {
         Self {
@@ -25,7 +19,6 @@ impl DeviceQuerySource {
         }
     }
 }
-
 impl KeySource for DeviceQuerySource {
     fn pressed(&self) -> HashSet<Key> {
         self.state
@@ -35,7 +28,6 @@ impl KeySource for DeviceQuerySource {
             .collect()
     }
 }
-
 fn to_key(kc: Keycode) -> Option<Key> {
     Some(match kc {
         Keycode::Key0 => Key::Digit(0),
@@ -122,7 +114,6 @@ fn to_key(kc: Keycode) -> Option<Key> {
         _ => return None,
     })
 }
-
 pub(crate) fn run(
     bindings: Vec<(String, Combo)>,
     tx: mpsc::UnboundedSender<KeyEvent>,

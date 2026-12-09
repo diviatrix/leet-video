@@ -1,24 +1,19 @@
+use crate::{Combo, Key, KeyEvent};
+use futures_util::StreamExt;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
-
-use futures_util::StreamExt;
 use tokio::sync::mpsc;
 use zbus::zvariant::{OwnedObjectPath, OwnedValue, Str, Value};
 use zbus::{Connection, Proxy};
-
-use crate::{Combo, Key, KeyEvent};
-
 const DEST: &str = "org.freedesktop.portal.Desktop";
 const PATH: &str = "/org/freedesktop/portal/desktop";
 const IFACE: &str = "org.freedesktop.portal.GlobalShortcuts";
 const REQUEST_IFACE: &str = "org.freedesktop.portal.Request";
 const SESSION_IFACE: &str = "org.freedesktop.portal.Session";
 const RESPONSE_POLL: Duration = Duration::from_secs(1);
-
 type Result<T> = std::result::Result<T, String>;
-
 pub fn combo_to_trigger(combo: &Combo) -> String {
     if std::env::var("ST_TRIGGER_STYLE").ok().as_deref() == Some("kde") {
         return combo_to_trigger_kde(combo);
@@ -39,7 +34,6 @@ pub fn combo_to_trigger(combo: &Combo) -> String {
     parts.push(key_name(combo.key));
     parts.join("+")
 }
-
 fn combo_to_trigger_kde(combo: &Combo) -> String {
     let mut parts: Vec<String> = Vec::new();
     if combo.ctrl {
@@ -74,7 +68,6 @@ fn combo_to_trigger_kde(combo: &Combo) -> String {
     parts.push(key);
     parts.join("+")
 }
-
 fn key_name(key: Key) -> String {
     match key {
         Key::Char(c) => c.to_string(),
@@ -97,11 +90,9 @@ fn key_name(key: Key) -> String {
         Key::Super => "Super_L".into(),
     }
 }
-
 fn token() -> String {
     format!("st{}", uuid::Uuid::new_v4().simple())
 }
-
 pub(crate) async fn run(
     bindings: Vec<(String, Combo)>,
     app_id: Option<String>,
@@ -112,7 +103,6 @@ pub(crate) async fn run(
     let conn = Connection::session()
         .await
         .map_err(|e| format!("D-Bus session unavailable: {e}"))?;
-
     if let Some(app_id) = &app_id {
         if kde_attach(&conn, app_id, &bindings, &tx).await {
             let _ = ready.send(Ok(()));
@@ -122,13 +112,11 @@ pub(crate) async fn run(
             return Ok(());
         }
     }
-
     let unique = conn
         .unique_name()
         .map(|n| n.to_string())
         .unwrap_or_default();
     let sender = unique.trim_start_matches(':').replace('.', "_");
-
     let handle_token = token();
     let request_path: OwnedObjectPath =
         format!("/org/freedesktop/portal/desktop/request/{sender}/{handle_token}")
@@ -141,7 +129,6 @@ pub(crate) async fn run(
         .receive_signal("Response")
         .await
         .map_err(|e| e.to_string())?;
-
     let session_token = token();
     let gs = Proxy::new(&conn, DEST, PATH, IFACE)
         .await
@@ -154,7 +141,6 @@ pub(crate) async fn run(
         .call("CreateSession", &(options,))
         .await
         .map_err(|e| format!("CreateSession: {e}"))?;
-
     let (code, results) = wait_response(&mut responses, &stop).await?;
     if code != 0 {
         let _ = ready.send(Err(format!("CreateSession rejected (code {code})")));
@@ -162,12 +148,10 @@ pub(crate) async fn run(
     }
     let session_handle = extract_string(&results, "session_handle")
         .ok_or_else(|| "no session_handle in the response".to_string())?;
-
     let session_path: OwnedObjectPath = session_handle
         .as_str()
         .try_into()
         .map_err(|e: zbus::zvariant::Error| e.to_string())?;
-
     let shortcuts: Vec<(String, HashMap<String, OwnedValue>)> = bindings
         .iter()
         .map(|(flag_id, combo)| {
@@ -184,7 +168,6 @@ pub(crate) async fn run(
             (flag_id.clone(), props)
         })
         .collect();
-
     let bind_token = token();
     let bind_request_path: OwnedObjectPath =
         format!("/org/freedesktop/portal/desktop/request/{sender}/{bind_token}")
@@ -197,7 +180,6 @@ pub(crate) async fn run(
         .receive_signal("Response")
         .await
         .map_err(|e| e.to_string())?;
-
     let bind_options: HashMap<&str, Value> =
         HashMap::from([("handle_token", Value::from(bind_token.as_str()))]);
     let _bound_handle: OwnedObjectPath = gs
@@ -207,7 +189,6 @@ pub(crate) async fn run(
         )
         .await
         .map_err(|e| format!("BindShortcuts: {e}"))?;
-
     let stop_log = stop.clone();
     tokio::spawn(async move {
         if let Ok((code, bound)) = wait_response(&mut bind_responses, &stop_log).await {
@@ -229,7 +210,6 @@ pub(crate) async fn run(
         }
     });
     let _ = ready.send(Ok(()));
-
     let mut activations = gs
         .receive_signal("Activated")
         .await
@@ -253,13 +233,11 @@ pub(crate) async fn run(
             }
         }
     }
-
     if let Ok(session_proxy) = Proxy::new(&conn, DEST, session_path.clone(), SESSION_IFACE).await {
         let _: std::result::Result<(), zbus::Error> = session_proxy.call("Close", &()).await;
     }
     Ok(())
 }
-
 async fn wait_response(
     responses: &mut zbus::proxy::SignalStream<'_>,
     stop: &AtomicBool,
@@ -281,14 +259,12 @@ async fn wait_response(
         }
     }
 }
-
 fn extract_string(results: &HashMap<String, OwnedValue>, key: &str) -> Option<String> {
     results
         .get(key)
         .cloned()
         .and_then(|v| String::try_from(v).ok())
 }
-
 fn combo_to_qt_key(combo: &Combo) -> i32 {
     let mut key: i32 = match combo.key {
         Key::Char(c) => c.to_ascii_uppercase() as i32,
@@ -324,7 +300,6 @@ fn combo_to_qt_key(combo: &Combo) -> i32 {
     }
     key
 }
-
 async fn kde_attach(
     conn: &Connection,
     app_id: &str,
@@ -357,14 +332,12 @@ async fn kde_attach(
         Ok(c) => c,
         Err(_) => return false,
     };
-
     let friendly: String = comp
         .get_property::<OwnedValue>("friendlyName")
         .await
         .ok()
         .and_then(|v| String::try_from(v).ok())
         .unwrap_or_else(|| app_id.to_string());
-
     for (flag_id, combo) in bindings {
         let action_id = vec![
             app_id.to_string(),
@@ -373,7 +346,6 @@ async fn kde_attach(
             format!("Flag: {flag_id}"),
         ];
         let key = combo_to_qt_key(combo);
-
         let _: std::result::Result<(), zbus::Error> =
             kg.call("doRegister", &(action_id.clone(),)).await;
         match kg
@@ -387,7 +359,6 @@ async fn kde_attach(
             Err(e) => eprintln!("[st-hotkeys] KGlobalAccel: '{flag_id}' not assigned: {e}"),
         }
     }
-
     let mut signals = match comp.receive_signal("globalShortcutPressed").await {
         Ok(s) => s,
         Err(_) => return false,
@@ -412,26 +383,20 @@ async fn kde_attach(
     });
     true
 }
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::parse_combo;
-
     #[test]
     fn trigger_format_follows_xdg_spec() {
         let c = parse_combo("Ctrl+Alt+1").unwrap();
         assert_eq!(combo_to_trigger(&c), "CTRL+ALT+1");
-
         let c = parse_combo("Shift+F5").unwrap();
         assert_eq!(combo_to_trigger(&c), "SHIFT+F5");
-
         let c = parse_combo("Super+~").unwrap();
         assert_eq!(combo_to_trigger(&c), "LOGO+grave");
-
         let c = parse_combo("Ctrl+Alt+M").unwrap();
         assert_eq!(combo_to_trigger(&c), "CTRL+ALT+m");
-
         let c = parse_combo("Ctrl+Space").unwrap();
         assert_eq!(combo_to_trigger(&c), "CTRL+space");
     }

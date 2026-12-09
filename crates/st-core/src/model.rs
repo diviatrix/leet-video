@@ -1,16 +1,13 @@
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
-
 pub const SCHEMA_VERSION: u32 = 1;
-
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ObsConfig {
     pub host: String,
     pub port: u16,
     pub password: String,
 }
-
 impl Default for ObsConfig {
     fn default() -> Self {
         Self {
@@ -20,26 +17,20 @@ impl Default for ObsConfig {
         }
     }
 }
-
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct FlagDef {
     pub id: String,
     pub name: String,
     pub emoji: String,
-
     pub hotkey: String,
 }
-
 pub const FLAG_SET_VERSION: u32 = 1;
-
 pub const DEFAULT_FLAG_SET_JSON: &str = include_str!("../default-flags.json");
-
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct FlagSetFile {
     pub version: u32,
     pub flags: Vec<FlagDef>,
 }
-
 impl FlagSetFile {
     pub fn from_flags(flags: Vec<FlagDef>) -> Self {
         Self {
@@ -47,11 +38,9 @@ impl FlagSetFile {
             flags,
         }
     }
-
     pub fn default_set() -> Self {
         serde_json::from_str(DEFAULT_FLAG_SET_JSON).expect("bundled default-flags.json must parse")
     }
-
     pub fn validate(&self) -> Result<(), String> {
         let mut ids = std::collections::HashSet::new();
         let mut hotkeys = std::collections::HashSet::new();
@@ -75,7 +64,6 @@ impl FlagSetFile {
         Ok(())
     }
 }
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "lowercase")]
 pub enum Codec {
@@ -83,7 +71,6 @@ pub enum Codec {
     H264,
     H265,
 }
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "lowercase")]
 pub enum Container {
@@ -91,18 +78,14 @@ pub enum Container {
     Mp4,
     Mkv,
 }
-
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ExportConfig {
     pub dir: String,
     pub codec: Codec,
-
     pub quality: u8,
     pub container: Container,
-
     pub fast_copy: bool,
 }
-
 impl Default for ExportConfig {
     fn default() -> Self {
         Self {
@@ -114,7 +97,6 @@ impl Default for ExportConfig {
         }
     }
 }
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "lowercase")]
 pub enum ApmKeyProfile {
@@ -123,7 +105,6 @@ pub enum ApmKeyProfile {
     Fps,
     Moba,
 }
-
 pub const APM_PRESET_FPS: &[&str] = &[
     "KeyW",
     "KeyA",
@@ -138,7 +119,6 @@ pub const APM_PRESET_FPS: &[&str] = &[
     "KeyE",
     "KeyF",
 ];
-
 pub const APM_PRESET_MOBA: &[&str] = &[
     "KeyQ",
     "KeyW",
@@ -156,7 +136,6 @@ pub const APM_PRESET_MOBA: &[&str] = &[
     "Space",
     "Tab",
 ];
-
 impl ApmKeyProfile {
     pub fn keys(self) -> Option<&'static [&'static str]> {
         match self {
@@ -166,20 +145,14 @@ impl ApmKeyProfile {
         }
     }
 }
-
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ApmConfig {
     pub keyboard: bool,
-
     pub mouse: bool,
-
     pub excluded_apps: Vec<String>,
-
     pub key_profile: ApmKeyProfile,
-
     pub keys: Vec<String>,
 }
-
 impl Default for ApmConfig {
     fn default() -> Self {
         Self {
@@ -191,58 +164,40 @@ impl Default for ApmConfig {
         }
     }
 }
-
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
 pub struct MicConfig {
     pub enabled: bool,
-
     pub device_id: String,
 }
-
-/// How the timeline heatmaps are drawn.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "snake_case")]
 pub enum TimelineStyle {
-    /// Vertical bars (default).
     #[default]
     Bars,
-    /// Stroke through the values.
     Curve,
-    /// Filled area under the curve.
     Filled,
 }
-
 fn default_heat_opacity() -> u8 {
     100
 }
-
 fn default_color_flags() -> String {
     "#ef4444".into()
 }
-
 fn default_color_apm() -> String {
     "#38bdf8".into()
 }
-
 fn default_color_mic() -> String {
     "#fb923c".into()
 }
-
 fn default_color_dyn() -> String {
     "#a78bfa".into()
 }
-
-/// Timeline visual style: heatmap colors, opacity and drawing style.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TimelineConfig {
-    /// bars | curve | filled.
     #[serde(default)]
     pub style: TimelineStyle,
-
-    /// Heatmap opacity, percent 0..=100.
     #[serde(default = "default_heat_opacity")]
     pub opacity: u8,
-
     #[serde(default = "default_color_flags")]
     pub color_flags: String,
     #[serde(default = "default_color_apm")]
@@ -252,7 +207,6 @@ pub struct TimelineConfig {
     #[serde(default = "default_color_dyn")]
     pub color_dyn: String,
 }
-
 impl Default for TimelineConfig {
     fn default() -> Self {
         Self {
@@ -265,44 +219,29 @@ impl Default for TimelineConfig {
         }
     }
 }
-
-/// Which frames take part in the Video Dynamic analysis.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "snake_case")]
 pub enum DynamicMode {
-    /// Only keyframes (fast, coarse).
     #[default]
     Keyframes,
-    /// Every Nth frame (`stride`), down to every single frame (stride 1).
     EveryNth,
 }
-
 fn default_stride() -> u32 {
     5
 }
-
 fn default_matrix_size() -> u32 {
     128
 }
-
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DynamicConfig {
     pub auto: bool,
-
-    /// Frame sampling: keyframes or every Nth frame.
     #[serde(default)]
     pub mode: DynamicMode,
-
-    /// Frame step for `mode: every_nth`, 1..=600 (1 = every frame).
     #[serde(default = "default_stride")]
     pub stride: u32,
-
-    /// Long side of the comparison matrix, 8..=128 (the short side follows
-    /// the video aspect). Bigger = more detail, slower analysis.
     #[serde(default = "default_matrix_size")]
     pub matrix_size: u32,
 }
-
 impl Default for DynamicConfig {
     fn default() -> Self {
         Self {
@@ -313,12 +252,10 @@ impl Default for DynamicConfig {
         }
     }
 }
-
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DepsConfig {
     pub ffmpeg_prompt: bool,
 }
-
 impl Default for DepsConfig {
     fn default() -> Self {
         Self {
@@ -326,7 +263,6 @@ impl Default for DepsConfig {
         }
     }
 }
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "lowercase")]
 pub enum Language {
@@ -334,14 +270,10 @@ pub enum Language {
     En,
     Ru,
 }
-
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct UiConfig {
     pub language: Language,
 }
-
-/// What the window close button does: hide to tray (tracker keeps running) or
-/// close the app completely.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "snake_case")]
 pub enum CloseBehavior {
@@ -349,13 +281,11 @@ pub enum CloseBehavior {
     HideToTray,
     Close,
 }
-
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
 pub struct WindowConfig {
     #[serde(default)]
     pub close_behavior: CloseBehavior,
 }
-
 impl Default for UiConfig {
     fn default() -> Self {
         Self {
@@ -363,7 +293,6 @@ impl Default for UiConfig {
         }
     }
 }
-
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum AiProvider {
@@ -375,7 +304,6 @@ pub enum AiProvider {
     Ollama,
     Custom,
 }
-
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct AiConfig {
     #[serde(default)]
@@ -389,39 +317,29 @@ pub struct AiConfig {
     #[serde(default)]
     pub transcribe_model: String,
 }
-
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Config {
     pub version: u32,
     pub obs: ObsConfig,
     pub flags: Vec<FlagDef>,
     pub export: ExportConfig,
-
     #[serde(default)]
     pub apm: ApmConfig,
-
     #[serde(default)]
     pub mic: MicConfig,
-
     #[serde(default)]
     pub dynamic: DynamicConfig,
-
     #[serde(default)]
     pub deps: DepsConfig,
-
     #[serde(default)]
     pub ui: UiConfig,
-
     #[serde(default)]
     pub window: WindowConfig,
-
     #[serde(default)]
     pub timeline: TimelineConfig,
-
     #[serde(default)]
     pub ai: AiConfig,
 }
-
 impl Default for Config {
     fn default() -> Self {
         Self {
@@ -440,25 +358,20 @@ impl Default for Config {
         }
     }
 }
-
 impl Config {
     pub fn flag(&self, id: &str) -> Option<&FlagDef> {
         self.flags.iter().find(|f| f.id == id)
     }
 }
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum SourceKind {
     Recording,
-
     Stream,
 }
-
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SourceInfo {
     pub kind: SourceKind,
-
     #[serde(default)]
     pub video_file: Option<String>,
     #[serde(default)]
@@ -466,19 +379,15 @@ pub struct SourceInfo {
     #[serde(default)]
     pub recording_started_at: Option<DateTime<Utc>>,
 }
-
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Marker {
     pub id: Uuid,
-
     pub t: f64,
-
     pub flag: String,
     #[serde(default)]
     pub note: String,
     pub updated: DateTime<Utc>,
 }
-
 impl Marker {
     pub fn new(t: f64, flag: impl Into<String>) -> Self {
         Self {
@@ -490,35 +399,27 @@ impl Marker {
         }
     }
 }
-
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct ApmSample {
     pub t: f64,
-
     pub n: u32,
 }
-
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct MicSample {
     pub t: f64,
-
     pub l: f32,
 }
-
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Timeline {
     pub version: u32,
     pub created: DateTime<Utc>,
     pub source: SourceInfo,
     pub markers: Vec<Marker>,
-
     #[serde(default)]
     pub apm: Vec<ApmSample>,
-
     #[serde(default)]
     pub mic: Vec<MicSample>,
 }
-
 impl Timeline {
     pub fn new(source: SourceInfo) -> Self {
         Self {
@@ -530,7 +431,6 @@ impl Timeline {
             mic: Vec::new(),
         }
     }
-
     pub fn add_marker(&mut self, marker: Marker) {
         let pos = self
             .markers
@@ -539,29 +439,24 @@ impl Timeline {
             .unwrap_or(self.markers.len());
         self.markers.insert(pos, marker);
     }
-
     pub fn upsert_marker(&mut self, marker: Marker) {
         self.markers.retain(|m| m.id != marker.id);
         self.add_marker(marker);
     }
-
     pub fn remove_marker(&mut self, id: Uuid) -> bool {
         let before = self.markers.len();
         self.markers.retain(|m| m.id != id);
         self.markers.len() != before
     }
-
     pub fn sort_markers(&mut self) {
         self.markers.sort_by(|a, b| a.t.total_cmp(&b.t));
     }
-
     pub fn upsert_apm(&mut self, sample: ApmSample) {
         match self.apm.binary_search_by(|s| s.t.total_cmp(&sample.t)) {
             Ok(i) => self.apm[i] = sample,
             Err(i) => self.apm.insert(i, sample),
         }
     }
-
     pub fn upsert_mic(&mut self, sample: MicSample) {
         match self.mic.binary_search_by(|s| s.t.total_cmp(&sample.t)) {
             Ok(i) => self.mic[i] = sample,
@@ -569,7 +464,6 @@ impl Timeline {
         }
     }
 }
-
 pub fn merge_timeline_on_save(
     editor: &Timeline,
     disk: Option<Timeline>,
@@ -592,7 +486,6 @@ pub fn merge_timeline_on_save(
     }
     merged
 }
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Crop {
     pub x: u32,
@@ -600,32 +493,24 @@ pub struct Crop {
     pub w: u32,
     pub h: u32,
 }
-
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Clip {
     pub id: Uuid,
     pub name: String,
-
     #[serde(rename = "in")]
     pub in_point: f64,
-
     #[serde(rename = "out")]
     pub out_point: f64,
-
     #[serde(default)]
     pub crop: Option<Crop>,
-
     #[serde(default)]
     pub flag: Option<String>,
-
     #[serde(default = "default_true")]
     pub enabled: bool,
 }
-
 fn default_true() -> bool {
     true
 }
-
 impl Clip {
     pub fn new(name: impl Into<String>, in_point: f64, out_point: f64) -> Self {
         Self {
@@ -638,18 +523,15 @@ impl Clip {
             enabled: true,
         }
     }
-
     pub fn duration(&self) -> f64 {
         self.out_point - self.in_point
     }
 }
-
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ClipsFile {
     pub version: u32,
     pub clips: Vec<Clip>,
 }
-
 impl Default for ClipsFile {
     fn default() -> Self {
         Self {
@@ -658,11 +540,9 @@ impl Default for ClipsFile {
         }
     }
 }
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
     #[test]
     fn marker_insert_keeps_sorted_order() {
         let mut tl = Timeline::new(SourceInfo {
@@ -677,7 +557,6 @@ mod tests {
         let ts: Vec<f64> = tl.markers.iter().map(|m| m.t).collect();
         assert_eq!(ts, vec![10.0, 20.0, 30.0]);
     }
-
     #[test]
     fn upsert_moves_marker_on_t_change() {
         let mut tl = Timeline::new(SourceInfo {
@@ -696,7 +575,6 @@ mod tests {
         assert_eq!(tl.markers[1].id, id);
         assert_eq!(tl.markers[1].t, 25.0);
     }
-
     #[test]
     fn merge_keeps_tracker_additions_and_editor_edits() {
         let source = SourceInfo {
@@ -708,20 +586,16 @@ mod tests {
         let m_seen = Marker::new(1.0, "a");
         let m_deleted = Marker::new(2.0, "b");
         let m_new = Marker::new(3.0, "c");
-
         let known: std::collections::HashSet<Uuid> =
             [m_seen.id, m_deleted.id].into_iter().collect();
-
         let mut editor = Timeline::new(source.clone());
         let mut edited = m_seen.clone();
         edited.t = 100.0;
         editor.upsert_marker(edited);
-
         let mut disk = Timeline::new(source);
         disk.add_marker(m_seen.clone());
         disk.add_marker(m_deleted.clone());
         disk.add_marker(m_new.clone());
-
         let merged = merge_timeline_on_save(&editor, Some(disk), &known);
         let ids: Vec<Uuid> = merged.markers.iter().map(|m| m.id).collect();
         assert_eq!(ids.len(), 2);
@@ -731,7 +605,6 @@ mod tests {
         assert_eq!(merged.markers[0].t, 3.0);
         assert_eq!(merged.markers[1].t, 100.0);
     }
-
     #[test]
     fn merge_keeps_tracker_apm_samples() {
         let source = SourceInfo {
@@ -741,14 +614,11 @@ mod tests {
             recording_started_at: None,
         };
         let mut editor = Timeline::new(source.clone());
-
         editor.upsert_apm(ApmSample { t: 10.0, n: 2 });
         editor.upsert_apm(ApmSample { t: 30.0, n: 7 });
-
         let mut disk = Timeline::new(source);
         disk.upsert_apm(ApmSample { t: 10.0, n: 5 });
         disk.upsert_apm(ApmSample { t: 20.0, n: 1 });
-
         let merged = merge_timeline_on_save(&editor, Some(disk), &std::collections::HashSet::new());
         assert_eq!(
             merged.apm,
@@ -759,7 +629,6 @@ mod tests {
             ]
         );
     }
-
     #[test]
     fn upsert_apm_replaces_by_t_and_keeps_sorted() {
         let mut tl = Timeline::new(SourceInfo {
@@ -776,7 +645,6 @@ mod tests {
             vec![ApmSample { t: 1.0, n: 3 }, ApmSample { t: 2.0, n: 9 }]
         );
     }
-
     #[test]
     fn merge_keeps_tracker_mic_samples() {
         let source = SourceInfo {
@@ -788,11 +656,9 @@ mod tests {
         let mut editor = Timeline::new(source.clone());
         editor.upsert_mic(MicSample { t: 10.0, l: 0.3 });
         editor.upsert_mic(MicSample { t: 30.0, l: 0.9 });
-
         let mut disk = Timeline::new(source);
         disk.upsert_mic(MicSample { t: 10.0, l: 0.5 });
         disk.upsert_mic(MicSample { t: 20.0, l: 0.1 });
-
         let merged = merge_timeline_on_save(&editor, Some(disk), &std::collections::HashSet::new());
         assert_eq!(merged.mic.len(), 3);
         assert_eq!(merged.mic[0].t, 10.0);
@@ -801,7 +667,6 @@ mod tests {
         assert_eq!(merged.mic[2].t, 30.0);
         assert_eq!(merged.mic[2].l, 0.9);
     }
-
     #[test]
     fn upsert_mic_replaces_by_t_and_keeps_sorted() {
         let mut tl = Timeline::new(SourceInfo {
@@ -817,7 +682,6 @@ mod tests {
         assert_eq!(tl.mic[0].t, 1.0);
         assert_eq!(tl.mic[1].l, 0.8);
     }
-
     #[test]
     fn timeline_serde_matches_schema_doc() {
         let json = r#"{
@@ -863,11 +727,9 @@ mod tests {
                 MicSample { t: 124.0, l: 0.64 }
             ]
         );
-
         let back: Timeline = serde_json::from_str(&serde_json::to_string(&tl).unwrap()).unwrap();
         assert_eq!(tl, back);
     }
-
     #[test]
     fn clips_serde_uses_in_out_keys() {
         let json = r#"{
@@ -891,7 +753,6 @@ mod tests {
         let s = serde_json::to_string(&cf).unwrap();
         assert!(s.contains("\"in\":120.0") || s.contains("\"in\":120"));
     }
-
     #[test]
     fn unknown_fields_are_tolerated() {
         let json = r#"{
@@ -905,7 +766,6 @@ mod tests {
         assert_eq!(tl.source.kind, SourceKind::Stream);
         assert!(tl.source.video_file.is_none());
     }
-
     #[test]
     fn default_flag_set_is_valid() {
         let set = FlagSetFile::default_set();
@@ -916,7 +776,6 @@ mod tests {
             assert!(ids.contains(expected), "missing default flag: {expected}");
         }
     }
-
     #[test]
     fn flag_set_file_serde_roundtrip() {
         let json = r#"{
@@ -932,18 +791,15 @@ mod tests {
         let back: FlagSetFile = serde_json::from_str(&s).unwrap();
         assert_eq!(set, back);
     }
-
     #[test]
     fn flag_set_file_rejects_invalid_entries() {
         let missing_flags: Result<FlagSetFile, _> = serde_json::from_str(r#"{ "version": 1 }"#);
         assert!(missing_flags.is_err());
-
         let bad_id: FlagSetFile = serde_json::from_str(
             r#"{ "version": 1, "flags": [ { "id": "Bad Id", "name": "X", "emoji": "⭐", "hotkey": "" } ] }"#,
         )
         .unwrap();
         assert!(bad_id.validate().is_err());
-
         let dup_ids: FlagSetFile = serde_json::from_str(
             r#"{ "version": 1, "flags": [
               { "id": "x", "name": "X", "emoji": "⭐", "hotkey": "Ctrl+Alt+1" },
@@ -952,7 +808,6 @@ mod tests {
         )
         .unwrap();
         assert!(dup_ids.validate().is_err());
-
         let dup_hotkeys: FlagSetFile = serde_json::from_str(
             r#"{ "version": 1, "flags": [
               { "id": "x", "name": "X", "emoji": "⭐", "hotkey": "Ctrl+Alt+1" },
@@ -962,7 +817,6 @@ mod tests {
         .unwrap();
         assert!(dup_hotkeys.validate().is_err());
     }
-
     #[test]
     fn config_serde_roundtrip() {
         let cfg = Config::default();
@@ -973,7 +827,6 @@ mod tests {
         assert_eq!(cfg, back);
         assert_eq!(cfg.flag("mark").unwrap().hotkey, "Ctrl+Alt+1");
     }
-
     #[test]
     fn config_without_ai_gets_defaults() {
         let json = serde_json::json!({
@@ -990,7 +843,6 @@ mod tests {
             "none"
         );
     }
-
     #[test]
     fn config_without_apm_gets_defaults() {
         let json = r#"{
@@ -1006,7 +858,6 @@ mod tests {
         assert_eq!(cfg.apm.key_profile, ApmKeyProfile::Fps);
         assert!(cfg.apm.keys.contains(&"KeyW".to_string()));
     }
-
     #[test]
     fn apm_presets_match_profiles() {
         assert_eq!(ApmKeyProfile::Fps.keys().unwrap(), APM_PRESET_FPS);

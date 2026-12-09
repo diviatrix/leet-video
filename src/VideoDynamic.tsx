@@ -1,6 +1,5 @@
 import type { TFn } from "./i18n";
 import type { DynSample, DynamicProgress } from "./types";
-
 interface Props {
   t: TFn;
   samples: DynSample[];
@@ -11,7 +10,6 @@ interface Props {
   onProcess: () => void;
   onCancel: () => void;
 }
-
 export default function VideoDynamic({
   t,
   samples,
@@ -25,7 +23,6 @@ export default function VideoDynamic({
   const pct = progress ? Math.min(100, Math.max(0, Math.round(progress.percent))) : 0;
   const stageLabel =
     progress?.stage === "frames" ? t("dynamic.stage_frames") : t("dynamic.stage_analyze");
-
   return (
     <section className="video-dynamic">
       <h3>{t("dynamic.title")}</h3>

@@ -4,16 +4,14 @@ source "$(dirname "$0")/build-lib.sh"
 require_tools node npm cargo
 init_env
 prepare_web
-
 echo "== linux (appimage, deb)"
 CARGO_TARGET_DIR="$repo_root/target/build-linux" \
   npm run tauri build -- --bundles appimage,deb >"$log_dir/linux.log" 2>&1
-
 bundle_dir="$repo_root/target/build-linux/release/bundle"
 shopt -s nullglob
 appimages=("$bundle_dir"/appimage/*.AppImage)
 debs=("$bundle_dir"/deb/*.deb)
-if [ ${#appimages[@]} -lt 1 ] || [ ${#debs[@]} -lt 1 ]; then
+if [ ${
   echo "missing build artifacts (AppImage/deb) - see target/build-logs/linux.log" >&2
   exit 1
 fi

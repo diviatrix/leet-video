@@ -15,7 +15,6 @@ import type {
   Language,
   MicConfig,
 } from "./types";
-
 const CODE_TO_TOKEN: Record<string, string> = {
   Escape: "Escape",
   Space: "Space",
@@ -29,13 +28,11 @@ const CODE_TO_TOKEN: Record<string, string> = {
   Slash: "Slash",
   Backquote: "Grave",
 };
-
 const MODIFIER_CODES = new Set([
   "ControlLeft", "ControlRight", "AltLeft", "AltRight",
   "ShiftLeft", "ShiftRight", "MetaLeft", "MetaRight",
   "SuperLeft", "SuperRight",
 ]);
-
 export function comboFromEvent(e: KeyboardEvent): string | null {
   if (MODIFIER_CODES.has(e.code)) return null;
   const parts: string[] = [];
@@ -52,14 +49,12 @@ export function comboFromEvent(e: KeyboardEvent): string | null {
   parts.push(base);
   return parts.join("+");
 }
-
 interface Props {
   t: TFn;
   config: Config;
   onClose: () => void;
   onSaved: (saved: Config) => void;
 }
-
 export default function Settings({ t, config, onClose, onSaved }: Props) {
   const [draft, setDraft] = useState<Config>(() => JSON.parse(JSON.stringify(config)));
   const [tab, setTab] = useState<"general" | "flags" | "apm" | "mic" | "dynamic" | "timeline" | "ai">("general");
@@ -101,7 +96,6 @@ export default function Settings({ t, config, onClose, onSaved }: Props) {
       .then((m) => setAiResult(t("settings.ai_check_ok", m)))
       .catch((e) => setAiResult(String(e)));
   };
-
   useEffect(() => {
     if (!capturing) return;
     const onKey = (e: KeyboardEvent) => {
@@ -122,11 +116,9 @@ export default function Settings({ t, config, onClose, onSaved }: Props) {
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
   }, [capturing]);
-
   useEffect(() => {
     api.depsStatus().then(setDeps).catch(() => {});
   }, []);
-
   const installDeps = async () => {
     setDepsBusy(true);
     setDepsError(null);
@@ -141,13 +133,11 @@ export default function Settings({ t, config, onClose, onSaved }: Props) {
       setDepsBusy(false);
     }
   };
-
   const patchFlag = (id: string, update: Partial<FlagDef>) =>
     setDraft((d) => ({
       ...d,
       flags: d.flags.map((f) => (f.id === id ? { ...f, ...update } : f)),
     }));
-
   const addFlag = () =>
     setDraft((d) => ({
       ...d,
@@ -161,7 +151,6 @@ export default function Settings({ t, config, onClose, onSaved }: Props) {
         },
       ],
     }));
-
   const importFlags = async () => {
     try {
       const set = await api.importFlags();
@@ -170,7 +159,6 @@ export default function Settings({ t, config, onClose, onSaved }: Props) {
       setError(String(e));
     }
   };
-
   const exportFlags = async () => {
     try {
       await api.exportFlags(draft.flags);
@@ -178,7 +166,6 @@ export default function Settings({ t, config, onClose, onSaved }: Props) {
       setError(String(e));
     }
   };
-
   const save = async () => {
     const ids = new Set<string>();
     for (const f of draft.flags) {
@@ -205,7 +192,6 @@ export default function Settings({ t, config, onClose, onSaved }: Props) {
       setError(String(e));
     }
   };
-
   return (
     <div className="modal-backdrop">
       <div className="modal" data-fill onClick={(e) => e.stopPropagation()}>
@@ -213,7 +199,6 @@ export default function Settings({ t, config, onClose, onSaved }: Props) {
         <button className="modal-close" title={t("settings.close")} onClick={() => onClose()}>
           ✕
         </button>
-
         <div className="tabs">
           <button
             className="tab" data-active={tab === "general" || undefined}
@@ -246,7 +231,6 @@ export default function Settings({ t, config, onClose, onSaved }: Props) {
             {t("settings.tab_ai")}
           </button>
         </div>
-
         <div className="modal-body">
         {tab === "general" && (
           <>
@@ -280,7 +264,6 @@ export default function Settings({ t, config, onClose, onSaved }: Props) {
                 </label>
               </div>
             </section>
-
             <section>
               <h3>{t("settings.export")}</h3>
               <div className="form-col">
@@ -312,7 +295,6 @@ export default function Settings({ t, config, onClose, onSaved }: Props) {
                   </div>
                   <span className="dim">{t("settings.export_dir_hint")}</span>
                 </label>
-
                 <div className="field-row">
                   <label className="field">
                     <span className="field-label">{t("settings.container")}</span>
@@ -345,7 +327,6 @@ export default function Settings({ t, config, onClose, onSaved }: Props) {
                     <span className="dim">{t("settings.codec_hint")}</span>
                   </label>
                 </div>
-
                 <label className="field">
                   <span className="field-label">{t("settings.quality", draft.export.quality)}</span>
                   <input
@@ -365,7 +346,6 @@ export default function Settings({ t, config, onClose, onSaved }: Props) {
                     {draft.export.fast_copy ? t("settings.quality_unused") : t("settings.quality_hint")}
                   </span>
                 </label>
-
                 <label className="field checkbox-field">
                   <input
                     type="checkbox"
@@ -379,7 +359,6 @@ export default function Settings({ t, config, onClose, onSaved }: Props) {
                 </label>
               </div>
             </section>
-
             <section>
               <h3>{t("settings.window")}</h3>
               <div className="form-row">
@@ -404,7 +383,6 @@ export default function Settings({ t, config, onClose, onSaved }: Props) {
                 <span className="dim">{t("settings.close_hint")}</span>
               </div>
             </section>
-
             <section>
               <h3>{t("settings.language")}</h3>
               <div className="form-row">
@@ -419,7 +397,6 @@ export default function Settings({ t, config, onClose, onSaved }: Props) {
                 </select>
               </div>
             </section>
-
             <section>
               <h3>{t("deps.title")}</h3>
               <div className="form-row">
@@ -441,7 +418,6 @@ export default function Settings({ t, config, onClose, onSaved }: Props) {
             </section>
           </>
         )}
-
         {tab === "ai" && (
           <section>
             <h3>{t("settings.ai")}</h3>
@@ -528,7 +504,6 @@ export default function Settings({ t, config, onClose, onSaved }: Props) {
             {aiHint && <div className="form-row">{aiHint}</div>}
           </section>
         )}
-
         {tab === "flags" && (
           <section>
             <h3>
@@ -564,7 +539,6 @@ export default function Settings({ t, config, onClose, onSaved }: Props) {
             ))}
           </section>
         )}
-
         {tab === "apm" && (
           <ApmSettings
             t={t}
@@ -572,7 +546,6 @@ export default function Settings({ t, config, onClose, onSaved }: Props) {
             onChange={(apm: ApmConfig) => setDraft((d) => ({ ...d, apm }))}
           />
         )}
-
         {tab === "mic" && (
           <MicSettings
             t={t}
@@ -580,7 +553,6 @@ export default function Settings({ t, config, onClose, onSaved }: Props) {
             onChange={(mic: MicConfig) => setDraft((d) => ({ ...d, mic }))}
           />
         )}
-
         {tab === "dynamic" && (
           <>
             <section>
@@ -597,7 +569,6 @@ export default function Settings({ t, config, onClose, onSaved }: Props) {
                   <span className="field-label">{t("dynamic.auto")}</span>
                   <span className="dim">{t("dynamic.auto_hint")}</span>
                 </label>
-
                 <div className="field">
                   <span className="field-label">{t("dynamic.mode")}</span>
                   <div className="field-row">
@@ -651,7 +622,6 @@ export default function Settings({ t, config, onClose, onSaved }: Props) {
                       : t("dynamic.mode_every_nth_hint")}
                   </span>
                 </div>
-
                 <label className="field">
                   <span className="field-label">
                     {t("dynamic.matrix_size", draft.dynamic.matrix_size)}
@@ -675,7 +645,6 @@ export default function Settings({ t, config, onClose, onSaved }: Props) {
             </section>
           </>
         )}
-
         {tab === "timeline" && (
           <>
             <section>
@@ -716,7 +685,6 @@ export default function Settings({ t, config, onClose, onSaved }: Props) {
                     {t("timeline.style_filled")}
                   </label>
                 </div>
-
                 <label className="field">
                   <span className="field-label">
                     {t("timeline.opacity", draft.timeline.opacity)}
@@ -735,7 +703,6 @@ export default function Settings({ t, config, onClose, onSaved }: Props) {
                   />
                   <span className="dim">{t("timeline.opacity_hint")}</span>
                 </label>
-
                 <div className="field">
                   <span className="field-label">{t("timeline.colors")}</span>
                   <div className="color-grid">
@@ -767,11 +734,8 @@ export default function Settings({ t, config, onClose, onSaved }: Props) {
             </section>
           </>
         )}
-
         </div>
-
         {error && <div className="bad">{error}</div>}
-
         <div className="modal-actions">
           {!dirty && <span className="dim">{t("settings.saved")}</span>}
           <button onClick={() => onClose()}>{t("settings.cancel")}</button>

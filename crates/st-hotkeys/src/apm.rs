@@ -1,43 +1,32 @@
+use device_query::{DeviceQuery, DeviceState, Keycode};
 use std::collections::HashSet;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
-
-use device_query::{DeviceQuery, DeviceState, Keycode};
 use tokio::sync::mpsc;
-
 const POLL_INTERVAL: Duration = Duration::from_millis(20);
 const WINDOW_POLL: Duration = Duration::from_millis(500);
-
 #[derive(Debug, Clone, Default)]
 pub struct ApmSettings {
     pub keyboard: bool,
-
     pub mouse: bool,
-
     pub keys: HashSet<String>,
-
     pub excluded_apps: Vec<String>,
 }
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ApmAction {
     Key { code: String },
-
     Mouse { button: u8 },
 }
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ApmEvent {
     pub action: ApmAction,
 }
-
 pub struct ApmEngine {
     stop: Arc<AtomicBool>,
     join: Option<JoinHandle<()>>,
 }
-
 impl ApmEngine {
     pub fn stop(mut self) {
         self.stop.store(true, Ordering::SeqCst);
@@ -46,7 +35,6 @@ impl ApmEngine {
         }
     }
 }
-
 impl Drop for ApmEngine {
     fn drop(&mut self) {
         self.stop.store(true, Ordering::SeqCst);
@@ -55,7 +43,6 @@ impl Drop for ApmEngine {
         }
     }
 }
-
 pub fn start_apm(settings: ApmSettings) -> (ApmEngine, mpsc::UnboundedReceiver<ApmEvent>) {
     let (tx, rx) = mpsc::unbounded_channel();
     let stop = Arc::new(AtomicBool::new(false));
@@ -69,14 +56,12 @@ pub fn start_apm(settings: ApmSettings) -> (ApmEngine, mpsc::UnboundedReceiver<A
         rx,
     )
 }
-
 fn is_excluded(active: &str, patterns: &[String]) -> bool {
     let active = active.to_lowercase();
     patterns
         .iter()
         .any(|p| !p.trim().is_empty() && active.contains(&p.trim().to_lowercase()))
 }
-
 fn run(settings: ApmSettings, tx: mpsc::UnboundedSender<ApmEvent>, stop: Arc<AtomicBool>) {
     let state = DeviceState::new();
     let mut watcher = if settings.excluded_apps.is_empty() {
@@ -88,7 +73,6 @@ fn run(settings: ApmSettings, tx: mpsc::UnboundedSender<ApmEvent>, stop: Arc<Ato
     let mut prev_buttons = [false; 4];
     let mut excluded = false;
     let mut next_window_poll = Instant::now();
-
     while !stop.load(Ordering::SeqCst) {
         let now = Instant::now();
         if watcher.is_some() && now >= next_window_poll {
@@ -98,7 +82,6 @@ fn run(settings: ApmSettings, tx: mpsc::UnboundedSender<ApmEvent>, stop: Arc<Ato
             }
             next_window_poll = now + WINDOW_POLL;
         }
-
         let keys: HashSet<Keycode> = if settings.keyboard {
             state.get_keys().into_iter().collect()
         } else {
@@ -109,7 +92,6 @@ fn run(settings: ApmSettings, tx: mpsc::UnboundedSender<ApmEvent>, stop: Arc<Ato
         } else {
             None
         };
-
         if !excluded {
             if settings.keyboard {
                 for kc in &keys {
@@ -145,7 +127,6 @@ fn run(settings: ApmSettings, tx: mpsc::UnboundedSender<ApmEvent>, stop: Arc<Ato
                 }
             }
         }
-
         prev_keys = keys;
         if let Some(mouse) = &mouse {
             for (button, was) in prev_buttons.iter_mut().enumerate().skip(1) {
@@ -155,7 +136,6 @@ fn run(settings: ApmSettings, tx: mpsc::UnboundedSender<ApmEvent>, stop: Arc<Ato
         std::thread::sleep(POLL_INTERVAL);
     }
 }
-
 pub fn key_code(kc: Keycode) -> Option<&'static str> {
     use Keycode::*;
     Some(match kc {
@@ -271,21 +251,17 @@ pub fn key_code(kc: Keycode) -> Option<&'static str> {
         Slash => "Slash",
     })
 }
-
 #[cfg(not(windows))]
 mod active_window {
     use x11rb::connection::Connection;
     use x11rb::protocol::xproto::{Atom, AtomEnum, ConnectionExt};
     use x11rb::rust_connection::RustConnection;
-
     pub(super) struct Watcher {
         conn: RustConnection,
         root: u32,
         atom_active: Atom,
-
         atom_names: [Atom; 3],
     }
-
     impl Watcher {
         pub(super) fn new() -> Option<Self> {
             let (conn, screen) = x11rb::connect(None).ok()?;
@@ -312,7 +288,6 @@ mod active_window {
                 atom_names,
             })
         }
-
         pub(super) fn active(&mut self) -> Option<String> {
             let cookie = self
                 .conn
@@ -332,7 +307,6 @@ mod active_window {
                     continue;
                 };
                 let Ok(reply) = cookie.reply() else { continue };
-
                 let text = String::from_utf8_lossy(&reply.value).replace('\0', " ");
                 let text = text.trim();
                 if !text.is_empty() {
@@ -343,20 +317,16 @@ mod active_window {
         }
     }
 }
-
 #[cfg(windows)]
 mod active_window {
     use windows::Win32::UI::WindowsAndMessaging::{
         GetClassNameW, GetForegroundWindow, GetWindowTextW,
     };
-
     pub(super) struct Watcher;
-
     impl Watcher {
         pub(super) fn new() -> Option<Self> {
             Some(Self)
         }
-
         pub(super) fn active(&mut self) -> Option<String> {
             unsafe {
                 let hwnd = GetForegroundWindow();
@@ -374,11 +344,9 @@ mod active_window {
         }
     }
 }
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
     #[test]
     fn key_codes_follow_dom_names() {
         assert_eq!(key_code(Keycode::W), Some("KeyW"));
@@ -387,7 +355,6 @@ mod tests {
         assert_eq!(key_code(Keycode::Numpad7), Some("Numpad7"));
         assert_eq!(key_code(Keycode::Grave), Some("Backquote"));
     }
-
     #[test]
     fn exclusion_matches_substring_case_insensitive() {
         let patterns = vec!["Telegram".to_string(), "Discord".to_string()];
@@ -396,7 +363,6 @@ mod tests {
         assert!(!is_excluded("Steam", &patterns));
         assert!(!is_excluded("anything", &[]));
     }
-
     #[test]
     fn presets_only_use_capturable_codes() {
         let known: HashSet<&str> = [

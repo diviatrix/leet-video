@@ -1,74 +1,56 @@
+use crate::AppState;
+use chrono::{Local, Utc};
+use serde::Serialize;
+use st_core::{video_stem, ApmSample, Marker, MicSample, SourceInfo, SourceKind, Timeline};
+use st_hotkeys::{self as hotkeys, Combo, HotkeyEngine};
+use st_obs::{self as obs, ObsClient, ObsEvent};
 use std::collections::{BTreeMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
-
-use chrono::{Local, Utc};
-use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
 use tokio::sync::mpsc;
 use tokio::time::sleep;
-
-use st_core::{video_stem, ApmSample, Marker, MicSample, SourceInfo, SourceKind, Timeline};
-use st_hotkeys::{self as hotkeys, Combo, HotkeyEngine};
-use st_obs::{self as obs, ObsClient, ObsEvent};
-
-use crate::AppState;
-
 const RECONNECT_BACKOFF_MAX: u64 = 30;
-
 fn reconnect_backoff(attempt: u32) -> Duration {
     Duration::from_secs((1u64 << attempt.min(5)).min(RECONNECT_BACKOFF_MAX))
 }
-
 const APM_FLUSH_INTERVAL: Duration = Duration::from_secs(5);
-
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct TrackerStatus {
     pub obs_connected: bool,
     pub recording: bool,
     pub streaming: bool,
-
     pub session_stem: Option<String>,
     pub markers_written: u32,
     pub hotkeys_active: bool,
     pub hotkeys_supported: bool,
-
     pub hotkeys_backend: String,
-
     pub apm_active: bool,
-
     pub apm_actions: u32,
-
     pub mic_active: bool,
-
     pub mic_level: f32,
     pub error: Option<String>,
 }
-
 #[derive(Debug, Clone, Serialize)]
 struct TimelineUpdated {
     stem: String,
 }
-
 enum Session {
     None,
     Recording { path: PathBuf, provisional: bool },
     Stream { path: PathBuf, started: Instant },
 }
-
 enum SessionEnd {
     Restart,
     Disconnected(String),
 }
-
 fn session_path(session: &Session) -> Option<&Path> {
     match session {
         Session::Recording { path, .. } | Session::Stream { path, .. } => Some(path),
         Session::None => None,
     }
 }
-
 async fn session_time(client: &ObsClient, session: &Session) -> Option<f64> {
     match session {
         Session::Recording { .. } => {
@@ -82,19 +64,13 @@ async fn session_time(client: &ObsClient, session: &Session) -> Option<f64> {
         Session::None => None,
     }
 }
-
 struct ApmSink {
     engine: Option<hotkeys::apm::ApmEngine>,
-
     buckets: BTreeMap<u64, u32>,
-
     path: Option<PathBuf>,
-
     last_t: f64,
-
     actions: u32,
 }
-
 impl ApmSink {
     fn start(
         config: &st_core::Config,
@@ -127,14 +103,12 @@ impl ApmSink {
             rx,
         )
     }
-
     fn record(&mut self, path: &Path, t: f64, n: u32) {
         self.path = Some(path.to_path_buf());
         self.last_t = self.last_t.max(t);
         *self.buckets.entry(t.floor() as u64).or_insert(0) += n;
         self.actions += n;
     }
-
     fn flush(&mut self, app: &AppHandle, all: bool) {
         if self.buckets.is_empty() {
             return;
@@ -159,7 +133,6 @@ impl ApmSink {
                 samples.push(ApmSample { t: k as f64, n });
             }
         }
-
         let Ok(Some(mut tl)) = st_core::load_timeline(&path) else {
             return;
         };
@@ -173,21 +146,14 @@ impl ApmSink {
         }
     }
 }
-
 struct MicSink {
     capture: Option<st_audio::MicCapture>,
-
     buckets: BTreeMap<u64, f32>,
-
     path: Option<PathBuf>,
-
     last_key: u64,
-
     level: f32,
-
     error: Option<String>,
 }
-
 impl MicSink {
     fn start(config: &st_core::Config) -> (Self, Option<mpsc::UnboundedReceiver<f32>>) {
         let mut capture = None;
@@ -214,14 +180,12 @@ impl MicSink {
             rx,
         )
     }
-
     fn record(&mut self, path: &Path, key: u64, level: f32) {
         self.path = Some(path.to_path_buf());
         self.last_key = self.last_key.max(key);
         let slot = self.buckets.entry(key).or_insert(0.0);
         *slot = slot.max(level);
     }
-
     fn flush(&mut self, app: &AppHandle, all: bool) {
         if self.buckets.is_empty() {
             return;
@@ -245,7 +209,6 @@ impl MicSink {
                 samples.push(MicSample { t: k as f64, l });
             }
         }
-
         let Ok(Some(mut tl)) = st_core::load_timeline(&path) else {
             return;
         };
@@ -258,7 +221,6 @@ impl MicSink {
         }
     }
 }
-
 struct Captures {
     _hotkeys: Option<HotkeyEngine>,
     key_rx: Option<mpsc::UnboundedReceiver<hotkeys::KeyEvent>>,
@@ -267,7 +229,6 @@ struct Captures {
     mic: MicSink,
     mic_rx: Option<mpsc::UnboundedReceiver<f32>>,
 }
-
 impl Captures {
     fn start(app: &AppHandle, config: &st_core::Config) -> Self {
         let support = hotkeys::support();
@@ -288,7 +249,6 @@ impl Captures {
                 Err(e) => update_status(app, |s| s.error = Some(e.to_string())),
             }
         }
-
         let mut engine = None;
         let mut key_rx = None;
         if supported && !bindings.is_empty() {
@@ -311,10 +271,8 @@ impl Captures {
                 );
             }
         });
-
         let (apm, apm_rx) = ApmSink::start(config);
         update_status(app, |s| s.apm_active = apm.engine.is_some());
-
         let (mut mic, mic_rx) = MicSink::start(config);
         update_status(app, |s| {
             s.mic_active = mic.capture.is_some();
@@ -323,7 +281,6 @@ impl Captures {
                 s.error = Some(e);
             }
         });
-
         Self {
             _hotkeys: engine,
             key_rx,
@@ -333,19 +290,16 @@ impl Captures {
             mic_rx,
         }
     }
-
     fn flush_all(&mut self, app: &AppHandle) {
         self.apm.flush(app, true);
         self.mic.flush(app, true);
     }
-
     fn discard_pending(&mut self) {
         while self.key_rx.as_mut().is_some_and(|rx| rx.try_recv().is_ok()) {}
         while self.apm_rx.as_mut().is_some_and(|rx| rx.try_recv().is_ok()) {}
         while self.mic_rx.as_mut().is_some_and(|rx| rx.try_recv().is_ok()) {}
     }
 }
-
 pub async fn run(app: AppHandle, mut restart_rx: mpsc::UnboundedReceiver<()>) {
     loop {
         let config = { app.state::<AppState>().config.lock().unwrap().clone() };
@@ -353,7 +307,6 @@ pub async fn run(app: AppHandle, mut restart_rx: mpsc::UnboundedReceiver<()>) {
         run_obs(&app, &config, &mut captures, &mut restart_rx).await;
     }
 }
-
 async fn run_obs(
     app: &AppHandle,
     config: &st_core::Config,
@@ -389,7 +342,6 @@ async fn run_obs(
             s.obs_connected = true;
             s.error = None;
         });
-
         let end = connected_loop(app, &client, &mut obs_session, captures, restart_rx).await;
         *app.state::<AppState>().obs_client.lock().unwrap() = None;
         captures.flush_all(app);
@@ -413,7 +365,6 @@ async fn run_obs(
         }
     }
 }
-
 async fn connected_loop(
     app: &AppHandle,
     client: &ObsClient,
@@ -430,7 +381,6 @@ async fn connected_loop(
     {
         session = begin_provisional_recording(app, client).await;
     }
-
     let mut apm_flush = tokio::time::interval(APM_FLUSH_INTERVAL);
     loop {
         let key_event = async {
@@ -458,7 +408,6 @@ async fn connected_loop(
                 };
                 let before = session_path(&session).map(Path::to_path_buf);
                 session = handle_obs_event(app, client, event, session).await;
-
                 if session_path(&session).map(Path::to_path_buf) != before {
                     captures.flush_all(app);
                 }
@@ -477,7 +426,6 @@ async fn connected_loop(
                     captures.apm_rx = None;
                     continue;
                 }
-
                 let mut n = 1u32;
                 while captures.apm_rx.as_mut().is_some_and(|rx| rx.try_recv().is_ok()) {
                     n += 1;
@@ -523,7 +471,6 @@ async fn connected_loop(
         }
     }
 }
-
 async fn handle_obs_event(
     app: &AppHandle,
     client: &ObsClient,
@@ -578,7 +525,6 @@ async fn handle_obs_event(
         }
     }
 }
-
 fn begin_recording(app: &AppHandle, video_path: &str) -> Session {
     let video = PathBuf::from(video_path);
     let stem = video_stem(&video);
@@ -609,7 +555,6 @@ fn begin_recording(app: &AppHandle, video_path: &str) -> Session {
         provisional: false,
     }
 }
-
 async fn begin_provisional_recording(app: &AppHandle, client: &ObsClient) -> Session {
     let dir = client
         .get_record_directory()
@@ -633,7 +578,6 @@ async fn begin_provisional_recording(app: &AppHandle, client: &ObsClient) -> Ses
         provisional: true,
     }
 }
-
 fn finalize_provisional(app: &AppHandle, timeline_path: &Path, video_path: Option<&str>) {
     let Some(video_path) = video_path.filter(|p| !p.trim().is_empty()) else {
         return;
@@ -668,7 +612,6 @@ fn finalize_provisional(app: &AppHandle, timeline_path: &Path, video_path: Optio
     }
     let _ = app.emit("timeline-updated", TimelineUpdated { stem: real_stem });
 }
-
 fn begin_stream(app: &AppHandle) -> Session {
     let stem = Local::now().format("%Y%m%d-%H%M%S").to_string();
     let dir = st_core::tracker_dir().unwrap_or_else(|_| PathBuf::from("."));
@@ -685,7 +628,6 @@ fn begin_stream(app: &AppHandle) -> Session {
         started: Instant::now(),
     }
 }
-
 fn ensure_timeline(path: &Path, video_file: Option<String>, kind: SourceKind) -> Timeline {
     if let Ok(Some(tl)) = st_core::load_timeline(path) {
         return tl;
@@ -701,7 +643,6 @@ fn ensure_timeline(path: &Path, video_file: Option<String>, kind: SourceKind) ->
     let _ = st_core::save_timeline(path, &tl);
     tl
 }
-
 async fn add_marker(
     app: &AppHandle,
     client: &ObsClient,
@@ -746,7 +687,6 @@ async fn add_marker(
     );
     Some(stem)
 }
-
 fn notice(app: &AppHandle, key: &str, args: &[&str]) {
     eprintln!("[tracker] {key} {args:?}");
     #[derive(Clone, Serialize)]
@@ -762,7 +702,6 @@ fn notice(app: &AppHandle, key: &str, args: &[&str]) {
         },
     );
 }
-
 fn update_status(app: &AppHandle, f: impl FnOnce(&mut TrackerStatus)) {
     let state = app.state::<AppState>();
     let (snapshot, was_tracking) = {
@@ -777,13 +716,10 @@ fn update_status(app: &AppHandle, f: impl FnOnce(&mut TrackerStatus)) {
     }
     let _ = app.emit("tracker-status", snapshot);
 }
-
 const SPIN_FRAMES: usize = 24;
 const SPIN_STEP: Duration = Duration::from_millis(125);
-
 static SPIN_ICONS: OnceLock<Vec<tauri::image::Image<'static>>> = OnceLock::new();
 static ICON_ANIM: Mutex<Option<tauri::async_runtime::JoinHandle<()>>> = Mutex::new(None);
-
 fn spin_icons() -> &'static [tauri::image::Image<'static>] {
     SPIN_ICONS.get_or_init(|| {
         let master = image::load_from_memory(include_bytes!("../icons/128x128-active.png"))
@@ -812,7 +748,6 @@ fn spin_icons() -> &'static [tauri::image::Image<'static>] {
             .collect()
     })
 }
-
 fn bilinear_sample(img: &image::RgbaImage, x: f32, y: f32) -> image::Rgba<u8> {
     let (w, h) = img.dimensions();
     if x < 0.0 || y < 0.0 || x > w as f32 - 1.0 || y > h as f32 - 1.0 {
@@ -836,7 +771,6 @@ fn bilinear_sample(img: &image::RgbaImage, x: f32, y: f32) -> image::Rgba<u8> {
     }
     image::Rgba(out)
 }
-
 fn set_tray_icon(app: &AppHandle, tracking: bool) {
     let mut anim = ICON_ANIM.lock().unwrap();
     if let Some(handle) = anim.take() {
@@ -874,11 +808,9 @@ fn set_tray_icon(app: &AppHandle, tracking: bool) {
         let _ = tray.set_icon(Some(image));
     }
 }
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
     #[test]
     fn spin_frames_are_valid() {
         let frames = spin_icons();
@@ -889,7 +821,6 @@ mod tests {
             assert_eq!(frame.rgba().len(), 32 * 32 * 4);
         }
     }
-
     #[test]
     fn spin_frames_differ() {
         let frames = spin_icons();

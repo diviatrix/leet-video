@@ -1,4 +1,3 @@
-
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import type {
   AiConfig,
@@ -17,7 +16,6 @@ import type {
   Timeline,
   TrackerStatus,
 } from "./types";
-
 export const api = {
   getConfig: () => invoke<Config>("get_config"),
   saveConfig: (config: Config) => invoke<void>("save_config", { config }),
@@ -52,6 +50,5 @@ export const api = {
   showNotification: (title: string, body: string) =>
     invoke<void>("show_notification", { title, body }),
 };
-
 export { convertFileSrc };
 export type { RenderProgress };

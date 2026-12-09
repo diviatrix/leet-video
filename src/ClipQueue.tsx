@@ -2,7 +2,6 @@ import { api } from "./api";
 import type { TFn } from "./i18n";
 import type { Clip, RenderProgress, RenderReport } from "./types";
 import { fmtHms, parseHms } from "./time";
-
 interface Props {
   t: TFn;
   clips: Clip[];
@@ -13,17 +12,14 @@ interface Props {
   onRender: () => void;
   onCancel: () => void;
 }
-
 export default function ClipQueue(props: Props) {
   const { t, clips } = props;
   const pct =
     props.progress && props.progress.duration > 0
       ? Math.min(100, Math.round((props.progress.seconds_done / props.progress.duration) * 100))
       : 0;
-
   const patch = (id: string, update: Partial<Clip>) =>
     props.onChange(clips.map((c) => (c.id === id ? { ...c, ...update } : c)));
-
   const patchCrop = (id: string, field: "x" | "y" | "w" | "h", value: number) =>
     props.onChange(
       clips.map((c) => {
@@ -33,7 +29,6 @@ export default function ClipQueue(props: Props) {
         return { ...c, crop };
       }),
     );
-
   const timeField = (clip: Clip, key: "in" | "out") => (
     <input
       className="time-input small"
@@ -47,7 +42,6 @@ export default function ClipQueue(props: Props) {
       }}
     />
   );
-
   return (
     <div className="panel">
       <div className="panel-head">
@@ -109,7 +103,6 @@ export default function ClipQueue(props: Props) {
             </div>
           </div>
         ))}
-
         {props.progress && (
           <div className="render-status">
             <div className="render-status-head">
@@ -128,7 +121,6 @@ export default function ClipQueue(props: Props) {
             </div>
           </div>
         )}
-
         {props.report && (
           <div className="report">
             {props.report.cancelled && <div>{t("clips.cancelled")}</div>}

@@ -1,10 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
-
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 build_dir="$repo_root/build"
 log_dir="$repo_root/target/build-logs"
-
 require_tools() {
   for tool in "$@"; do
     command -v "$tool" >/dev/null || {
@@ -13,13 +11,11 @@ require_tools() {
     }
   done
 }
-
 init_env() {
   cd "$repo_root"
   mkdir -p "$log_dir"
   ver=$(sed -n '/^\[workspace.package\]/,/^\[/{s/^version = "\(.*\)"$/\1/p}' "$repo_root/Cargo.toml")
 }
-
 prepare_web() {
   if [ -z "${ST_SKIP_NPM:-}" ]; then
     npm ci --no-audit --no-fund >"$log_dir/npm.log" 2>&1
@@ -32,7 +28,6 @@ prepare_web() {
     export ST_SKIP_FRONTEND=1
   fi
 }
-
 pack_tarball() {
   local out=$1 dir=$2
   shift 2

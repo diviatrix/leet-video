@@ -1,20 +1,16 @@
+use crate::{Combo, HotkeyError, Key, KeyEvent, Result};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::Sender;
 use std::sync::Arc;
 use std::time::Duration;
-
 use tokio::sync::mpsc;
 use x11rb::connection::Connection;
 use x11rb::protocol::xproto::{ConnectionExt, GrabMode, Keycode, Keysym, ModMask};
 use x11rb::protocol::Event;
 use x11rb::rust_connection::RustConnection;
-
-use crate::{Combo, HotkeyError, Key, KeyEvent, Result};
-
 pub(crate) fn available() -> bool {
     x11rb::connect(None).is_ok()
 }
-
 pub(crate) fn run(
     bindings: Vec<(String, Combo)>,
     tx: mpsc::UnboundedSender<KeyEvent>,
@@ -24,13 +20,11 @@ pub(crate) fn run(
     let (conn, screen_num) = x11rb::connect(None)
         .map_err(|e| HotkeyError::XGrab(format!("X server unavailable: {e}")))?;
     let root = conn.setup().roots[screen_num].root;
-
     let mut grabs: Vec<(Keycode, u16, String)> = Vec::new();
     for (flag_id, combo) in &bindings {
         let keycode = resolve_keycode(&conn, combo.key)
             .map_err(|e| HotkeyError::XGrab(format!("flag '{flag_id}': {e}")))?;
         let mods = combo_mods(combo);
-
         let lock_variants = [
             0u16,
             ModMask::LOCK.bits(),
@@ -54,7 +48,6 @@ pub(crate) fn run(
     conn.flush()
         .map_err(|e| HotkeyError::XGrab(format!("XFlush: {e}")))?;
     let _ = ready.send(Ok(()));
-
     let mods_mask =
         ModMask::SHIFT.bits() | ModMask::CONTROL.bits() | ModMask::M1.bits() | ModMask::M4.bits();
     let mut last: Option<(Keycode, u32)> = None;
@@ -87,14 +80,12 @@ pub(crate) fn run(
             Err(e) => return Err(HotkeyError::XGrab(format!("event error: {e}"))),
         }
     }
-
     for (keycode, _, _) in &grabs {
         let _ = conn.ungrab_key(*keycode, root, ModMask::ANY);
     }
     let _ = conn.flush();
     Ok(())
 }
-
 fn combo_mods(combo: &Combo) -> u16 {
     let mut mods = 0u16;
     if combo.shift {
@@ -111,7 +102,6 @@ fn combo_mods(combo: &Combo) -> u16 {
     }
     mods
 }
-
 fn resolve_keycode(conn: &RustConnection, key: Key) -> std::result::Result<Keycode, String> {
     let keysym = key_to_keysym(key).ok_or_else(|| "unsupported key".to_string())?;
     let setup = conn.setup();
@@ -137,7 +127,6 @@ fn resolve_keycode(conn: &RustConnection, key: Key) -> std::result::Result<Keyco
         "key not found in the X server keymap (keysym {keysym:#x})"
     ))
 }
-
 fn key_to_keysym(key: Key) -> Option<Keysym> {
     Some(match key {
         Key::Char(c) if c.is_ascii_alphabetic() => c.to_ascii_lowercase() as u32,
@@ -154,11 +143,9 @@ fn key_to_keysym(key: Key) -> Option<Keysym> {
         Key::Period => 0x2E,
         Key::Slash => 0x2F,
         Key::Grave => 0x60,
-
         _ => return None,
     })
 }
-
 fn fmt_combo(combo: &Combo) -> String {
     let mut parts: Vec<&str> = Vec::new();
     if combo.ctrl {

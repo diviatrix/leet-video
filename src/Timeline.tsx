@@ -1,9 +1,6 @@
-
-
 import { useEffect, useRef } from "react";
 import type { ApmSample, Clip, DynSample, FlagDef, Marker, MicSample } from "./types";
 import { fmtShort } from "./time";
-
 interface Props {
   height: number;
   duration: number;
@@ -12,21 +9,13 @@ interface Props {
   pxPerSec: number;
   markers: Marker[];
   clips: Clip[];
-
   apm: ApmSample[];
-
   mic: MicSample[];
-
   dynamic: DynSample[];
-
   showFlags: boolean;
-
   showApm: boolean;
-
   showMic: boolean;
-
   showDynamic: boolean;
-
   markersLocked: boolean;
   inPoint: number | null;
   outPoint: number | null;
@@ -37,45 +26,33 @@ interface Props {
   onMarkerMove: (id: string, t: number) => void;
   onClipMove: (id: string, inT: number, outT: number) => void;
   heatStyle: HeatStyle;
-  /** 0..=1 */
   heatOpacity: number;
   colors: HeatColors;
   onSelectMarker: (id: string | null) => void;
 }
-
 const TICK_STEPS = [0.1, 0.2, 0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 1800, 3600];
-
 const rootUnit = () =>
   (parseFloat(getComputedStyle(document.documentElement).fontSize) || 16) / 16;
-// Single source of truth for track colors: canvas drawing and the toggle
-// labels in App.tsx both use these.
-/** "#rrggbb" -> "r, g, b" for use inside rgba(). */
 export const hexToRgb = (hex: string): string => {
   const m = /^#?([0-9a-f]{6})$/i.exec(hex.trim());
   if (!m) return "255, 255, 255";
   const n = parseInt(m[1], 16);
   return `${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}`;
 };
-
-/** CSS color for a track's UI label (canvas values may be bare "r, g, b"). */
 const DYN_FLOOR = 0.003;
-
 type Drag =
   | { mode: "pan"; startX: number; startView: number }
   | { mode: "marker"; id: string; t: number }
   | { mode: "clip"; id: string; grabT: number; in: number; out: number; delta: number }
   | { mode: "scrub" }
   | null;
-
 export type HeatStyle = "bars" | "curve" | "filled";
-
 export interface HeatColors {
   flags: string;
   apm: string;
   mic: string;
   dyn: string;
 }
-
 export default function Timeline(props: Props) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -86,12 +63,10 @@ export default function Timeline(props: Props) {
   const propsRef = useRef(props);
   propsRef.current = props;
   const drawRef = useRef<() => void>(() => {});
-
   const clampView = (vs: number, pps: number, width: number): number => {
     const max = Math.max(0, propsRef.current.duration - width / pps);
     return Math.min(Math.max(0, vs), max);
   };
-
   const draw = () => {
     const canvas = canvasRef.current;
     const wrap = wrapRef.current;
@@ -115,12 +90,9 @@ export default function Timeline(props: Props) {
       heatOpacity,
       colors,
     } = propsRef.current;
-
     const dpr = window.devicePixelRatio || 1;
     const w = wrap.clientWidth;
     const h = wrap.clientHeight;
-    // All three heatmaps share ONE row: common ground line at the BOTTOM of
-    // the timeline, overlapping, translucent so the mix of types is visible.
     const base = h;
     const u = rootUnit();
     const RULER_H = 26 * u;
@@ -134,15 +106,12 @@ export default function Timeline(props: Props) {
     }
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, w, h);
-
     const timeToX = (t: number) => (t - viewStart) * pxPerSec;
     const viewEnd = viewStart + w / pxPerSec;
-
     ctx.fillStyle = "#10141b";
     ctx.fillRect(0, 0, w, h);
     ctx.fillStyle = "#171c26";
     ctx.fillRect(0, 0, w, RULER_H);
-
     const step = TICK_STEPS.find((s) => s * pxPerSec >= MIN_TICK_PX) ?? 3600;
     ctx.font = `${(11 * u).toFixed(2)}px sans-serif`;
     for (let t = Math.ceil(viewStart / step) * step; t <= viewEnd; t += step) {
@@ -155,7 +124,6 @@ export default function Timeline(props: Props) {
       ctx.fillStyle = "#8b98ad";
       ctx.fillText(fmtShort(t), x + 4, 16);
     }
-
     const edgeBottom = h - CLIP_BAND - 2;
     if (inPoint !== null && outPoint !== null && outPoint > inPoint) {
       const x1 = timeToX(inPoint);
@@ -180,11 +148,7 @@ export default function Timeline(props: Props) {
     };
     drawEdge(inPoint, "#38bdf8", "IN");
     drawEdge(outPoint, "#fbbf24", "OUT");
-
     const clipTop = h - CLIP_BAND - 2;
-
-    // One renderer for all heatmap types: values -> pixels on the shared
-    // ground line, style = bars | curve | filled.
     const drawTrack = (values: number[], color: string, floor: number) => {
       let peak = 0;
       for (const v of values) peak = Math.max(peak, v);
@@ -198,7 +162,6 @@ export default function Timeline(props: Props) {
         const x = i * APM_COL_PX;
         const barH = Math.max(2, level * peakH);
         if (heatStyle === "bars") {
-          // Alpha grows with the level so overlapping types mix visibly.
           ctx.fillStyle = `rgba(${rgb}, ${(heatOpacity * (0.2 + 0.75 * level)).toFixed(3)})`;
           ctx.fillRect(x, base - barH, APM_COL_PX - 1, barH);
         } else {
@@ -214,7 +177,6 @@ export default function Timeline(props: Props) {
         ctx.closePath();
         ctx.fillStyle = `rgba(${rgb}, ${(heatOpacity * 0.45).toFixed(3)})`;
         ctx.fill();
-        // Brighter stroke on top of the fill.
         ctx.beginPath();
         ctx.moveTo(pts[0][0], pts[0][1]);
         for (const [x, y] of pts) ctx.lineTo(x, y);
@@ -226,7 +188,6 @@ export default function Timeline(props: Props) {
       ctx.stroke();
       ctx.lineWidth = u;
     };
-
     const computeApm = (): number[] => {
       const values: number[] = [];
       if (!showApm || apm.length === 0) return values;
@@ -244,7 +205,6 @@ export default function Timeline(props: Props) {
       }
       return values;
     };
-
     const computeMic = (): number[] => {
       const values: number[] = [];
       if (!showMic || mic.length === 0) return values;
@@ -266,14 +226,11 @@ export default function Timeline(props: Props) {
       }
       return values;
     };
-
     const computeDynamic = (): number[] => {
       const values: number[] = [];
       if (!showDynamic || dynamic.length === 0) return values;
-
       const spanEnd = (j: number) =>
         j + 1 < dynamic.length ? dynamic[j + 1].t : dynamic[j].t + 1;
-
       let idx = 0;
       for (let x = 0; x < w; x += APM_COL_PX) {
         const ta = viewStart + x / pxPerSec;
@@ -295,12 +252,9 @@ export default function Timeline(props: Props) {
       }
       return values;
     };
-
     drawTrack(computeDynamic(), colors.dyn, DYN_FLOOR);
     drawTrack(computeMic(), colors.mic, 0);
     drawTrack(computeApm(), colors.apm, 0);
-
-    // Clips overlay the heat on the shared bottom band.
     for (const clip of clips) {
       const drag = dragRef.current;
       const shift = drag && drag.mode === "clip" && drag.id === clip.id ? drag.delta : 0;
@@ -316,7 +270,6 @@ export default function Timeline(props: Props) {
         ctx.fillText(clip.name, x1 + 4 * u, clipTop + 14 * u);
       }
     }
-
     ctx.font = `${(15 * u).toFixed(2)}px sans-serif`;
     if (showFlags) {
       for (const marker of markers) {
@@ -338,7 +291,6 @@ export default function Timeline(props: Props) {
         ctx.fillText(flag?.emoji ?? "❓", x - 7 * u, RULER_H + 16 * u);
       }
     }
-
     const px = timeToX(currentTime);
     if (px >= 0 && px <= w) {
       ctx.strokeStyle = "#f8fafc";
@@ -354,7 +306,6 @@ export default function Timeline(props: Props) {
       ctx.closePath();
       ctx.fill();
     }
-
     const thumb = thumbRef.current;
     const track = trackRef.current;
     if (thumb && track && duration > 0) {
@@ -368,15 +319,12 @@ export default function Timeline(props: Props) {
     }
   };
   drawRef.current = draw;
-
   useEffect(() => {
     document.documentElement.style.setProperty("--timeline-h", `${props.height}px`);
   }, [props.height]);
-
   useEffect(() => {
     draw();
   });
-
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
@@ -389,9 +337,7 @@ export default function Timeline(props: Props) {
       clampView(currentTime - width / pxPerSec / 4, pxPerSec, width),
       pxPerSec,
     );
-
   }, [props.currentTime]);
-
   useEffect(() => {
     const wrap = wrapRef.current;
     if (!wrap) return;
@@ -399,7 +345,6 @@ export default function Timeline(props: Props) {
     observer.observe(wrap);
     return () => observer.disconnect();
   }, []);
-
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
@@ -410,7 +355,6 @@ export default function Timeline(props: Props) {
       const x = e.clientX - rect.left;
       const width = rect.width;
       if (e.ctrlKey || e.metaKey) {
-
         const cursorT = p.viewStart + x / p.pxPerSec;
         const factor = e.deltaY < 0 ? 1.25 : 0.8;
         const minPps = width / Math.max(1, p.duration);
@@ -419,7 +363,6 @@ export default function Timeline(props: Props) {
         p.onViewChange(vs, pps);
         return;
       }
-
       const delta = (e.deltaX !== 0 ? e.deltaX : e.deltaY) * (e.deltaMode === 1 ? 40 : 1);
       p.onViewChange(
         clampView(p.viewStart + delta / p.pxPerSec, p.pxPerSec, width),
@@ -428,9 +371,7 @@ export default function Timeline(props: Props) {
     };
     canvas.addEventListener("wheel", onWheel, { passive: false });
     return () => canvas.removeEventListener("wheel", onWheel);
-
   }, []);
-
   const hitMarker = (x: number): Marker | null => {
     const { markers, viewStart, pxPerSec, showFlags } = propsRef.current;
     if (!showFlags) return null;
@@ -445,8 +386,6 @@ export default function Timeline(props: Props) {
     }
     return best;
   };
-
-  /** Clip under the cursor: the bottom clip band, x within [in, out]. */
   const hitClip = (x: number, y: number): Clip | null => {
     const canvas = canvasRef.current;
     const wrap = wrapRef.current;
@@ -464,23 +403,19 @@ export default function Timeline(props: Props) {
     }
     return null;
   };
-
   const mouseX = (e: React.MouseEvent): number => {
     const rect = canvasRef.current!.getBoundingClientRect();
     return e.clientX - rect.left;
   };
-
   const mouseY = (e: React.MouseEvent): number => {
     const rect = canvasRef.current!.getBoundingClientRect();
     return e.clientY - rect.top;
   };
-
   const onMouseDown = (e: React.MouseEvent) => {
     const p = propsRef.current;
     const x = mouseX(e);
     const y = mouseY(e);
     const t = Math.min(Math.max(0, p.viewStart + x / p.pxPerSec), p.duration);
-    // Clips take priority in their band; markers everywhere above it.
     const clip = hitClip(x, y);
     if (clip && !e.shiftKey && e.button === 0 && !p.markersLocked) {
       dragRef.current = {
@@ -511,12 +446,10 @@ export default function Timeline(props: Props) {
     dragRef.current = { mode: "scrub" };
     p.onSeek(t);
   };
-
   const onMouseMove = (e: React.MouseEvent) => {
     const drag = dragRef.current;
     const canvas = canvasRef.current;
     if (!drag) {
-      // Hover feedback: show what is draggable.
       if (canvas) {
         const x = mouseX(e);
         const y = mouseY(e);
@@ -537,7 +470,6 @@ export default function Timeline(props: Props) {
       draw();
     } else if (drag.mode === "clip") {
       const t = p.viewStart + x / p.pxPerSec;
-      // Keep the whole clip inside [0, duration].
       let delta = t - drag.grabT;
       delta = Math.max(delta, -drag.in);
       delta = Math.min(delta, Math.max(0, p.duration - drag.out));
@@ -550,7 +482,6 @@ export default function Timeline(props: Props) {
       p.onSeek(Math.min(Math.max(0, p.viewStart + x / p.pxPerSec), p.duration));
     }
   };
-
   const onMouseUp = () => {
     const drag = dragRef.current;
     dragRef.current = null;
@@ -563,7 +494,6 @@ export default function Timeline(props: Props) {
     }
     draw();
   };
-
   const onBarPointerDown = (e: React.PointerEvent) => {
     const p = propsRef.current;
     const track = trackRef.current;
@@ -581,7 +511,6 @@ export default function Timeline(props: Props) {
     e.currentTarget.setPointerCapture(e.pointerId);
     barDragRef.current = { startX: e.clientX, startView: p.viewStart, barW: rect.width };
   };
-
   const onBarPointerMove = (e: React.PointerEvent) => {
     const d = barDragRef.current;
     const track = trackRef.current;
@@ -593,11 +522,9 @@ export default function Timeline(props: Props) {
       p.pxPerSec,
     );
   };
-
   const onBarPointerUp = () => {
     barDragRef.current = null;
   };
-
   return (
     <>
       <div className="timeline-wrap" ref={wrapRef}>

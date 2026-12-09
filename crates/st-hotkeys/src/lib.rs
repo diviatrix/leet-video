@@ -2,16 +2,13 @@ pub mod apm;
 mod poll;
 pub mod portal;
 mod xgrab;
-
 use std::collections::HashSet;
 use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
 use std::thread::JoinHandle;
 use std::time::Duration;
-
 use thiserror::Error;
 use tokio::sync::mpsc;
-
 #[derive(Debug, Error)]
 pub enum HotkeyError {
     #[error("invalid combination '{0}'")]
@@ -23,9 +20,7 @@ pub enum HotkeyError {
     #[error("XGrabKey: {0}")]
     XGrab(String),
 }
-
 type Result<T> = std::result::Result<T, HotkeyError>;
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Key {
     Control,
@@ -47,7 +42,6 @@ pub enum Key {
     Slash,
     Grave,
 }
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Combo {
     pub ctrl: bool,
@@ -56,7 +50,6 @@ pub struct Combo {
     pub super_key: bool,
     pub key: Key,
 }
-
 pub fn parse_combo(input: &str) -> Result<Combo> {
     let mut combo = Combo {
         ctrl: false,
@@ -85,7 +78,6 @@ pub fn parse_combo(input: &str) -> Result<Combo> {
     combo.key = key.ok_or_else(|| HotkeyError::BadCombo(input.into()))?;
     Ok(combo)
 }
-
 fn parse_key(token: &str) -> Option<Key> {
     match token {
         "escape" | "esc" => return Some(Key::Escape),
@@ -113,7 +105,6 @@ fn parse_key(token: &str) -> Option<Key> {
         _ => None,
     }
 }
-
 pub fn combo_pressed(combo: &Combo, pressed: &HashSet<Key>) -> bool {
     let mut keys = HashSet::new();
     if combo.ctrl {
@@ -131,7 +122,6 @@ pub fn combo_pressed(combo: &Combo, pressed: &HashSet<Key>) -> bool {
     keys.insert(combo.key);
     keys.iter().all(|k| pressed.contains(k))
 }
-
 pub fn find_conflicts(bindings: &[(String, Combo)]) -> Vec<(String, String)> {
     let mut conflicts = Vec::new();
     for (i, (id_a, combo_a)) in bindings.iter().enumerate() {
@@ -143,23 +133,17 @@ pub fn find_conflicts(bindings: &[(String, Combo)]) -> Vec<(String, String)> {
     }
     conflicts
 }
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct KeyEvent {
     pub flag_id: String,
 }
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum HotkeySupport {
     Global,
-
     XGrab,
-
     Portal,
-
     None,
 }
-
 pub fn support() -> HotkeySupport {
     if std::env::var("ST_HOTKEYS_FORCE").ok().as_deref() == Some("1") {
         return HotkeySupport::Global;
@@ -182,12 +166,10 @@ pub fn support() -> HotkeySupport {
         HotkeySupport::None
     }
 }
-
 pub struct HotkeyEngine {
     stop: Arc<AtomicBool>,
     join: Option<JoinHandle<()>>,
 }
-
 impl HotkeyEngine {
     pub fn stop(mut self) {
         self.stop.store(true, std::sync::atomic::Ordering::SeqCst);
@@ -196,7 +178,6 @@ impl HotkeyEngine {
         }
     }
 }
-
 impl Drop for HotkeyEngine {
     fn drop(&mut self) {
         self.stop.store(true, std::sync::atomic::Ordering::SeqCst);
@@ -205,7 +186,6 @@ impl Drop for HotkeyEngine {
         }
     }
 }
-
 pub fn start(
     bindings: Vec<(String, Combo)>,
     app_id: Option<String>,
@@ -218,11 +198,9 @@ pub fn start(
             "hotkey conflict: flags '{a}' and '{b}'"
         )));
     }
-
     let (tx, rx) = mpsc::unbounded_channel();
     let stop = Arc::new(AtomicBool::new(false));
     let stop_thread = stop.clone();
-
     let join = match support() {
         HotkeySupport::Global => std::thread::spawn(move || {
             poll::run(bindings, tx, stop_thread);
@@ -234,7 +212,6 @@ pub fn start(
                     eprintln!("[st-hotkeys] XGrabKey: {e}");
                 }
             });
-
             match ready_rx.recv_timeout(Duration::from_secs(5)) {
                 Ok(Ok(())) => {}
                 Ok(Err(e)) => {
@@ -269,7 +246,6 @@ pub fn start(
                     }
                 }
             });
-
             match ready_rx.recv_timeout(Duration::from_secs(30)) {
                 Ok(Ok(())) => {}
                 Ok(Err(e)) => {
@@ -283,7 +259,6 @@ pub fn start(
         }
         HotkeySupport::None => return Err(HotkeyError::Unsupported),
     };
-
     Ok((
         HotkeyEngine {
             stop,
@@ -292,29 +267,23 @@ pub fn start(
         rx,
     ))
 }
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
     #[test]
     fn parse_modifiers_and_key() {
         let c = parse_combo("Ctrl+Alt+1").unwrap();
         assert!(c.ctrl && c.alt && !c.shift && !c.super_key);
         assert_eq!(c.key, Key::Digit(1));
-
         let c = parse_combo("shift+f5").unwrap();
         assert!(c.shift && !c.ctrl);
         assert_eq!(c.key, Key::F(5));
-
         let c = parse_combo("Super+~").unwrap();
         assert!(c.super_key);
         assert_eq!(c.key, Key::Grave);
-
         let c = parse_combo("Ctrl+Alt+M").unwrap();
         assert_eq!(c.key, Key::Char('m'));
     }
-
     #[test]
     fn parse_rejects_bad_combos() {
         assert!(parse_combo("").is_err());
@@ -322,7 +291,6 @@ mod tests {
         assert!(parse_combo("Ctrl+Alt+A+B").is_err());
         assert!(parse_combo("Ctrl+Nope").is_err());
     }
-
     #[test]
     fn combo_matching() {
         let combo = parse_combo("Ctrl+Alt+1").unwrap();
@@ -333,7 +301,6 @@ mod tests {
         let missing_alt: HashSet<Key> = [Key::Control, Key::Digit(1)].into_iter().collect();
         assert!(!combo_pressed(&combo, &missing_alt));
     }
-
     #[test]
     fn conflict_detection() {
         let a = ("kill".to_string(), parse_combo("Ctrl+1").unwrap());

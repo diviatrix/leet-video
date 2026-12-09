@@ -4,7 +4,6 @@ source "$(dirname "$0")/build-lib.sh"
 require_tools node npm cargo makepkg
 init_env
 prepare_web
-
 echo "== arch (pacman)"
 rm -f "$repo_root"/target/stream-tracker-git-*-x86_64.pkg.tar.zst
 (
@@ -13,10 +12,9 @@ rm -f "$repo_root"/target/stream-tracker-git-*-x86_64.pkg.tar.zst
       PKGDEST="$repo_root/target" \
       makepkg -f -d --noconfirm
 ) >"$log_dir/arch.log" 2>&1
-
 shopt -s nullglob
 pkgs=("$repo_root"/target/stream-tracker-git-*-x86_64.pkg.tar.zst)
-if [ ${#pkgs[@]} -lt 1 ]; then
+if [ ${
   echo "missing build artifact (pacman package) - see target/build-logs/arch.log" >&2
   exit 1
 fi

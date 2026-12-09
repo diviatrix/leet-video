@@ -1,5 +1,3 @@
-
-
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { api, convertFileSrc } from "./api";
@@ -26,7 +24,6 @@ import type {
   TrackerStatus,
 } from "./types";
 import { basename, fmtHms, stem } from "./time";
-
 export default function App() {
   const videoRef = useRef<HTMLVideoElement>(null);
   const [config, setConfig] = useState<Config | null>(null);
@@ -60,7 +57,6 @@ export default function App() {
     const saved = Number(localStorage.getItem("rightWidth"));
     return Number.isFinite(saved) && saved >= 300 ? saved : 420;
   });
-
   const [showFlags, setShowFlags] = useState(() => localStorage.getItem("showFlags") !== "0");
   const [showApm, setShowApm] = useState(() => localStorage.getItem("showApm") !== "0");
   const [showMic, setShowMic] = useState(() => localStorage.getItem("showMic") === "1");
@@ -76,16 +72,12 @@ export default function App() {
   const [dynError, setDynError] = useState<string | null>(null);
   const [dynCancelled, setDynCancelled] = useState(false);
   const [ffmpegPrompt, setFfmpegPrompt] = useState(false);
-
   const projectRef = useRef<ProjectDto | null>(null);
   projectRef.current = project;
-
   const configRef = useRef<Config | null>(null);
   configRef.current = config;
-
   const stateRef = useRef({ currentTime, project, settingsOpen, helpOpen });
   stateRef.current = { currentTime, project, settingsOpen, helpOpen };
-
   const markers: Marker[] = project?.timeline?.markers ?? [];
   const clipsFile: ClipsFile = project?.clips ?? { version: 1, clips: [] };
   const t = useMemo(() => makeT(config?.ui.language ?? "en"), [config?.ui.language]);
@@ -95,7 +87,6 @@ export default function App() {
     () => new Map((config?.flags ?? []).map((f) => [f.id, f])),
     [config],
   );
-
   useEffect(() => {
     api.getConfig().then((cfg) => {
       setConfig(cfg);
@@ -103,7 +94,6 @@ export default function App() {
     });
     api.trackerStatus().then(setStatus).catch(() => {});
   }, []);
-
   useEffect(() => {
     const unsubs: Array<Promise<() => void>> = [
       listen<TrackerStatus>("tracker-status", (e) => {
@@ -113,7 +103,6 @@ export default function App() {
         }
       }),
       listen<{ stem: string }>("timeline-updated", (e) => {
-
         const p = projectRef.current;
         if (!p || stem(p.timeline_path) !== e.payload.stem) return;
         api
@@ -140,7 +129,6 @@ export default function App() {
           tRef.current(`notice.${key}`, ...args),
           key === "recording_started" || key === "stream_started",
         );
-        // Desktop notification when tracking (record/stream) starts.
         if (key === "recording_started" || key === "stream_started") {
           void api
             .showNotification(
@@ -152,14 +140,12 @@ export default function App() {
             .catch(() => {});
         }
       }),
-      // Hidden to tray / minimized → stop video playback.
       listen("app-hidden", () => videoRef.current?.pause()),
     ];
     return () => {
       unsubs.forEach((u) => u.then((un) => un()));
     };
   }, []);
-
   const runDynamic = useCallback(async (videoPath: string) => {
     setDynProcessing(true);
     setDynError(null);
@@ -179,7 +165,6 @@ export default function App() {
       setDynProcessing(false);
     }
   }, []);
-
   const refreshDynamic = useCallback(
     async (videoPath: string | null) => {
       setDynSamples([]);
@@ -202,7 +187,6 @@ export default function App() {
     },
     [runDynamic],
   );
-
   useEffect(() => {
     if (!config) return;
     let alive = true;
@@ -216,7 +200,6 @@ export default function App() {
       alive = false;
     };
   }, [config]);
-
   const declineFfmpegPrompt = () => {
     setFfmpegPrompt(false);
     const cur = configRef.current;
@@ -226,12 +209,10 @@ export default function App() {
       void api.saveConfig(next).catch(() => {});
     }
   };
-
   const ffmpegInstalled = (path: string) => {
     setFfmpegPrompt(false);
     setNotice(tRef.current("notice.ffmpeg_installed", path));
   };
-
   const openProject = useCallback(async (path: string) => {
     try {
       const dto = await api.loadProject(path);
@@ -254,12 +235,10 @@ export default function App() {
       setNotice(String(e));
     }
   }, [t, refreshDynamic]);
-
   const openVideo = useCallback(async () => {
     const path = await api.pickFile("video");
     if (path) await openProject(path);
   }, [openProject]);
-
   const clearAll = useCallback(() => {
     const video = videoRef.current;
     if (video) {
@@ -281,7 +260,6 @@ export default function App() {
     setViewStart(0);
     setDuration(600);
   }, []);
-
   const obsAction = useCallback(async (action: "start_record" | "stop_record" | "start_stream" | "stop_stream") => {
     try {
       await api.obsControl(action);
@@ -289,7 +267,6 @@ export default function App() {
       setNotice(String(e));
     }
   }, []);
-
   useEffect(() => {
     api
       .getStartupPath()
@@ -298,16 +275,13 @@ export default function App() {
       })
       .catch(() => {});
   }, [openProject]);
-
   useEffect(() => {
     localStorage.setItem("timelineHeight", String(timelineHeight));
   }, [timelineHeight]);
-
   useEffect(() => {
     localStorage.setItem("rightWidth", String(rightWidth));
     document.documentElement.style.setProperty("--right-w", `${rightWidth}px`);
   }, [rightWidth]);
-
   useEffect(() => {
     if (!config) return;
     const root = document.documentElement;
@@ -316,7 +290,6 @@ export default function App() {
     root.style.setProperty("--track-mic", config.timeline.color_mic);
     root.style.setProperty("--track-dyn", config.timeline.color_dyn);
   }, [config]);
-
   useEffect(() => {
     localStorage.setItem("showFlags", showFlags ? "1" : "0");
     localStorage.setItem("showApm", showApm ? "1" : "0");
@@ -324,7 +297,6 @@ export default function App() {
     localStorage.setItem("showDynamic", showDynamic ? "1" : "0");
     localStorage.setItem("markersLocked", markersLocked ? "1" : "0");
   }, [showFlags, showApm, showMic, showDynamic, markersLocked]);
-
   const persistTimeline = useCallback(async (next: TimelineFile) => {
     const p = projectRef.current;
     if (!p) return;
@@ -343,7 +315,6 @@ export default function App() {
       setNotice(String(e));
     }
   }, []);
-
   const withTimeline = useCallback(
     (fn: (tl: TimelineFile) => TimelineFile) => {
       const p = projectRef.current;
@@ -366,7 +337,6 @@ export default function App() {
     },
     [persistTimeline],
   );
-
   const addMarker = useCallback(
     (t: number, flagId: string) => {
       if (!flagId) return;
@@ -386,7 +356,6 @@ export default function App() {
     },
     [withTimeline],
   );
-
   const moveMarker = useCallback(
     (id: string, t: number) => {
       withTimeline((tl) => ({
@@ -398,7 +367,6 @@ export default function App() {
     },
     [withTimeline],
   );
-
   const patchMarker = useCallback(
     (id: string, patch: Partial<Marker>) => {
       withTimeline((tl) => ({
@@ -410,14 +378,12 @@ export default function App() {
     },
     [withTimeline],
   );
-
   const deleteMarker = useCallback(
     (id: string) => {
       withTimeline((tl) => ({ ...tl, markers: tl.markers.filter((m) => m.id !== id) }));
     },
     [withTimeline],
   );
-
   const persistClips = useCallback(async (clips: Clip[]) => {
     const p = projectRef.current;
     if (!p) return;
@@ -429,7 +395,6 @@ export default function App() {
       setNotice(String(e));
     }
   }, []);
-
   const moveClip = useCallback(
     (id: string, inT: number, outT: number) => {
       const clips = projectRef.current?.clips?.clips ?? [];
@@ -437,7 +402,6 @@ export default function App() {
     },
     [persistClips],
   );
-
   const addClip = useCallback(() => {
     const clips = projectRef.current?.clips?.clips ?? [];
     const inT = inPoint ?? Math.max(0, currentTime - 5);
@@ -459,7 +423,6 @@ export default function App() {
     setInPoint(null);
     setOutPoint(null);
   }, [currentTime, duration, inPoint, outPoint, persistClips, t]);
-
   const startRender = useCallback(async () => {
     const p = projectRef.current;
     if (!p?.video_path) {
@@ -493,13 +456,11 @@ export default function App() {
       setRenderProgress(null);
     }
   }, [t]);
-
   const seek = useCallback((t: number) => {
     const video = videoRef.current;
     if (video) video.currentTime = t;
     setCurrentTime(t);
   }, []);
-
   const logMedia = useCallback((event: string) => {
     const v = videoRef.current;
     if (!v) return;
@@ -509,15 +470,12 @@ export default function App() {
         `err=${v.error?.code ?? "-"}`,
     );
   }, []);
-
   const togglePlay = useCallback(() => {
     const video = videoRef.current;
     if (!video) return;
     if (video.paused) void video.play().catch((e) => void api.logError(`play(): ${String(e)}`));
     else video.pause();
   }, []);
-
-  /** Shared pointer-drag logic for the timeline/sidebar resize grips. */
   const startGripDrag = (
     e: React.PointerEvent<HTMLElement>,
     axis: "x" | "y",
@@ -539,12 +497,10 @@ export default function App() {
     el.addEventListener("pointerup", up);
     el.addEventListener("pointercancel", up);
   };
-
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement | null)?.tagName;
       if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
-      // Shortcuts must not fire behind open modals.
       if (stateRef.current.settingsOpen || stateRef.current.helpOpen) return;
       switch (e.code) {
         case "KeyI":
@@ -562,7 +518,6 @@ export default function App() {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [togglePlay]);
-
   const statusSegments = !config
     ? ["…"]
     : !status
@@ -582,7 +537,6 @@ export default function App() {
           ] as (string | null)[]
         )
           .filter((s): s is string => Boolean(s));
-
   const renderStatus = (text: string) =>
     text.split(/([✓✗])/).map((part, i) =>
       part === "✓" ? (
@@ -597,11 +551,8 @@ export default function App() {
         <Fragment key={i}>{part}</Fragment>
       ),
     );
-
   if (!config) return <div className="boot">{t("app.boot")}</div>;
-
   const tracking = !!status && (status.recording || status.streaming);
-
   return (
     <div className={tracking ? "app tracking" : "app"}>
       <header className="topbar">
@@ -641,13 +592,11 @@ export default function App() {
           ))}
         </span>
       </header>
-
       {notice && (
         <div className="notice" onClick={() => setNotice(null)}>
           {notice}
         </div>
       )}
-
       <div className="main">
         <div className="left">
           <video
@@ -658,7 +607,6 @@ export default function App() {
               const v = e.currentTarget;
               setDuration(v.duration || 600);
               logMedia("loadedmetadata");
-
               void v
                 .play()
                 .then(() => logMedia("playing"))
@@ -837,7 +785,6 @@ export default function App() {
             onSelectMarker={setSelectedMarkerId}
           />
         </div>
-
         <div className="right">
           <div
             className="sidebar-grip"
@@ -884,7 +831,6 @@ export default function App() {
           />
         </div>
       </div>
-
       {settingsOpen && (
         <Settings
           t={t}
@@ -898,7 +844,6 @@ export default function App() {
           }}
         />
       )}
-
       {helpOpen && <HelpDeps t={t} onClose={() => setHelpOpen(false)} />}
       {ffmpegPrompt && (
         <FfmpegPrompt

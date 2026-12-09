@@ -1,5 +1,3 @@
-
-
 export function IconIn() {
   return (
     <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
@@ -13,7 +11,6 @@ export function IconIn() {
     </svg>
   );
 }
-
 export function IconOut() {
   return (
     <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
@@ -27,7 +24,6 @@ export function IconOut() {
     </svg>
   );
 }
-
 export function IconScissors() {
   return (
     <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">

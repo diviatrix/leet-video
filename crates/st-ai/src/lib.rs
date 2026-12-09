@@ -1,9 +1,7 @@
-use std::path::Path;
-
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use st_core::{AiConfig, AiProvider};
-
+use std::path::Path;
 #[derive(Debug, thiserror::Error)]
 pub enum AiError {
     #[error("AI backend is disabled (ai.provider = none)")]
@@ -17,7 +15,6 @@ pub enum AiError {
     #[error("unexpected AI backend response: {0}")]
     Response(String),
 }
-
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AiModel {
     pub id: String,
@@ -25,14 +22,12 @@ pub struct AiModel {
     pub price_in: Option<String>,
     pub price_out: Option<String>,
 }
-
 #[derive(Debug, Clone)]
 pub struct ChatMessage {
     pub role: &'static str,
     pub text: String,
     pub images: Vec<Vec<u8>>,
 }
-
 impl ChatMessage {
     pub fn user(text: impl Into<String>) -> Self {
         Self {
@@ -41,7 +36,6 @@ impl ChatMessage {
             images: Vec::new(),
         }
     }
-
     pub fn system(text: impl Into<String>) -> Self {
         Self {
             role: "system",
@@ -49,13 +43,11 @@ impl ChatMessage {
             images: Vec::new(),
         }
     }
-
     pub fn with_image(mut self, png: Vec<u8>) -> Self {
         self.images.push(png);
         self
     }
 }
-
 pub fn default_base_url(provider: AiProvider) -> Option<&'static str> {
     match provider {
         AiProvider::Openai => Some("https://api.openai.com/v1"),
@@ -65,7 +57,6 @@ pub fn default_base_url(provider: AiProvider) -> Option<&'static str> {
         AiProvider::None | AiProvider::Custom => None,
     }
 }
-
 pub fn provider_label(provider: AiProvider) -> &'static str {
     match provider {
         AiProvider::Openai => "openai",
@@ -76,7 +67,6 @@ pub fn provider_label(provider: AiProvider) -> &'static str {
         AiProvider::None => "none",
     }
 }
-
 fn base_url(cfg: &AiConfig) -> String {
     let custom = matches!(cfg.provider, AiProvider::Ollama | AiProvider::Custom);
     let raw = if custom { cfg.base_url.trim() } else { "" };
@@ -88,12 +78,10 @@ fn base_url(cfg: &AiConfig) -> String {
     .trim_end_matches('/')
     .to_string()
 }
-
 pub struct AiClient {
     cfg: AiConfig,
     http: reqwest::Client,
 }
-
 impl AiClient {
     pub fn new(cfg: AiConfig) -> Result<Self, AiError> {
         if cfg.provider == AiProvider::None {
@@ -107,14 +95,12 @@ impl AiClient {
             http: reqwest::Client::new(),
         })
     }
-
     fn require_model(&self) -> Result<(), AiError> {
         if self.cfg.model.trim().is_empty() {
             return Err(AiError::NotConfigured("ai.model"));
         }
         Ok(())
     }
-
     pub async fn chat(&self, messages: &[ChatMessage]) -> Result<String, AiError> {
         self.require_model()?;
         match self.cfg.provider {
@@ -126,7 +112,6 @@ impl AiClient {
             AiProvider::None => Err(AiError::Disabled),
         }
     }
-
     pub async fn transcribe(&self, audio: &Path) -> Result<String, AiError> {
         self.require_model()?;
         match self.cfg.provider {
@@ -134,12 +119,10 @@ impl AiClient {
             other => Err(AiError::TranscribeUnsupported(provider_label(other))),
         }
     }
-
     pub async fn check(&self) -> Result<String, AiError> {
         self.chat(&[ChatMessage::user("ping")]).await?;
         Ok(self.cfg.model.clone())
     }
-
     pub async fn models(&self) -> Result<Vec<AiModel>, AiError> {
         let url = match self.cfg.provider {
             AiProvider::Openai | AiProvider::OpenRouter | AiProvider::Custom => {
@@ -170,7 +153,6 @@ impl AiClient {
             _ => openai::models_reply(&text),
         }
     }
-
     async fn openai_chat(&self, messages: &[ChatMessage]) -> Result<String, AiError> {
         let body = openai::chat_body(&self.cfg, messages);
         let url = openai::chat_url(&base_url(&self.cfg));
@@ -181,7 +163,6 @@ impl AiClient {
         let text = send(req).await?;
         openai::chat_reply(&text)
     }
-
     async fn openai_transcribe(&self, audio: &Path) -> Result<String, AiError> {
         if self.cfg.transcribe_model.trim().is_empty() {
             return Err(AiError::NotConfigured("ai.transcribe_model"));
@@ -207,7 +188,6 @@ impl AiClient {
         let text = send(req).await?;
         openai::transcribe_reply(&text)
     }
-
     async fn claude_chat(&self, messages: &[ChatMessage]) -> Result<String, AiError> {
         let body = claude::chat_body(&self.cfg, messages);
         let req = self
@@ -219,7 +199,6 @@ impl AiClient {
         let text = send(req).await?;
         claude::chat_reply(&text)
     }
-
     async fn ollama_chat(&self, messages: &[ChatMessage]) -> Result<String, AiError> {
         let body = ollama::chat_body(&self.cfg, messages);
         let req = self
@@ -230,7 +209,6 @@ impl AiClient {
         ollama::chat_reply(&text)
     }
 }
-
 async fn send(req: reqwest::RequestBuilder) -> Result<String, AiError> {
     let resp = req.send().await.map_err(|e| AiError::Http(e.to_string()))?;
     let status = resp.status();
@@ -243,7 +221,6 @@ async fn send(req: reqwest::RequestBuilder) -> Result<String, AiError> {
     }
     Ok(text)
 }
-
 pub(crate) fn base64_encode(data: &[u8]) -> String {
     const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     let mut out = String::with_capacity(data.len().div_ceil(3) * 4);
@@ -269,19 +246,15 @@ pub(crate) fn base64_encode(data: &[u8]) -> String {
     }
     out
 }
-
 pub(crate) fn image_data_url(png: &[u8]) -> String {
     format!("data:image/png;base64,{}", base64_encode(png))
 }
-
 fn short(body: &str) -> String {
     body.chars().take(200).collect()
 }
-
 fn parse_json(body: &str) -> Result<Value, AiError> {
     serde_json::from_str(body).map_err(|e| AiError::Response(e.to_string()))
 }
-
 fn text_at(v: &Value, path: &[Value]) -> Option<String> {
     let mut cur = v;
     for key in path {
@@ -292,27 +265,21 @@ fn text_at(v: &Value, path: &[Value]) -> Option<String> {
     }
     cur.as_str().map(str::to_string)
 }
-
 pub(crate) fn price_per_million(raw: &str) -> Option<String> {
     let per_token: f64 = raw.parse().ok()?;
     Some(format!("${:.2}/M", per_token * 1_000_000.0))
 }
-
 pub(crate) mod openai {
     use super::*;
-
     pub fn chat_url(base: &str) -> String {
         format!("{base}/chat/completions")
     }
-
     pub fn transcribe_url(base: &str) -> String {
         format!("{base}/audio/transcriptions")
     }
-
     pub fn models_url(base: &str) -> String {
         format!("{base}/models")
     }
-
     pub fn chat_body(cfg: &AiConfig, messages: &[ChatMessage]) -> Value {
         let msgs: Vec<Value> = messages
             .iter()
@@ -332,7 +299,6 @@ pub(crate) mod openai {
             .collect();
         json!({"model": cfg.model, "messages": msgs})
     }
-
     pub fn chat_reply(body: &str) -> Result<String, AiError> {
         let v = parse_json(body)?;
         text_at(
@@ -346,12 +312,10 @@ pub(crate) mod openai {
         )
         .ok_or_else(|| AiError::Response(short(body)))
     }
-
     pub fn transcribe_reply(body: &str) -> Result<String, AiError> {
         let v = parse_json(body)?;
         text_at(&v, &[json!("text")]).ok_or_else(|| AiError::Response(short(body)))
     }
-
     pub fn models_reply(body: &str) -> Result<Vec<AiModel>, AiError> {
         let v = parse_json(body)?;
         let items = v["data"].as_array().cloned().unwrap_or_default();
@@ -369,10 +333,8 @@ pub(crate) mod openai {
             .collect())
     }
 }
-
 pub(crate) mod openrouter {
     use super::*;
-
     pub fn models_reply(body: &str) -> Result<Vec<AiModel>, AiError> {
         let v = parse_json(body)?;
         let items = v["data"].as_array().cloned().unwrap_or_default();
@@ -392,18 +354,14 @@ pub(crate) mod openrouter {
             .collect())
     }
 }
-
 pub(crate) mod claude {
     use super::*;
-
     pub fn chat_url(base: &str) -> String {
         format!("{base}/messages")
     }
-
     pub fn models_url(base: &str) -> String {
         format!("{base}/models")
     }
-
     pub fn chat_body(cfg: &AiConfig, messages: &[ChatMessage]) -> Value {
         let mut system = Vec::new();
         let mut msgs = Vec::new();
@@ -433,7 +391,6 @@ pub(crate) mod claude {
         }
         body
     }
-
     pub fn chat_reply(body: &str) -> Result<String, AiError> {
         let v = parse_json(body)?;
         let blocks = v["content"].as_array().cloned().unwrap_or_default();
@@ -443,7 +400,6 @@ pub(crate) mod claude {
             .and_then(|b| b["text"].as_str().map(str::to_string))
             .ok_or_else(|| AiError::Response(short(body)))
     }
-
     pub fn models_reply(body: &str) -> Result<Vec<AiModel>, AiError> {
         let v = parse_json(body)?;
         let items = v["data"].as_array().cloned().unwrap_or_default();
@@ -461,18 +417,14 @@ pub(crate) mod claude {
             .collect())
     }
 }
-
 pub(crate) mod ollama {
     use super::*;
-
     pub fn chat_url(base: &str) -> String {
         format!("{base}/api/chat")
     }
-
     pub fn tags_url(base: &str) -> String {
         format!("{base}/api/tags")
     }
-
     pub fn chat_body(cfg: &AiConfig, messages: &[ChatMessage]) -> Value {
         let msgs: Vec<Value> = messages
             .iter()
@@ -487,13 +439,11 @@ pub(crate) mod ollama {
             .collect();
         json!({"model": cfg.model, "messages": msgs, "stream": false})
     }
-
     pub fn chat_reply(body: &str) -> Result<String, AiError> {
         let v = parse_json(body)?;
         text_at(&v, &[json!("message"), json!("content")])
             .ok_or_else(|| AiError::Response(short(body)))
     }
-
     pub fn models_reply(body: &str) -> Result<Vec<AiModel>, AiError> {
         let v = parse_json(body)?;
         let items = v["models"].as_array().cloned().unwrap_or_default();
@@ -511,11 +461,9 @@ pub(crate) mod ollama {
             .collect())
     }
 }
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
     fn cfg(provider: AiProvider) -> AiConfig {
         AiConfig {
             provider,
@@ -525,7 +473,6 @@ mod tests {
             transcribe_model: String::new(),
         }
     }
-
     #[test]
     fn base64_known_vectors() {
         assert_eq!(base64_encode(b"Man"), "TWFu");
@@ -533,7 +480,6 @@ mod tests {
         assert_eq!(base64_encode(b"M"), "TQ==");
         assert_eq!(base64_encode(b"hello"), "aGVsbG8=");
     }
-
     #[test]
     fn default_base_urls() {
         assert_eq!(
@@ -554,7 +500,6 @@ mod tests {
         );
         assert_eq!(default_base_url(AiProvider::Custom), None);
     }
-
     #[test]
     fn static_providers_ignore_base_url() {
         let mut c = cfg(AiProvider::Openai);
@@ -564,7 +509,6 @@ mod tests {
         c.base_url = "https://llm.example/v1/".into();
         assert_eq!(base_url(&c), "https://llm.example/v1");
     }
-
     #[test]
     fn price_per_million_formats() {
         assert_eq!(price_per_million("0.0000005").unwrap(), "$0.50/M");
@@ -572,7 +516,6 @@ mod tests {
         assert_eq!(price_per_million("0").unwrap(), "$0.00/M");
         assert!(price_per_million("free").is_none());
     }
-
     #[test]
     fn openai_body_with_image_has_data_url() {
         let body = openai::chat_body(
@@ -586,7 +529,6 @@ mod tests {
             "data:image/png;base64,iVBORw=="
         );
     }
-
     #[test]
     fn openai_reply_parsing() {
         let ok = r#"{"choices":[{"message":{"role":"assistant","content":"pong"}}]}"#;
@@ -596,7 +538,6 @@ mod tests {
             Err(AiError::Response(_))
         ));
     }
-
     #[test]
     fn openai_models_reply_parsing() {
         let body = r#"{"data":[{"id":"gpt-4o"},{"id":"whisper-1"}]}"#;
@@ -605,7 +546,6 @@ mod tests {
         assert_eq!(models[0].id, "gpt-4o");
         assert!(models[0].price_in.is_none());
     }
-
     #[test]
     fn openrouter_models_reply_has_prices() {
         let body = r#"{"data":[{"id":"x/y","name":"Y","pricing":{"prompt":"0.000001","completion":"0.000002"}}]}"#;
@@ -614,7 +554,6 @@ mod tests {
         assert_eq!(models[0].price_in.as_deref(), Some("$1.00/M"));
         assert_eq!(models[0].price_out.as_deref(), Some("$2.00/M"));
     }
-
     #[test]
     fn claude_body_maps_roles_and_images() {
         let body = claude::chat_body(
@@ -633,7 +572,6 @@ mod tests {
             "iVBORw=="
         );
     }
-
     #[test]
     fn claude_reply_parsing() {
         let ok = r#"{"content":[{"type":"text","text":"pong"}]}"#;
@@ -646,7 +584,6 @@ mod tests {
             Err(AiError::Response(_))
         ));
     }
-
     #[test]
     fn claude_models_reply_parsing() {
         let body = r#"{"data":[{"id":"claude-sonnet-4-5","display_name":"Claude Sonnet 4.5"}]}"#;
@@ -654,7 +591,6 @@ mod tests {
         assert_eq!(models[0].id, "claude-sonnet-4-5");
         assert_eq!(models[0].name.as_deref(), Some("Claude Sonnet 4.5"));
     }
-
     #[test]
     fn ollama_models_reply_parsing() {
         let body = r#"{"models":[{"name":"qwen3:8b"},{"name":"llava:latest"}]}"#;
@@ -662,13 +598,11 @@ mod tests {
         assert_eq!(models.len(), 2);
         assert_eq!(models[0].id, "qwen3:8b");
     }
-
     #[test]
     fn ollama_reply_parsing() {
         let ok = r#"{"message":{"role":"assistant","content":"pong"}}"#;
         assert_eq!(ollama::chat_reply(ok).unwrap(), "pong");
     }
-
     #[test]
     fn transcribe_reply_parsing() {
         let ok = r#"{"text":"hello world"}"#;
@@ -678,7 +612,6 @@ mod tests {
             Err(AiError::Response(_))
         ));
     }
-
     #[test]
     fn client_new_validates_config() {
         assert!(matches!(
@@ -691,11 +624,9 @@ mod tests {
         ));
         assert!(AiClient::new(cfg(AiProvider::Ollama)).is_ok());
     }
-
     #[tokio::test]
     async fn openai_chat_roundtrip_against_mock_server() {
         use std::io::{Read, Write};
-
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let addr = listener.local_addr().unwrap();
         let handle = std::thread::spawn(move || {
@@ -710,7 +641,6 @@ mod tests {
             );
             stream.write_all(resp.as_bytes()).unwrap();
         });
-
         let mut c = cfg(AiProvider::Custom);
         c.base_url = format!("http://{addr}/v1");
         let client = AiClient::new(c).unwrap();
@@ -718,11 +648,9 @@ mod tests {
         assert_eq!(out, "pong");
         handle.join().unwrap();
     }
-
     #[tokio::test]
     async fn custom_models_roundtrip_against_mock_server() {
         use std::io::{Read, Write};
-
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let addr = listener.local_addr().unwrap();
         let handle = std::thread::spawn(move || {
@@ -737,7 +665,6 @@ mod tests {
             );
             stream.write_all(resp.as_bytes()).unwrap();
         });
-
         let mut c = cfg(AiProvider::Custom);
         c.base_url = format!("http://{addr}/v1");
         let client = AiClient::new(c).unwrap();

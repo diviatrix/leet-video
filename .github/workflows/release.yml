@@ -1,5 +1,4 @@
 name: Release
-
 on:
   workflow_dispatch:
     inputs:
@@ -16,17 +15,14 @@ on:
           - pre-release
         default: full
         required: true
-
 permissions:
   contents: write
-
 jobs:
   release:
     runs-on: self-hosted
     steps:
       - name: Checkout
         uses: actions/checkout@v7
-
       - name: Prepare build environment (single Docker image and container)
         run: |
           set -euo pipefail
@@ -44,12 +40,10 @@ jobs:
               stream-tracker-builder sleep infinity
           fi
           docker start stream-tracker-builder
-
       - name: Build all platforms (Linux, Arch, Windows)
         run: >
           docker exec stream-tracker-builder
           ci-entrypoint.sh ./scripts/build-release.sh
-
       - name: "Publish release (type: ${{ inputs.release_type }})"
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -60,7 +54,6 @@ jobs:
           -e GH_TOKEN -e TAG -e RELEASE_TYPE
           stream-tracker-builder
           ci-entrypoint.sh ./scripts/publish-release.sh
-
       - name: Stop container
         if: always()
         run: docker stop stream-tracker-builder || true

@@ -1,9 +1,6 @@
 export type Lang = "en" | "ru";
-
 export type TFn = (key: string, ...args: (string | number)[]) => string;
-
 export const DEFAULT_LANG: Lang = "en";
-
 const en: Record<string, string> = {
   "app.open_video": "Open video",
   "app.settings": "Settings",
@@ -234,7 +231,6 @@ const en: Record<string, string> = {
   "help.obs_hint": "Tracking requires OBS Studio 28+ (obs-websocket is built into OBS).",
   "help.close": "Close",
 };
-
 const ru: Record<string, string> = {
   "app.open_video": "Открыть видео",
   "app.settings": "Настройки",
@@ -465,9 +461,7 @@ const ru: Record<string, string> = {
   "help.obs_hint": "Для трекинга нужен OBS Studio 28+ (obs-websocket встроен в OBS).",
   "help.close": "Закрыть",
 };
-
 const dictionaries: Record<Lang, Record<string, string>> = { en, ru };
-
 export function translate(lang: Lang, key: string, ...args: (string | number)[]): string {
   let text = dictionaries[lang][key] ?? en[key] ?? key;
   args.forEach((arg, i) => {
@@ -475,7 +469,6 @@ export function translate(lang: Lang, key: string, ...args: (string | number)[])
   });
   return text;
 }
-
 export function makeT(lang: Lang): TFn {
   return (key, ...args) => translate(lang, key, ...args);
 }

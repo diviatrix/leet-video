@@ -2,17 +2,14 @@ import { useEffect, useState } from "react";
 import { api } from "./api";
 import type { TFn } from "./i18n";
 import type { DepsStatus } from "./types";
-
 interface Props {
   t: TFn;
   onClose: () => void;
 }
-
 const DEBIAN_FAMILY = ["debian", "ubuntu", "linuxmint", "pop", "elementary", "kali"];
 const ARCH_FAMILY = ["arch", "cachyos", "manjaro", "endeavouros", "garuda", "artix"];
 const APT_CMD = "sudo apt install ffmpeg";
 const PACMAN_CMD = "sudo pacman -S ffmpeg";
-
 export default function HelpDeps({ t, onClose }: Props) {
   const [deps, setDeps] = useState<DepsStatus | null>(null);
   const [installing, setInstalling] = useState(false);
@@ -20,12 +17,10 @@ export default function HelpDeps({ t, onClose }: Props) {
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState<string | null>(null);
   const [version, setVersion] = useState<string>("");
-
   useEffect(() => {
     api.depsStatus().then(setDeps).catch((e) => setError(String(e)));
     api.appVersion().then(setVersion).catch(() => {});
   }, []);
-
   const install = async () => {
     setInstalling(true);
     setError(null);
@@ -40,14 +35,12 @@ export default function HelpDeps({ t, onClose }: Props) {
       setInstalling(false);
     }
   };
-
   const copy = (cmd: string) => {
     void navigator.clipboard.writeText(cmd).then(() => {
       setCopied(cmd);
       setTimeout(() => setCopied(null), 1500);
     });
   };
-
   const cmdRow = (cmd: string) => (
     <div className="cmd-row">
       <code>{cmd}</code>
@@ -56,10 +49,8 @@ export default function HelpDeps({ t, onClose }: Props) {
       </button>
     </div>
   );
-
   const isDebian = deps !== null && DEBIAN_FAMILY.includes(deps.distro);
   const isArch = deps !== null && ARCH_FAMILY.includes(deps.distro);
-
   return (
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal" onClick={(e) => e.stopPropagation()}>

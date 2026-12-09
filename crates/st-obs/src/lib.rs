@@ -1,23 +1,18 @@
-use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::Duration;
-
 use base64::Engine;
 use futures_util::{SinkExt, StreamExt};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
+use st_core::ObsConfig;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::Duration;
 use thiserror::Error;
 use tokio::net::TcpStream;
 use tokio::sync::{mpsc, oneshot};
 use tokio::time::timeout;
 use tokio_tungstenite::tungstenite::Message;
 use tokio_tungstenite::{connect_async, MaybeTlsStream, WebSocketStream};
-
-use st_core::ObsConfig;
-
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(5);
-
 const EVENT_SUBSCRIPTIONS: u32 = 2047;
-
 #[derive(Debug, Error)]
 pub enum ObsError {
     #[error("failed to connect to OBS {addr}: {source}")]
@@ -38,9 +33,7 @@ pub enum ObsError {
         message: String,
     },
 }
-
 type Result<T> = std::result::Result<T, ObsError>;
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ObsEvent {
     RecordStarted { path: Option<String> },
@@ -49,26 +42,21 @@ pub enum ObsEvent {
     StreamStarted,
     StreamStopped,
 }
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct RecordStatus {
     pub active: bool,
     pub paused: bool,
-
     pub duration_ms: u64,
 }
-
 struct Request {
     request_type: &'static str,
     request_data: Option<Value>,
     reply: oneshot::Sender<Result<Value>>,
 }
-
 #[derive(Clone)]
 pub struct ObsClient {
     requests: mpsc::UnboundedSender<Request>,
 }
-
 impl ObsClient {
     pub async fn get_record_status(&self) -> Result<RecordStatus> {
         let d = self.request("GetRecordStatus", None).await?;
@@ -78,16 +66,13 @@ impl ObsClient {
             duration_ms: d["outputDuration"].as_u64().unwrap_or(0),
         })
     }
-
     pub async fn get_record_directory(&self) -> Result<String> {
         let d = self.request("GetRecordDirectory", None).await?;
         Ok(d["recordDirectory"].as_str().unwrap_or_default().to_owned())
     }
-
     pub async fn call(&self, request_type: &'static str, data: Option<Value>) -> Result<Value> {
         self.request(request_type, data).await
     }
-
     async fn request(&self, request_type: &'static str, data: Option<Value>) -> Result<Value> {
         let (reply, rx) = oneshot::channel();
         self.requests
@@ -104,14 +89,11 @@ impl ObsClient {
         }
     }
 }
-
 pub struct ObsSession {
     pub events: mpsc::UnboundedReceiver<ObsEvent>,
     pub client: ObsClient,
 }
-
 type WsStream = WebSocketStream<MaybeTlsStream<TcpStream>>;
-
 pub async fn connect(cfg: &ObsConfig) -> Result<ObsSession> {
     let addr = format!("ws://{}:{}", cfg.host, cfg.port);
     let (ws, _) = timeout(REQUEST_TIMEOUT, connect_async(&addr))
@@ -121,7 +103,6 @@ pub async fn connect(cfg: &ObsConfig) -> Result<ObsSession> {
             addr: addr.clone(),
             source,
         })?;
-
     let mut ws = ws;
     let hello = timeout(REQUEST_TIMEOUT, ws.next())
         .await
@@ -135,7 +116,6 @@ pub async fn connect(cfg: &ObsConfig) -> Result<ObsSession> {
         )));
     }
     let auth = build_auth(&cfg.password, &hello["d"]["authentication"]);
-
     let challenge_required = !hello["d"]["authentication"]["challenge"]
         .as_str()
         .unwrap_or("")
@@ -145,7 +125,6 @@ pub async fn connect(cfg: &ObsConfig) -> Result<ObsSession> {
             "OBS requires a websocket password, none set in config.json".into(),
         ));
     }
-
     let identify = json!({
         "op": 1,
         "d": {
@@ -157,7 +136,6 @@ pub async fn connect(cfg: &ObsConfig) -> Result<ObsSession> {
     ws.send(Message::Text(identify.to_string().into()))
         .await
         .map_err(|e| ObsError::Protocol(e.to_string()))?;
-
     let identified = timeout(REQUEST_TIMEOUT, ws.next())
         .await
         .map_err(|_| ObsError::Timeout)?
@@ -169,17 +147,14 @@ pub async fn connect(cfg: &ObsConfig) -> Result<ObsSession> {
             "expected Identified (op 2), got: {identified}"
         )));
     }
-
     let (event_tx, event_rx) = mpsc::unbounded_channel();
     let (req_tx, req_rx) = mpsc::unbounded_channel();
     tokio::spawn(run_loop(ws, req_rx, event_tx));
-
     Ok(ObsSession {
         events: event_rx,
         client: ObsClient { requests: req_tx },
     })
 }
-
 fn build_auth(password: &str, authentication: &Value) -> Value {
     if password.is_empty() {
         return Value::Null;
@@ -195,7 +170,6 @@ fn build_auth(password: &str, authentication: &Value) -> Value {
     let auth = b64.encode(Sha256::digest(format!("{secret}{challenge}")));
     json!(auth)
 }
-
 fn parse_text(msg: &Message) -> Result<Value> {
     match msg {
         Message::Text(text) => {
@@ -204,14 +178,12 @@ fn parse_text(msg: &Message) -> Result<Value> {
         other => Err(ObsError::Protocol(format!("not a text frame: {other:?}"))),
     }
 }
-
 async fn run_loop(
     mut ws: WsStream,
     mut requests: mpsc::UnboundedReceiver<Request>,
     events: mpsc::UnboundedSender<ObsEvent>,
 ) {
     let counter = AtomicU64::new(1);
-
     let mut pending: std::collections::HashMap<String, oneshot::Sender<Result<Value>>> =
         std::collections::HashMap::new();
     loop {
@@ -229,7 +201,6 @@ async fn run_loop(
                         }
                     }
                     Some(7) => {
-
                         let request_id = v["d"]["requestId"].as_str().unwrap_or_default().to_owned();
                         if let Some(reply) = pending.remove(&request_id) {
                             let _ = reply.send(map_response(&v["d"]));
@@ -252,17 +223,14 @@ async fn run_loop(
                     let _ = req.reply.send(Err(ObsError::Disconnected));
                     break;
                 }
-
                 pending.insert(request_id, req.reply);
             }
         }
     }
-
     for (_, reply) in pending.drain() {
         let _ = reply.send(Err(ObsError::Disconnected));
     }
 }
-
 fn map_event(d: &Value) -> Option<ObsEvent> {
     let event_type = d["eventType"].as_str()?;
     let data = &d["eventData"];
@@ -285,7 +253,6 @@ fn map_event(d: &Value) -> Option<ObsEvent> {
         _ => None,
     }
 }
-
 fn map_response(d: &Value) -> Result<Value> {
     let status = &d["requestStatus"];
     if status["result"].as_bool().unwrap_or(false) {
@@ -300,11 +267,9 @@ fn map_response(d: &Value) -> Result<Value> {
         })
     }
 }
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
     #[test]
     fn map_record_events() {
         let started = json!({
@@ -321,7 +286,6 @@ mod tests {
                 path: Some("/home/u/Videos/a.mkv".into())
             })
         );
-
         let stopped = json!({
             "eventType": "RecordStateChanged",
             "eventData": {
@@ -336,7 +300,6 @@ mod tests {
                 path: Some("/home/u/Videos/a.mkv".into())
             })
         );
-
         let paused = json!({
             "eventType": "RecordStateChanged",
             "eventData": {
@@ -345,7 +308,6 @@ mod tests {
         });
         assert_eq!(map_event(&paused), None);
     }
-
     #[test]
     fn map_file_changed_and_stream() {
         let file = json!({
@@ -358,14 +320,12 @@ mod tests {
                 path: "/home/u/Videos/b.mkv".into()
             })
         );
-
         let stream = json!({
             "eventType": "StreamStateChanged",
             "eventData": { "outputState": "OBS_WEBSOCKET_OUTPUT_STARTED" }
         });
         assert_eq!(map_event(&stream), Some(ObsEvent::StreamStarted));
     }
-
     #[test]
     fn auth_matches_protocol_example() {
         let auth = build_auth(
@@ -384,7 +344,6 @@ mod tests {
         let expected = b64.encode(Sha256::digest(format!("{secret}IYkRbVgKMi6Zl4jRLgjKKA==")));
         assert_eq!(auth, expected);
     }
-
     #[test]
     fn no_auth_without_password() {
         assert_eq!(

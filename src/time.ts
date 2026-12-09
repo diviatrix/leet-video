@@ -1,4 +1,3 @@
-
 export function fmtHms(seconds: number): string {
   const totalMs = Math.round(Math.max(0, seconds) * 1000);
   const ms = totalMs % 1000;
@@ -9,7 +8,6 @@ export function fmtHms(seconds: number): string {
   const p = (n: number) => String(n).padStart(2, "0");
   return `${p(h)}:${p(m)}:${p(s)}.${String(ms).padStart(3, "0")}`;
 }
-
 export function fmtShort(seconds: number): string {
   const totalS = Math.floor(Math.max(0, seconds));
   const s = totalS % 60;
@@ -18,7 +16,6 @@ export function fmtShort(seconds: number): string {
   const p = (n: number) => String(n).padStart(2, "0");
   return h > 0 ? `${h}:${p(m)}:${p(s)}` : `${m}:${p(s)}`;
 }
-
 export function parseHms(input: string): number | null {
   const parts = input.trim().split(":");
   if (parts.length === 0 || parts.length > 3) return null;
@@ -37,11 +34,9 @@ export function parseHms(input: string): number | null {
       return nums[0] * 3600 + nums[1] * 60 + nums[2];
   }
 }
-
 export function basename(path: string): string {
   return path.split(/[\\/]/).pop() ?? path;
 }
-
 export function stem(path: string): string {
   const base = basename(path);
   const dot = base.lastIndexOf(".");

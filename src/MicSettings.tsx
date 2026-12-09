@@ -3,25 +3,21 @@ import { listen } from "@tauri-apps/api/event";
 import { api } from "./api";
 import type { TFn } from "./i18n";
 import type { AudioDevice, MicConfig, TrackerStatus } from "./types";
-
 interface Props {
   t: TFn;
   mic: MicConfig;
   onChange: (mic: MicConfig) => void;
 }
-
 export default function MicSettings({ t, mic, onChange }: Props) {
   const [devices, setDevices] = useState<AudioDevice[]>([]);
   const [level, setLevel] = useState(0);
   const [active, setActive] = useState(false);
-
   const refresh = () => {
     void api
       .audioDevices()
       .then(setDevices)
       .catch(() => setDevices([]));
   };
-
   useEffect(() => {
     refresh();
     const un = listen<TrackerStatus>("tracker-status", (e) => {
@@ -32,7 +28,6 @@ export default function MicSettings({ t, mic, onChange }: Props) {
       void un.then((f) => f());
     };
   }, []);
-
   return (
     <section>
       <h3>{t("mic.title")}</h3>

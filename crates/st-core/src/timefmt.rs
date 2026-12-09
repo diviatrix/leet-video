@@ -7,7 +7,6 @@ pub fn format_hms(seconds: f64) -> String {
     let h = total_s / 3600;
     format!("{h:02}:{m:02}:{s:02}.{ms:03}")
 }
-
 pub fn parse_hms(input: &str) -> Result<f64, String> {
     let input = input.trim();
     if input.is_empty() {
@@ -32,18 +31,15 @@ pub fn parse_hms(input: &str) -> Result<f64, String> {
     };
     Ok(seconds)
 }
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
     #[test]
     fn format_basic() {
         assert_eq!(format_hms(0.0), "00:00:00.000");
         assert_eq!(format_hms(123.456), "00:02:03.456");
         assert_eq!(format_hms(3723.5), "01:02:03.500");
     }
-
     #[test]
     fn parse_basic() {
         assert_eq!(parse_hms("123.456").unwrap(), 123.456);
@@ -51,7 +47,6 @@ mod tests {
         assert_eq!(parse_hms("1:02:03").unwrap(), 3723.0);
         assert_eq!(parse_hms(" 01:02:03.500 ").unwrap(), 3723.5);
     }
-
     #[test]
     fn parse_rejects_garbage() {
         assert!(parse_hms("").is_err());
@@ -59,7 +54,6 @@ mod tests {
         assert!(parse_hms("1:2:3:4").is_err());
         assert!(parse_hms("-5").is_err());
     }
-
     #[test]
     fn roundtrip() {
         for t in [0.0, 0.001, 1.5, 59.999, 60.0, 3661.25] {

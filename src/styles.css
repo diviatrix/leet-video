@@ -39,41 +39,33 @@
   --r-3: 0.5625rem;
   --bw-1: 0.0625rem;
   --bw-2: 0.125rem;
-
   --track-flags: #ef4444;
   --track-apm: #38bdf8;
   --track-mic: #fb923c;
   --track-dyn: #a78bfa;
 }
-
 * {
   box-sizing: border-box;
 }
-
 html,
 body,
 #root {
   margin: 0;
   height: 100%;
 }
-
 body {
   background: var(--bg);
   color: var(--text);
   font: var(--fs-1)/1.4 system-ui, sans-serif;
 }
-
 .boot {
   padding: var(--sp-5);
 }
-
 .app {
   display: flex;
   flex-direction: column;
   height: 100vh;
 }
-
-/* ------------------------------------------------------------- панели */
 .topbar {
   display: flex;
   gap: var(--sp-3);
@@ -82,11 +74,9 @@ body {
   background: var(--panel);
   border-bottom: var(--bw-1) solid var(--border);
 }
-
 .spacer {
   flex: 1;
 }
-
 .status {
   color: var(--dim);
 }
@@ -96,14 +86,12 @@ body {
 .status.bad {
   color: var(--bad);
 }
-
 .notice {
   padding: var(--sp-2) var(--sp-4);
   background: var(--notice-bg);
   color: var(--notice-fg);
   cursor: pointer;
 }
-
 .modal-close {
   position: absolute;
   top: var(--sp-4);
@@ -115,21 +103,17 @@ body {
   cursor: pointer;
   padding: var(--sp-1) var(--sp-2);
 }
-
 .modal-close:hover {
   color: var(--text-hi);
 }
-
 .model-picker {
   position: relative;
   flex: 1;
   min-width: 17.5rem;
 }
-
 .model-picker input {
   width: 100%;
 }
-
 .model-picker-list {
   position: absolute;
   z-index: 20;
@@ -147,14 +131,12 @@ body {
   display: flex;
   flex-direction: column;
 }
-
 .model-picker-search {
   position: sticky;
   top: 0;
   background: var(--panel);
   margin: var(--sp-2);
 }
-
 .model-picker-item {
   display: flex;
   gap: var(--sp-4);
@@ -167,17 +149,14 @@ body {
   cursor: pointer;
   width: 100%;
 }
-
 .model-picker-item:hover,
 .model-picker-item[data-active] {
   background: var(--hover-bg);
 }
-
 .model-picker-id {
   font-weight: 600;
   white-space: nowrap;
 }
-
 .model-picker-item .dim {
   flex: 1;
   min-width: 0;
@@ -185,20 +164,17 @@ body {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-
 .model-picker-price {
   margin-left: auto;
   padding-left: var(--sp-4);
   white-space: nowrap;
   color: var(--dim-hi);
 }
-
 .main {
   flex: 1;
   display: flex;
   min-height: 0;
 }
-
 .left {
   flex: 1;
   display: flex;
@@ -206,9 +182,7 @@ body {
   min-width: 0;
   min-height: 0;
 }
-
 .left video {
-  /* Видео занимает всё свободное место и ужимается при ресайзе таймлайна. */
   flex: 1 1 0;
   min-height: 0;
   width: 100%;
@@ -216,7 +190,6 @@ body {
   object-fit: contain;
   cursor: pointer;
 }
-
 .transport {
   display: flex;
   gap: var(--sp-3);
@@ -226,7 +199,6 @@ body {
   border-top: var(--bw-1) solid var(--border);
   flex-wrap: wrap;
 }
-
 .right {
   width: var(--right-w);
   position: relative;
@@ -235,8 +207,6 @@ body {
   border-left: var(--bw-1) solid var(--border);
   min-height: 0;
 }
-
-/* вертикальный хват ширины правого сайдбара (как хват высоты таймлайна) */
 .sidebar-grip {
   position: absolute;
   left: -var(--sp-2);
@@ -251,19 +221,15 @@ body {
   padding: var(--sp-5) 0;
   touch-action: none;
 }
-
 .grip-bar-v {
   width: var(--sp-1);
   height: 2.625rem;
   border-radius: var(--r-1);
   background: var(--dim);
 }
-
 .sidebar-grip:hover .grip-bar-v {
   background: var(--text-hi);
 }
-
-/* ------------------------------------------------------------- таймлайн */
 .timeline-grip {
   flex: 0 0 var(--sp-4);
   cursor: row-resize;
@@ -275,37 +241,30 @@ body {
   justify-content: center;
   padding: var(--sp-5) 0;
 }
-
 .timeline-grip:hover,
 .timeline-grip:active {
   background: var(--accent);
 }
-
 .grip-bar {
   width: 2.625rem;
   height: var(--sp-1);
   border-radius: var(--r-1);
   background: var(--dim);
 }
-
 .timeline-grip:hover .grip-bar {
   background: var(--text-hi);
 }
-
 .timeline-wrap {
   flex: 0 0 auto;
   height: var(--timeline-h);
   position: relative;
   border-top: var(--bw-1) solid var(--border);
 }
-
 .timeline-wrap canvas {
   width: 100%;
   height: 100%;
   display: block;
 }
-
-/* скроллбар видимого окна таймлайна */
 .timeline-scrollbar {
   position: relative;
   height: var(--sp-4);
@@ -315,7 +274,6 @@ body {
   cursor: pointer;
   touch-action: none;
 }
-
 .timeline-scrollbar-thumb {
   position: absolute;
   top: 0;
@@ -326,12 +284,9 @@ body {
   background: var(--scroll-thumb);
   cursor: grab;
 }
-
 .timeline-scrollbar-thumb:hover {
   background: var(--scroll-thumb-hover);
 }
-
-/* ------------------------------------------------------------- списки */
 .panel {
   display: flex;
   flex-direction: column;
@@ -339,7 +294,6 @@ body {
   flex: 1;
   border-bottom: var(--bw-1) solid var(--border);
 }
-
 .panel-head {
   display: flex;
   gap: var(--sp-3);
@@ -349,16 +303,13 @@ body {
   background: var(--panel);
   border-bottom: var(--bw-1) solid var(--border);
 }
-
 .panel-body {
   overflow: auto;
   min-height: 0;
 }
-
 .pad {
   padding: var(--sp-4);
 }
-
 .row {
   display: flex;
   gap: var(--sp-2);
@@ -367,25 +318,20 @@ body {
   border-bottom: var(--bw-1) solid var(--border);
   flex-wrap: wrap;
 }
-
 .row.selected {
   background: var(--panel-4);
 }
-
 .row.unknown {
   opacity: 0.6;
 }
-
 .row.disabled {
   opacity: 0.5;
 }
-
 .marker-row .emoji {
   font-size: var(--fs-2);
   width: 1.375rem;
   text-align: center;
 }
-
 .crop-row {
   display: flex;
   gap: var(--sp-3);
@@ -394,18 +340,14 @@ body {
   padding-left: var(--sp-5);
   color: var(--dim);
 }
-
 .crop-row label {
   display: flex;
   gap: var(--sp-1);
   align-items: center;
 }
-
 .crop-row input[type="number"] {
   width: 3.875rem;
 }
-
-/* ------------------------------------------------------------- инпуты */
 input,
 select,
 button {
@@ -416,94 +358,74 @@ button {
   padding: var(--sp-2) var(--sp-3);
   font: inherit;
 }
-
 input:focus,
 select:focus,
 button:focus {
   outline: var(--bw-1) solid var(--accent);
 }
-
 button {
   cursor: pointer;
 }
-
 button:hover:not(:disabled) {
   border-color: var(--accent);
 }
-
 button:disabled {
   opacity: 0.5;
   cursor: default;
 }
-
 button.primary {
   background: var(--accent);
   border-color: var(--accent);
   color: var(--text-hi);
 }
-
 button.recording {
   border-color: var(--bad);
   color: var(--bad);
 }
-
 button.rec {
   border-color: var(--bad);
   color: var(--bad);
   font-weight: 600;
 }
-
 .icon-btn {
   padding: var(--sp-1) var(--sp-3);
 }
-
 .icon-btn-lg {
   padding: var(--sp-2) var(--sp-3);
   display: inline-flex;
   align-items: center;
 }
-
 .time-input {
   width: 6rem;
   font-variant-numeric: tabular-nums;
 }
-
 .time-input.small {
   width: 5rem;
 }
-
 .name-input {
   width: 7.5rem;
 }
-
 .emoji-input {
   width: 2.625rem;
   text-align: center;
 }
-
 .note-input {
   flex: 1;
   min-width: 5rem;
 }
-
 .time {
   font-variant-numeric: tabular-nums;
 }
-
 .dim {
   color: var(--dim);
 }
-
 .ok {
   color: var(--ok);
 }
-
 .bad {
   color: var(--bad);
   padding: var(--sp-2) var(--sp-4);
 }
-
-/* ------------------------------------------------------------- модалка */
 .modal-backdrop {
   position: fixed;
   inset: 0;
@@ -514,7 +436,6 @@ button.rec {
   padding: var(--sp-5) 0;
   z-index: 10;
 }
-
 .modal {
   position: relative;
   background: var(--panel);
@@ -526,18 +447,15 @@ button.rec {
   overflow: auto;
   padding: var(--sp-5) var(--sp-5);
 }
-
 .modal h2 {
   margin: 0 0 var(--sp-3);
 }
-
 .modal h3 {
   margin: var(--sp-3) 0 var(--sp-2);
   display: flex;
   gap: var(--sp-3);
   align-items: center;
 }
-
 .form-row {
   display: flex;
   gap: var(--sp-4);
@@ -545,49 +463,40 @@ button.rec {
   flex-wrap: wrap;
   margin-bottom: var(--sp-3);
 }
-
 .form-row label {
   display: flex;
   gap: var(--sp-2);
   align-items: center;
   color: var(--dim);
 }
-
-/* Vertical form: one setting per line, label above control, hint below. */
 .form-col {
   display: flex;
   flex-direction: column;
   gap: var(--sp-4);
 }
-
 .field {
   display: flex;
   flex-direction: column;
   gap: var(--sp-2);
 }
-
 .field-label {
   color: var(--dim);
 }
-
 .field-row {
   display: flex;
   gap: var(--sp-5);
   flex-wrap: wrap;
 }
-
 .field-row > .field {
   flex: 1;
   min-width: 10rem;
 }
-
 .radio-field {
   display: inline-flex;
   gap: var(--sp-2);
   align-items: center;
   cursor: pointer;
 }
-
 .checkbox-field {
   display: flex;
   flex-direction: row;
@@ -595,24 +504,20 @@ button.rec {
   align-items: center;
   gap: var(--sp-2);
 }
-
 .number-input {
   width: 4.5rem;
 }
-
 .color-grid {
   display: flex;
   gap: var(--sp-4);
   flex-wrap: wrap;
 }
-
 .color-field {
   display: inline-flex;
   align-items: center;
   gap: var(--sp-2);
   cursor: pointer;
 }
-
 .color-field input[type="color"] {
   width: 2.25rem;
   height: 1.375rem;
@@ -622,20 +527,16 @@ button.rec {
   background: none;
   cursor: pointer;
 }
-
 .heat-style-select {
   padding: var(--sp-1) var(--sp-2);
   font-size: var(--fs-1);
 }
-
 .modal-actions {
   display: flex;
   gap: var(--sp-3);
   justify-content: flex-end;
   margin-top: var(--sp-3);
 }
-
-/* ------------------------------------------------------------- прогресс */
 .render-status {
   margin: var(--sp-3) var(--sp-4) var(--sp-4);
   padding: var(--sp-3) var(--sp-4);
@@ -646,14 +547,12 @@ button.rec {
   flex-direction: column;
   gap: var(--sp-2);
 }
-
 .render-status-head {
   display: flex;
   align-items: center;
   gap: var(--sp-3);
   min-width: 0;
 }
-
 .render-status-name {
   font-weight: 600;
   max-width: 55%;
@@ -661,15 +560,12 @@ button.rec {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-
 .render-status-pct {
   font-variant-numeric: tabular-nums;
 }
-
 .render-status-times {
   font-variant-numeric: tabular-nums;
 }
-
 .render-bar {
   appearance: none;
   -webkit-appearance: none;
@@ -679,39 +575,28 @@ button.rec {
   border-radius: var(--r-2);
   overflow: hidden;
 }
-
 .render-bar::-webkit-progress-bar {
   background: var(--panel);
 }
-
 .render-bar::-webkit-progress-value {
   background: var(--accent);
 }
-
 .render-bar::-moz-progress-bar {
   background: var(--accent);
 }
-
 .report {
   padding: var(--sp-3) var(--sp-4);
 }
-
-/* ------------------------------------------- индикация трекинга (рамка окна) */
-/* Зелёная рамка вокруг окна, пока идёт запись в JSON (сессия OBS).
-   outline не влияет на layout и рисуется поверх содержимого. */
 .app.tracking {
   outline: var(--bw-2) solid var(--ok);
   outline-offset: calc(-1 * var(--bw-2));
 }
-
-/* ------------------------------------------------------------- вкладки настроек */
 .tabs {
   display: flex;
   gap: var(--sp-2);
   margin: 0 0 var(--sp-3);
   border-bottom: var(--bw-1) solid var(--border);
 }
-
 .tab {
   background: none;
   border: none;
@@ -720,18 +605,14 @@ button.rec {
   padding: var(--sp-2) var(--sp-4);
   cursor: pointer;
 }
-
 .tab[data-active] {
   color: var(--text);
   border-bottom-color: var(--accent);
 }
-
 .modal h4 {
   margin: var(--sp-3) 0 var(--sp-2);
   font-size: var(--fs-1);
 }
-
-/* тумблеры (Тогглы Мышь/Клавиатура) */
 .switch {
   display: inline-flex;
   align-items: center;
@@ -739,13 +620,11 @@ button.rec {
   cursor: pointer;
   color: var(--text);
 }
-
 .switch input {
   position: absolute;
   opacity: 0;
   pointer-events: none;
 }
-
 .switch-track {
   width: 2.25rem;
   height: var(--sp-5);
@@ -754,7 +633,6 @@ button.rec {
   position: relative;
   transition: background 0.15s;
 }
-
 .switch-track::after {
   content: "";
   position: absolute;
@@ -766,37 +644,28 @@ button.rec {
   background: var(--dim);
   transition: transform 0.15s, background 0.15s;
 }
-
 .switch input:checked + .switch-track {
   background: var(--accent);
 }
-
 .switch input:checked + .switch-track::after {
   transform: translateX(1rem);
   background: var(--text-hi);
 }
-
-/* таблица исключённых приложений */
 .app-table {
   border-collapse: collapse;
   margin: var(--sp-2) 0 var(--sp-3);
   min-width: 17.5rem;
 }
-
 .app-table td {
   padding: var(--sp-1) var(--sp-3) var(--sp-1) 0;
   border-bottom: var(--bw-1) solid var(--border);
 }
-
 .app-table .cell-btn {
   text-align: right;
 }
-
-/* ------------------------------------------- экранная клавиатура APM (104 клавиши) */
 .modal-kb {
   width: min(68.75rem, 94vw);
 }
-
 .kb-toolbar {
   display: flex;
   gap: var(--sp-4);
@@ -804,7 +673,6 @@ button.rec {
   margin-bottom: var(--sp-4);
   flex-wrap: wrap;
 }
-
 .kb {
   --kb-u: 2.25rem;
   --kb-gap: 0.25rem;
@@ -814,21 +682,17 @@ button.rec {
   overflow-x: auto;
   padding-bottom: var(--sp-2);
 }
-
 .kb-row {
   display: flex;
   gap: var(--kb-gap);
   height: var(--kb-u);
   align-items: flex-start;
 }
-
 .kb-gap {
   display: inline-block;
   height: var(--kb-u);
   flex: none;
 }
-
-/* Клавиша: не подсвечена — трекинг выключен, подсвечена — включён. */
 .key {
   flex: none;
   padding: 0;
@@ -840,19 +704,57 @@ button.rec {
   cursor: pointer;
   overflow: hidden;
 }
-
 .key:hover {
   border-color: var(--accent);
   color: var(--text);
 }
-
-.key-on {
+.key[data-w="100"] {
+  width: calc(var(--kb-u) * 1);
+}
+.key[data-w="125"] {
+  width: calc(var(--kb-u) * 1.25 + var(--kb-gap) * 0.25);
+}
+.key[data-w="150"] {
+  width: calc(var(--kb-u) * 1.5 + var(--kb-gap) * 0.5);
+}
+.key[data-w="175"] {
+  width: calc(var(--kb-u) * 1.75 + var(--kb-gap) * 0.75);
+}
+.key[data-w="200"] {
+  width: calc(var(--kb-u) * 2 + var(--kb-gap) * 1);
+}
+.key[data-w="225"] {
+  width: calc(var(--kb-u) * 2.25 + var(--kb-gap) * 1.25);
+}
+.key[data-w="275"] {
+  width: calc(var(--kb-u) * 2.75 + var(--kb-gap) * 1.75);
+}
+.key[data-w="625"] {
+  width: calc(var(--kb-u) * 6.25 + var(--kb-gap) * 5.25);
+}
+.key[data-h="100"] {
+  height: calc(var(--kb-u) * 1);
+}
+.key[data-h="200"] {
+  height: calc(var(--kb-u) * 2 + var(--kb-gap) * 1);
+}
+.kb-gap[data-gap="25"] {
+  width: calc(var(--kb-u) * 0.25);
+}
+.kb-gap[data-gap="50"] {
+  width: calc(var(--kb-u) * 0.5);
+}
+.kb-gap[data-gap="150"] {
+  width: calc(var(--kb-u) * 1.5);
+}
+.kb-gap[data-gap="400"] {
+  width: calc(var(--kb-u) * 4);
+}
+.key[data-on] {
   background: var(--accent);
   border-color: var(--accent);
   color: var(--text-hi);
 }
-
-/* тогглы отображения таймлайна (Флаги, APM) */
 .timeline-toggles {
   display: flex;
   gap: var(--sp-4);
@@ -861,21 +763,18 @@ button.rec {
   background: var(--panel-2);
   border-top: var(--bw-1) solid var(--border);
 }
-
 .timeline-toggles label {
   display: inline-flex;
   gap: var(--sp-2);
   align-items: center;
   cursor: pointer;
 }
-
 .cmd-row {
   display: flex;
   gap: var(--sp-3);
   align-items: center;
   margin: var(--sp-2) 0;
 }
-
 .cmd-row code {
   background: var(--panel-2);
   border: var(--bw-1) solid var(--border);
@@ -883,7 +782,6 @@ button.rec {
   padding: var(--sp-1) var(--sp-3);
   user-select: all;
 }
-
 .mic-meter {
   appearance: none;
   -webkit-appearance: none;
@@ -894,26 +792,21 @@ button.rec {
   border-radius: var(--r-2);
   overflow: hidden;
 }
-
 .mic-meter::-webkit-meter-bar {
   background: var(--panel-3);
   border-radius: var(--r-2);
 }
-
 .mic-meter::-webkit-meter-optimum-value {
   background: var(--track-mic);
 }
-
 .mic-meter::-moz-meter-bar {
   background: var(--track-mic);
 }
-
 .video-dynamic {
   border-bottom: var(--bw-1) solid var(--divider);
   padding-bottom: var(--sp-3);
   margin-bottom: var(--sp-3);
 }
-
 .progress-bar {
   appearance: none;
   -webkit-appearance: none;
@@ -924,65 +817,50 @@ button.rec {
   overflow: hidden;
   margin: var(--sp-2) 0;
 }
-
 .progress-bar::-webkit-progress-bar {
   background: var(--panel-3);
 }
-
 .progress-bar::-webkit-progress-value {
   background: var(--track-dyn);
 }
-
 .progress-bar::-moz-progress-bar {
   background: var(--track-dyn);
 }
-
 [data-cursor="grab"] {
   cursor: grab;
 }
-
 [data-cursor="grabbing"] {
   cursor: grabbing;
 }
-
 [data-cursor="pointer"] {
   cursor: pointer;
 }
-
 [data-cursor="crosshair"] {
   cursor: crosshair;
 }
-
 .track-key[data-track="flags"] {
   color: var(--track-flags);
 }
-
 .track-key[data-track="apm"] {
   color: var(--track-apm);
 }
-
 .track-key[data-track="mic"] {
   color: var(--track-mic);
 }
-
 .track-key[data-track="dyn"] {
   color: var(--track-dyn);
 }
-
 .mark-ok {
   color: var(--ok);
 }
-
 .mark-bad {
   color: var(--bad);
 }
-
 .modal-body {
   flex: 1;
   min-height: 0;
   overflow: auto;
 }
-
 .modal[data-fill] {
   display: flex;
   flex-direction: column;

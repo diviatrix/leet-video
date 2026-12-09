@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { TFn } from "./i18n";
 import type { AiModel } from "./types";
-
 export default function ModelPicker({
   t,
   value,
@@ -17,7 +16,6 @@ export default function ModelPicker({
   const [query, setQuery] = useState("");
   const root = useRef<HTMLDivElement>(null);
   const firstModels = useRef(true);
-
   useEffect(() => {
     if (firstModels.current) {
       firstModels.current = false;
@@ -25,7 +23,6 @@ export default function ModelPicker({
     }
     if (models.length > 0) setOpen(true);
   }, [models]);
-
   useEffect(() => {
     const onDown = (e: MouseEvent) => {
       if (root.current && !root.current.contains(e.target as Node)) setOpen(false);
@@ -33,7 +30,6 @@ export default function ModelPicker({
     document.addEventListener("mousedown", onDown);
     return () => document.removeEventListener("mousedown", onDown);
   }, []);
-
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     if (!q) return models;
@@ -42,7 +38,6 @@ export default function ModelPicker({
         m.id.toLowerCase().includes(q) || (m.name ?? "").toLowerCase().includes(q),
     );
   }, [models, query]);
-
   return (
     <div className="model-picker" ref={root}>
       <input
