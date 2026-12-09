@@ -19,7 +19,7 @@ Stream Tracker connects to OBS Studio and builds a timeline of your stream or re
 - **Find the action** — Optional mouse/keyboard, microphone, and video-dynamics heatmaps make active moments easy to spot.
 - **Cut your highlights** — Choose the moments you want, add them to the render queue, and export your clips together.
 
-<img width="1346" height="998" alt="image" src="https://github.com/user-attachments/assets/a875dec7-807f-4daf-98fd-a78d0f-ac7c0?" />
+<img width="1346" height="998" alt="image" src="https://github.com/user-attachments/assets/a875dec7-807f-4daf-98fd-a78d0f83b9b1" />
 
 ---
 
@@ -27,7 +27,7 @@ Stream Tracker connects to OBS Studio and builds a timeline of your stream or re
 
 - **Automatic OBS Sync** — Tracking starts and stops automatically with your OBS stream or recording. Timestamps stay aligned with the video file, even across recording pauses.
 - **In-Game Flag Hotkeys** — Drop customizable markers (`💀` kill, `😂` funny, etc.) directly from your game without alt-tabbing.
-- **Activity Heatmap (Optional)** — Visualize high-intensity moments on the timeline based on mouse and keyboard APM. Supports FPS/MOBA presets, custom key sets, and app exclusions (e.g., Discor[...]
+- **Activity Heatmap (Optional)** — Visualize high-intensity moments on the timeline based on mouse and keyboard APM. Supports FPS/MOBA presets, custom key sets, and app exclusions (e.g., Discord).
 - **Microphone Heatmap (Optional)** — A separate heatmap lane shows how loud each moment was. Choose any microphone from your system; when disabled, it is not monitored.
 - **Video Dynamic Heatmap** — See visual changes across your video at a glance. Keyframes are analyzed to highlight dynamic moments and distinguish them from static stretches.
 - **Fast Highlight Clipper** — Set in/out points (or snap around a marker), crop the frame if needed, and batch-render clips from 1000 kbps up to source bitrate.
@@ -51,7 +51,7 @@ Download the latest build for your platform from the [**Releases**](https://gith
 | **Windows** | `stream-tracker-*-windows-x86_64-nsis.tar.gz` | Extract and run `…-setup.exe` |
 | **Linux (Universal)** | `stream-tracker-*-linux-x86_64-appimage.tar.gz` | Extract and run the `.AppImage` |
 | **Debian / Ubuntu** | `stream-tracker-*-linux-x86_64-deb.tar.gz` | `sudo apt install ./stream-tracker_*.deb` |
-| **Arch / CachyOS / Manjaro** | `stream-tracker-*-linux-x86_64-pacman.tar.gz` | Extract and run `./install.sh` (`.AppImage` remove` to remove) |
+| **Arch / CachyOS / Manjaro** | `stream-tracker-*-linux-x86_64-pacman.tar.gz` | Extract and run `./install.sh` (`./install.sh remove` to uninstall) |
 
 ### Prerequisites
 
@@ -61,7 +61,6 @@ Download the latest build for your platform from the [**Releases**](https://gith
 | OS | Install Command |
 | :--- | :--- |
 | **Windows** | `winget install Gyan.FFmpeg` |
-| **Debian / Ubuntu** | `sudo apt install ffmpeg` |
 | **Debian / Ubuntu** | `sudo apt install ffmpeg` |
 | **Arch / CachyOS / Manjaro** | `sudo pacman -S ffmpeg` |
 
