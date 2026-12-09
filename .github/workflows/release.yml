@@ -30,7 +30,7 @@ jobs:
       - name: Prepare build environment (single Docker image and container)
         run: |
           set -euo pipefail
-          docker build -t stream-tracker-builder -f packaging/ci/Dockerfile packaging/ci
+          docker build -q -t stream-tracker-builder -f packaging/ci/Dockerfile packaging/ci
           if ! docker container inspect stream-tracker-builder >/dev/null 2>&1 || \
              [ "$(docker container inspect -f '{{.Image}}' stream-tracker-builder)" != \
                "$(docker image inspect -f '{{.Id}}' stream-tracker-builder)" ]; then

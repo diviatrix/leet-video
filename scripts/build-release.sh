@@ -18,20 +18,20 @@ for tool in node npm cargo makepkg cargo-xwin makensis; do
     exit 1
   }
 done
-npm ci
+mkdir -p "$log_dir"
+npm ci --no-audit --no-fund >"$log_dir/npm.log" 2>&1
 if [ ! -d "$repo_root/src-tauri/gstreamer-plugins" ] || [ ! -d "$repo_root/src-tauri/ffmpeg-bin" ]; then
-  "$repo_root/scripts/fetch-gstreamer-plugins.sh"
+  "$repo_root/scripts/fetch-gstreamer-plugins.sh" >"$log_dir/plugins.log" 2>&1
 fi
 
 if [ -d "$HOME/.local/nsis/usr/share/nsis" ]; then
   export NSISDIR="$HOME/.local/nsis/usr/share/nsis"
 fi
 
-mkdir -p "$log_dir"
 rm -f "$repo_root"/target/stream-tracker-git-*-x86_64.pkg.tar.zst
 
 echo "== Frontend (built once for all platforms)"
-node scripts/build-frontend.mjs
+node scripts/build-frontend.mjs >"$log_dir/frontend.log" 2>&1
 export ST_SKIP_FRONTEND=1
 
 echo "== Platforms build in parallel (logs in target/build-logs)"
@@ -108,4 +108,4 @@ tar -C "$nsis_dir" -czf \
   "$(basename "${nsis[0]}")"
 
 echo "== Done"
-ls -la "$build_dir"
+ls -1 "$build_dir"
