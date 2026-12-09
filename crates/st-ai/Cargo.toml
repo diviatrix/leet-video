@@ -6,6 +6,7 @@ license.workspace = true
 
 [dependencies]
 st-core = { path = "../st-core" }
+serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
 reqwest = { version = "0.12", default-features = false, features = ["json", "multipart", "native-tls"] }

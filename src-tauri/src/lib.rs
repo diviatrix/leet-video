@@ -82,6 +82,12 @@ async fn ai_check(settings: st_core::AiConfig) -> Result<String, String> {
 }
 
 #[tauri::command]
+async fn ai_models(settings: st_core::AiConfig) -> Result<Vec<st_ai::AiModel>, String> {
+    let client = st_ai::AiClient::new(settings).map_err(err)?;
+    client.models().await.map_err(err)
+}
+
+#[tauri::command]
 async fn pick_file(kind: String) -> Result<Option<String>, String> {
     let mut dialog = rfd::AsyncFileDialog::new().set_title("Open");
     if kind == "video" {
@@ -840,6 +846,7 @@ pub fn run() {
                 save_config,
                 app_version,
                 ai_check,
+                ai_models,
                 pick_file,
                 pick_folder,
                 import_flags,

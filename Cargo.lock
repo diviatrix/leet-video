@@ -4551,6 +4551,7 @@ name = "st-ai"
 version = "0.4.0"
 dependencies = [
  "reqwest 0.12.28",
+ "serde",
  "serde_json",
  "st-core",
  "thiserror 2.0.21",

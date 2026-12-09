@@ -105,7 +105,14 @@ export interface TimelineConfig {
   color_dyn: string;
 }
 
-export type AiProvider = "none" | "openai" | "ollama";
+export type AiProvider = "none" | "openai" | "claude" | "openrouter" | "ollama" | "custom";
+
+export interface AiModel {
+  id: string;
+  name: string | null;
+  price_in: string | null;
+  price_out: string | null;
+}
 
 export interface AiConfig {
   provider: AiProvider;

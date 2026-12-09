@@ -5,6 +5,7 @@ import MicSettings from "./MicSettings";
 import type { TFn } from "./i18n";
 import type {
   AiConfig,
+  AiModel,
   ApmConfig,
   CloseBehavior,
   Config,
@@ -67,6 +68,29 @@ export default function Settings({ t, config, onClose }: Props) {
   const [capturing, setCapturing] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [aiResult, setAiResult] = useState<string | null>(null);
+  const [aiHint, setAiHint] = useState<string | null>(null);
+  const [aiModels, setAiModels] = useState<AiModel[]>([]);
+  const aiProvider = draft.ai.provider;
+  const showAiKey = aiProvider === "openai" || aiProvider === "claude" || aiProvider === "openrouter" || aiProvider === "custom";
+  const showAiBaseUrl = aiProvider === "ollama" || aiProvider === "custom";
+  const showTranscribe = aiProvider === "openai" || aiProvider === "custom";
+  const loadAiModels = () => {
+    setAiHint(null);
+    api
+      .aiModels(draft.ai)
+      .then((models) => {
+        setAiModels(models);
+        setAiHint(t("settings.ai_models_loaded", String(models.length)));
+      })
+      .catch((e) => setAiHint(String(e)));
+  };
+  const checkAi = () => {
+    setAiResult(null);
+    api
+      .aiCheck(draft.ai)
+      .then((m) => setAiResult(t("settings.ai_check_ok", m)))
+      .catch((e) => setAiResult(String(e)));
+  };
 
   useEffect(() => {
     if (!capturing) return;
@@ -411,72 +435,89 @@ export default function Settings({ t, config, onClose }: Props) {
                 {t("settings.ai_provider")}
                 <select
                   value={draft.ai.provider}
-                  onChange={(e) =>
-                    setDraft({
-                      ...draft,
-                      ai: { ...draft.ai, provider: e.target.value as AiConfig["provider"] },
-                    })
-                  }
+                  onChange={(e) => {
+                    const provider = e.target.value as AiConfig["provider"];
+                    const base_url =
+                      provider === "ollama" && !draft.ai.base_url
+                        ? "http://localhost:11434"
+                        : draft.ai.base_url;
+                    setDraft({ ...draft, ai: { ...draft.ai, provider, base_url } });
+                    setAiModels([]);
+                    setAiHint(null);
+                  }}
                 >
                   <option value="none">{t("settings.ai_provider_none")}</option>
-                  <option value="openai">{t("settings.ai_provider_openai")}</option>
-                  <option value="ollama">{t("settings.ai_provider_ollama")}</option>
+                  <option value="openai">OpenAI</option>
+                  <option value="claude">Claude</option>
+                  <option value="openrouter">OpenRouter</option>
+                  <option value="ollama">Ollama</option>
+                  <option value="custom">{t("settings.ai_provider_custom")}</option>
                 </select>
               </label>
             </div>
-            <div className="form-row">
-              <label>
-                {t("settings.ai_base_url")}
-                <input
-                  value={draft.ai.base_url}
-                  onChange={(e) => setDraft({ ...draft, ai: { ...draft.ai, base_url: e.target.value } })}
-                />
-              </label>
-            </div>
-            <div className="form-row">
-              <label>
-                {t("settings.ai_api_key")}
-                <input
-                  type="password"
-                  value={draft.ai.api_key}
-                  onChange={(e) => setDraft({ ...draft, ai: { ...draft.ai, api_key: e.target.value } })}
-                />
-              </label>
-            </div>
+            {showAiKey && (
+              <div className="form-row">
+                <label>
+                  {t("settings.ai_api_key")}
+                  <input
+                    type="password"
+                    value={draft.ai.api_key}
+                    onChange={(e) => setDraft({ ...draft, ai: { ...draft.ai, api_key: e.target.value } })}
+                  />
+                </label>
+              </div>
+            )}
+            {showAiBaseUrl && (
+              <div className="form-row">
+                <label>
+                  {t("settings.ai_base_url")}
+                  <input
+                    value={draft.ai.base_url}
+                    placeholder={aiProvider === "ollama" ? "http://localhost:11434" : "https://"}
+                    onChange={(e) => setDraft({ ...draft, ai: { ...draft.ai, base_url: e.target.value } })}
+                  />
+                </label>
+              </div>
+            )}
             <div className="form-row">
               <label>
                 {t("settings.ai_model")}
                 <input
+                  list="ai-model-ids"
                   value={draft.ai.model}
                   onChange={(e) => setDraft({ ...draft, ai: { ...draft.ai, model: e.target.value } })}
                 />
               </label>
+              <button onClick={loadAiModels}>{t("settings.ai_load_models")}</button>
             </div>
-            <div className="form-row">
-              <label>
-                {t("settings.ai_transcribe_model")}
-                <input
-                  value={draft.ai.transcribe_model}
-                  onChange={(e) =>
-                    setDraft({ ...draft, ai: { ...draft.ai, transcribe_model: e.target.value } })
-                  }
+            {showTranscribe && (
+              <div className="form-row">
+                <label>
+                  {t("settings.ai_transcribe_model")}
+                  <input
+                    list="ai-model-ids"
+                    value={draft.ai.transcribe_model}
+                    onChange={(e) =>
+                      setDraft({ ...draft, ai: { ...draft.ai, transcribe_model: e.target.value } })
+                    }
+                  />
+                </label>
+              </div>
+            )}
+            <datalist id="ai-model-ids">
+              {aiModels.map((m) => (
+                <option
+                  key={m.id}
+                  value={m.id}
+                  label={[m.name, m.price_in, m.price_out].filter(Boolean).join(" \u00b7 ")}
                 />
-              </label>
-            </div>
+              ))}
+            </datalist>
             <div className="form-row">
-              <button
-                onClick={() => {
-                  setAiResult(null);
-                  api
-                    .aiCheck(draft.ai)
-                    .then((m) => setAiResult(t("settings.ai_check_ok", m)))
-                    .catch((e) => setAiResult(String(e)));
-                }}
-              >
-                {t("settings.ai_check")}
-              </button>
+              <button onClick={checkAi}>{t("settings.ai_check")}</button>
               {aiResult && <span>{aiResult}</span>}
             </div>
+            {aiHint && <div className="form-row">{aiHint}</div>}
           </section>
         )}
 

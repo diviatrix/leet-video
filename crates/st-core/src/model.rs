@@ -370,7 +370,10 @@ pub enum AiProvider {
     #[default]
     None,
     Openai,
+    Claude,
+    OpenRouter,
     Ollama,
+    Custom,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]

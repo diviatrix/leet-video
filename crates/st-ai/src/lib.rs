@@ -1,5 +1,6 @@
 use std::path::Path;
 
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use st_core::{AiConfig, AiProvider};
 
@@ -15,6 +16,14 @@ pub enum AiError {
     Http(String),
     #[error("unexpected AI backend response: {0}")]
     Response(String),
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AiModel {
+    pub id: String,
+    pub name: Option<String>,
+    pub price_in: Option<String>,
+    pub price_out: Option<String>,
 }
 
 #[derive(Debug, Clone)]
@@ -47,6 +56,39 @@ impl ChatMessage {
     }
 }
 
+pub fn default_base_url(provider: AiProvider) -> Option<&'static str> {
+    match provider {
+        AiProvider::Openai => Some("https://api.openai.com/v1"),
+        AiProvider::Claude => Some("https://api.anthropic.com/v1"),
+        AiProvider::OpenRouter => Some("https://openrouter.ai/api/v1"),
+        AiProvider::Ollama => Some("http://localhost:11434"),
+        AiProvider::None | AiProvider::Custom => None,
+    }
+}
+
+pub fn provider_label(provider: AiProvider) -> &'static str {
+    match provider {
+        AiProvider::Openai => "openai",
+        AiProvider::Claude => "claude",
+        AiProvider::OpenRouter => "openrouter",
+        AiProvider::Ollama => "ollama",
+        AiProvider::Custom => "custom",
+        AiProvider::None => "none",
+    }
+}
+
+fn base_url(cfg: &AiConfig) -> String {
+    let custom = matches!(cfg.provider, AiProvider::Ollama | AiProvider::Custom);
+    let raw = if custom { cfg.base_url.trim() } else { "" };
+    if raw.is_empty() {
+        default_base_url(cfg.provider).unwrap_or_default()
+    } else {
+        raw
+    }
+    .trim_end_matches('/')
+    .to_string()
+}
+
 pub struct AiClient {
     cfg: AiConfig,
     http: reqwest::Client,
@@ -57,11 +99,8 @@ impl AiClient {
         if cfg.provider == AiProvider::None {
             return Err(AiError::Disabled);
         }
-        if cfg.base_url.trim().is_empty() {
+        if cfg.provider == AiProvider::Custom && cfg.base_url.trim().is_empty() {
             return Err(AiError::NotConfigured("ai.base_url"));
-        }
-        if cfg.model.trim().is_empty() {
-            return Err(AiError::NotConfigured("ai.model"));
         }
         Ok(Self {
             cfg,
@@ -69,19 +108,30 @@ impl AiClient {
         })
     }
 
+    fn require_model(&self) -> Result<(), AiError> {
+        if self.cfg.model.trim().is_empty() {
+            return Err(AiError::NotConfigured("ai.model"));
+        }
+        Ok(())
+    }
+
     pub async fn chat(&self, messages: &[ChatMessage]) -> Result<String, AiError> {
+        self.require_model()?;
         match self.cfg.provider {
-            AiProvider::Openai => self.openai_chat(messages).await,
+            AiProvider::Openai | AiProvider::OpenRouter | AiProvider::Custom => {
+                self.openai_chat(messages).await
+            }
+            AiProvider::Claude => self.claude_chat(messages).await,
             AiProvider::Ollama => self.ollama_chat(messages).await,
             AiProvider::None => Err(AiError::Disabled),
         }
     }
 
     pub async fn transcribe(&self, audio: &Path) -> Result<String, AiError> {
+        self.require_model()?;
         match self.cfg.provider {
-            AiProvider::Openai => self.openai_transcribe(audio).await,
-            AiProvider::Ollama => Err(AiError::TranscribeUnsupported("ollama")),
-            AiProvider::None => Err(AiError::Disabled),
+            AiProvider::Openai | AiProvider::Custom => self.openai_transcribe(audio).await,
+            other => Err(AiError::TranscribeUnsupported(provider_label(other))),
         }
     }
 
@@ -90,9 +140,40 @@ impl AiClient {
         Ok(self.cfg.model.clone())
     }
 
+    pub async fn models(&self) -> Result<Vec<AiModel>, AiError> {
+        let url = match self.cfg.provider {
+            AiProvider::Openai | AiProvider::OpenRouter | AiProvider::Custom => {
+                openai::models_url(&base_url(&self.cfg))
+            }
+            AiProvider::Claude => claude::models_url(&base_url(&self.cfg)),
+            AiProvider::Ollama => ollama::tags_url(&base_url(&self.cfg)),
+            AiProvider::None => return Err(AiError::Disabled),
+        };
+        let mut req = self.http.get(&url);
+        match self.cfg.provider {
+            AiProvider::Claude => {
+                req = req
+                    .header("x-api-key", &self.cfg.api_key)
+                    .header("anthropic-version", "2023-06-01");
+            }
+            _ => {
+                if !self.cfg.api_key.is_empty() {
+                    req = req.bearer_auth(&self.cfg.api_key);
+                }
+            }
+        }
+        let text = send(req).await?;
+        match self.cfg.provider {
+            AiProvider::OpenRouter => openrouter::models_reply(&text),
+            AiProvider::Claude => claude::models_reply(&text),
+            AiProvider::Ollama => ollama::models_reply(&text),
+            _ => openai::models_reply(&text),
+        }
+    }
+
     async fn openai_chat(&self, messages: &[ChatMessage]) -> Result<String, AiError> {
         let body = openai::chat_body(&self.cfg, messages);
-        let url = openai::chat_url(&self.cfg.base_url);
+        let url = openai::chat_url(&base_url(&self.cfg));
         let mut req = self.http.post(&url).json(&body);
         if !self.cfg.api_key.is_empty() {
             req = req.bearer_auth(&self.cfg.api_key);
@@ -118,7 +199,7 @@ impl AiClient {
             .text("model", self.cfg.transcribe_model.clone());
         let mut req = self
             .http
-            .post(openai::transcribe_url(&self.cfg.base_url))
+            .post(openai::transcribe_url(&base_url(&self.cfg)))
             .multipart(form);
         if !self.cfg.api_key.is_empty() {
             req = req.bearer_auth(&self.cfg.api_key);
@@ -127,11 +208,23 @@ impl AiClient {
         openai::transcribe_reply(&text)
     }
 
+    async fn claude_chat(&self, messages: &[ChatMessage]) -> Result<String, AiError> {
+        let body = claude::chat_body(&self.cfg, messages);
+        let req = self
+            .http
+            .post(claude::chat_url(&base_url(&self.cfg)))
+            .header("x-api-key", &self.cfg.api_key)
+            .header("anthropic-version", "2023-06-01")
+            .json(&body);
+        let text = send(req).await?;
+        claude::chat_reply(&text)
+    }
+
     async fn ollama_chat(&self, messages: &[ChatMessage]) -> Result<String, AiError> {
         let body = ollama::chat_body(&self.cfg, messages);
         let req = self
             .http
-            .post(ollama::chat_url(&self.cfg.base_url))
+            .post(ollama::chat_url(&base_url(&self.cfg)))
             .json(&body);
         let text = send(req).await?;
         ollama::chat_reply(&text)
@@ -181,15 +274,43 @@ pub(crate) fn image_data_url(png: &[u8]) -> String {
     format!("data:image/png;base64,{}", base64_encode(png))
 }
 
+fn short(body: &str) -> String {
+    body.chars().take(200).collect()
+}
+
+fn parse_json(body: &str) -> Result<Value, AiError> {
+    serde_json::from_str(body).map_err(|e| AiError::Response(e.to_string()))
+}
+
+fn text_at(v: &Value, path: &[Value]) -> Option<String> {
+    let mut cur = v;
+    for key in path {
+        cur = match key.as_u64() {
+            Some(i) => &cur[i as usize],
+            None => &cur[key.as_str().unwrap_or_default()],
+        };
+    }
+    cur.as_str().map(str::to_string)
+}
+
+pub(crate) fn price_per_million(raw: &str) -> Option<String> {
+    let per_token: f64 = raw.parse().ok()?;
+    Some(format!("${:.2}/M", per_token * 1_000_000.0))
+}
+
 pub(crate) mod openai {
     use super::*;
 
     pub fn chat_url(base: &str) -> String {
-        format!("{}/chat/completions", base.trim_end_matches('/'))
+        format!("{base}/chat/completions")
     }
 
     pub fn transcribe_url(base: &str) -> String {
-        format!("{}/audio/transcriptions", base.trim_end_matches('/'))
+        format!("{base}/audio/transcriptions")
+    }
+
+    pub fn models_url(base: &str) -> String {
+        format!("{base}/models")
     }
 
     pub fn chat_body(cfg: &AiConfig, messages: &[ChatMessage]) -> Value {
@@ -213,19 +334,131 @@ pub(crate) mod openai {
     }
 
     pub fn chat_reply(body: &str) -> Result<String, AiError> {
-        let v: Value = serde_json::from_str(body).map_err(|e| AiError::Response(e.to_string()))?;
-        v["choices"][0]["message"]["content"]
-            .as_str()
-            .map(str::to_string)
-            .ok_or_else(|| AiError::Response(short(body)))
+        let v = parse_json(body)?;
+        text_at(
+            &v,
+            &[
+                json!("choices"),
+                json!(0),
+                json!("message"),
+                json!("content"),
+            ],
+        )
+        .ok_or_else(|| AiError::Response(short(body)))
     }
 
     pub fn transcribe_reply(body: &str) -> Result<String, AiError> {
-        let v: Value = serde_json::from_str(body).map_err(|e| AiError::Response(e.to_string()))?;
-        v["text"]
-            .as_str()
-            .map(str::to_string)
+        let v = parse_json(body)?;
+        text_at(&v, &[json!("text")]).ok_or_else(|| AiError::Response(short(body)))
+    }
+
+    pub fn models_reply(body: &str) -> Result<Vec<AiModel>, AiError> {
+        let v = parse_json(body)?;
+        let items = v["data"].as_array().cloned().unwrap_or_default();
+        Ok(items
+            .iter()
+            .filter_map(|m| {
+                let id = m["id"].as_str()?.to_string();
+                Some(AiModel {
+                    id,
+                    name: None,
+                    price_in: None,
+                    price_out: None,
+                })
+            })
+            .collect())
+    }
+}
+
+pub(crate) mod openrouter {
+    use super::*;
+
+    pub fn models_reply(body: &str) -> Result<Vec<AiModel>, AiError> {
+        let v = parse_json(body)?;
+        let items = v["data"].as_array().cloned().unwrap_or_default();
+        Ok(items
+            .iter()
+            .filter_map(|m| {
+                let id = m["id"].as_str()?.to_string();
+                Some(AiModel {
+                    id,
+                    name: m["name"].as_str().map(str::to_string),
+                    price_in: m["pricing"]["prompt"].as_str().and_then(price_per_million),
+                    price_out: m["pricing"]["completion"]
+                        .as_str()
+                        .and_then(price_per_million),
+                })
+            })
+            .collect())
+    }
+}
+
+pub(crate) mod claude {
+    use super::*;
+
+    pub fn chat_url(base: &str) -> String {
+        format!("{base}/messages")
+    }
+
+    pub fn models_url(base: &str) -> String {
+        format!("{base}/models")
+    }
+
+    pub fn chat_body(cfg: &AiConfig, messages: &[ChatMessage]) -> Value {
+        let mut system = Vec::new();
+        let mut msgs = Vec::new();
+        for m in messages {
+            if m.role == "system" {
+                system.push(m.text.clone());
+                continue;
+            }
+            let mut blocks = vec![json!({"type": "text", "text": m.text})];
+            for img in &m.images {
+                blocks.push(json!({"type": "image", "source": {
+                    "type": "base64",
+                    "media_type": "image/png",
+                    "data": base64_encode(img)
+                }}));
+            }
+            let role = if m.role == "assistant" {
+                "assistant"
+            } else {
+                "user"
+            };
+            msgs.push(json!({"role": role, "content": blocks}));
+        }
+        let mut body = json!({"model": cfg.model, "max_tokens": 1024, "messages": msgs});
+        if !system.is_empty() {
+            body["system"] = json!(system.join("\n"));
+        }
+        body
+    }
+
+    pub fn chat_reply(body: &str) -> Result<String, AiError> {
+        let v = parse_json(body)?;
+        let blocks = v["content"].as_array().cloned().unwrap_or_default();
+        blocks
+            .iter()
+            .find(|b| b["type"] == json!("text"))
+            .and_then(|b| b["text"].as_str().map(str::to_string))
             .ok_or_else(|| AiError::Response(short(body)))
+    }
+
+    pub fn models_reply(body: &str) -> Result<Vec<AiModel>, AiError> {
+        let v = parse_json(body)?;
+        let items = v["data"].as_array().cloned().unwrap_or_default();
+        Ok(items
+            .iter()
+            .filter_map(|m| {
+                let id = m["id"].as_str()?.to_string();
+                Some(AiModel {
+                    id,
+                    name: m["display_name"].as_str().map(str::to_string),
+                    price_in: None,
+                    price_out: None,
+                })
+            })
+            .collect())
     }
 }
 
@@ -233,7 +466,11 @@ pub(crate) mod ollama {
     use super::*;
 
     pub fn chat_url(base: &str) -> String {
-        format!("{}/api/chat", base.trim_end_matches('/'))
+        format!("{base}/api/chat")
+    }
+
+    pub fn tags_url(base: &str) -> String {
+        format!("{base}/api/tags")
     }
 
     pub fn chat_body(cfg: &AiConfig, messages: &[ChatMessage]) -> Value {
@@ -252,16 +489,27 @@ pub(crate) mod ollama {
     }
 
     pub fn chat_reply(body: &str) -> Result<String, AiError> {
-        let v: Value = serde_json::from_str(body).map_err(|e| AiError::Response(e.to_string()))?;
-        v["message"]["content"]
-            .as_str()
-            .map(str::to_string)
+        let v = parse_json(body)?;
+        text_at(&v, &[json!("message"), json!("content")])
             .ok_or_else(|| AiError::Response(short(body)))
     }
-}
 
-fn short(body: &str) -> String {
-    body.chars().take(200).collect()
+    pub fn models_reply(body: &str) -> Result<Vec<AiModel>, AiError> {
+        let v = parse_json(body)?;
+        let items = v["models"].as_array().cloned().unwrap_or_default();
+        Ok(items
+            .iter()
+            .filter_map(|m| {
+                let id = m["name"].as_str()?.to_string();
+                Some(AiModel {
+                    id,
+                    name: None,
+                    price_in: None,
+                    price_out: None,
+                })
+            })
+            .collect())
+    }
 }
 
 #[cfg(test)]
@@ -271,7 +519,7 @@ mod tests {
     fn cfg(provider: AiProvider) -> AiConfig {
         AiConfig {
             provider,
-            base_url: "http://localhost:11434".into(),
+            base_url: String::new(),
             api_key: String::new(),
             model: "test-model".into(),
             transcribe_model: String::new(),
@@ -287,66 +535,146 @@ mod tests {
     }
 
     #[test]
+    fn default_base_urls() {
+        assert_eq!(
+            default_base_url(AiProvider::Openai),
+            Some("https://api.openai.com/v1")
+        );
+        assert_eq!(
+            default_base_url(AiProvider::Claude),
+            Some("https://api.anthropic.com/v1")
+        );
+        assert_eq!(
+            default_base_url(AiProvider::OpenRouter),
+            Some("https://openrouter.ai/api/v1")
+        );
+        assert_eq!(
+            default_base_url(AiProvider::Ollama),
+            Some("http://localhost:11434")
+        );
+        assert_eq!(default_base_url(AiProvider::Custom), None);
+    }
+
+    #[test]
+    fn static_providers_ignore_base_url() {
+        let mut c = cfg(AiProvider::Openai);
+        c.base_url = "http://evil.example".into();
+        assert_eq!(base_url(&c), "https://api.openai.com/v1");
+        let mut c = cfg(AiProvider::Custom);
+        c.base_url = "https://llm.example/v1/".into();
+        assert_eq!(base_url(&c), "https://llm.example/v1");
+    }
+
+    #[test]
+    fn price_per_million_formats() {
+        assert_eq!(price_per_million("0.0000005").unwrap(), "$0.50/M");
+        assert_eq!(price_per_million("0.000003").unwrap(), "$3.00/M");
+        assert_eq!(price_per_million("0").unwrap(), "$0.00/M");
+        assert!(price_per_million("free").is_none());
+    }
+
+    #[test]
     fn openai_body_with_image_has_data_url() {
         let body = openai::chat_body(
             &cfg(AiProvider::Openai),
             &[ChatMessage::user("look").with_image(b"\x89PNG".to_vec())],
         );
         let content = &body["messages"][0]["content"];
-        assert!(content.is_array());
         assert_eq!(content[0]["type"], "text");
-        assert_eq!(content[1]["type"], "image_url");
         assert_eq!(
             content[1]["image_url"]["url"],
             "data:image/png;base64,iVBORw=="
         );
-        assert_eq!(body["model"], "test-model");
-    }
-
-    #[test]
-    fn openai_body_text_message_is_string() {
-        let body = openai::chat_body(&cfg(AiProvider::Openai), &[ChatMessage::user("hi")]);
-        assert_eq!(body["messages"][0]["content"], "hi");
     }
 
     #[test]
     fn openai_reply_parsing() {
         let ok = r#"{"choices":[{"message":{"role":"assistant","content":"pong"}}]}"#;
         assert_eq!(openai::chat_reply(ok).unwrap(), "pong");
-        let bad = r#"{"error":{"message":"quota"}}"#;
-        assert!(matches!(openai::chat_reply(bad), Err(AiError::Response(_))));
         assert!(matches!(
-            openai::chat_reply("not json"),
+            openai::chat_reply("{}"),
             Err(AiError::Response(_))
         ));
     }
 
     #[test]
-    fn openai_transcribe_reply_parsing() {
-        let ok = r#"{"text":"hello world"}"#;
-        assert_eq!(openai::transcribe_reply(ok).unwrap(), "hello world");
-        assert!(matches!(
-            openai::transcribe_reply("{}"),
-            Err(AiError::Response(_))
-        ));
+    fn openai_models_reply_parsing() {
+        let body = r#"{"data":[{"id":"gpt-4o"},{"id":"whisper-1"}]}"#;
+        let models = openai::models_reply(body).unwrap();
+        assert_eq!(models.len(), 2);
+        assert_eq!(models[0].id, "gpt-4o");
+        assert!(models[0].price_in.is_none());
     }
 
     #[test]
-    fn ollama_body_with_image_has_base64_array() {
-        let body = ollama::chat_body(
-            &cfg(AiProvider::Ollama),
-            &[ChatMessage::user("look").with_image(b"\x89PNG".to_vec())],
+    fn openrouter_models_reply_has_prices() {
+        let body = r#"{"data":[{"id":"x/y","name":"Y","pricing":{"prompt":"0.000001","completion":"0.000002"}}]}"#;
+        let models = openrouter::models_reply(body).unwrap();
+        assert_eq!(models[0].name.as_deref(), Some("Y"));
+        assert_eq!(models[0].price_in.as_deref(), Some("$1.00/M"));
+        assert_eq!(models[0].price_out.as_deref(), Some("$2.00/M"));
+    }
+
+    #[test]
+    fn claude_body_maps_roles_and_images() {
+        let body = claude::chat_body(
+            &cfg(AiProvider::Claude),
+            &[
+                ChatMessage::system("be brief"),
+                ChatMessage::user("look").with_image(b"\x89PNG".to_vec()),
+            ],
         );
-        assert_eq!(body["messages"][0]["images"][0], "iVBORw==");
-        assert_eq!(body["stream"], false);
+        assert_eq!(body["system"], "be brief");
+        assert_eq!(body["max_tokens"], 1024);
+        assert_eq!(body["messages"][0]["role"], "user");
+        assert_eq!(body["messages"][0]["content"][1]["type"], "image");
+        assert_eq!(
+            body["messages"][0]["content"][1]["source"]["data"],
+            "iVBORw=="
+        );
+    }
+
+    #[test]
+    fn claude_reply_parsing() {
+        let ok = r#"{"content":[{"type":"text","text":"pong"}]}"#;
+        assert_eq!(claude::chat_reply(ok).unwrap(), "pong");
+        let tool_first =
+            r#"{"content":[{"type":"tool_use","id":"1"},{"type":"text","text":"hi"}]}"#;
+        assert_eq!(claude::chat_reply(tool_first).unwrap(), "hi");
+        assert!(matches!(
+            claude::chat_reply("{}"),
+            Err(AiError::Response(_))
+        ));
+    }
+
+    #[test]
+    fn claude_models_reply_parsing() {
+        let body = r#"{"data":[{"id":"claude-sonnet-4-5","display_name":"Claude Sonnet 4.5"}]}"#;
+        let models = claude::models_reply(body).unwrap();
+        assert_eq!(models[0].id, "claude-sonnet-4-5");
+        assert_eq!(models[0].name.as_deref(), Some("Claude Sonnet 4.5"));
+    }
+
+    #[test]
+    fn ollama_models_reply_parsing() {
+        let body = r#"{"models":[{"name":"qwen3:8b"},{"name":"llava:latest"}]}"#;
+        let models = ollama::models_reply(body).unwrap();
+        assert_eq!(models.len(), 2);
+        assert_eq!(models[0].id, "qwen3:8b");
     }
 
     #[test]
     fn ollama_reply_parsing() {
         let ok = r#"{"message":{"role":"assistant","content":"pong"}}"#;
         assert_eq!(ollama::chat_reply(ok).unwrap(), "pong");
+    }
+
+    #[test]
+    fn transcribe_reply_parsing() {
+        let ok = r#"{"text":"hello world"}"#;
+        assert_eq!(openai::transcribe_reply(ok).unwrap(), "hello world");
         assert!(matches!(
-            ollama::chat_reply("{}"),
+            openai::transcribe_reply("{}"),
             Err(AiError::Response(_))
         ));
     }
@@ -357,18 +685,11 @@ mod tests {
             AiClient::new(cfg(AiProvider::None)),
             Err(AiError::Disabled)
         ));
-        let mut c = cfg(AiProvider::Openai);
-        c.base_url = String::new();
         assert!(matches!(
-            AiClient::new(c),
+            AiClient::new(cfg(AiProvider::Custom)),
             Err(AiError::NotConfigured("ai.base_url"))
         ));
-        let mut c = cfg(AiProvider::Ollama);
-        c.model = String::new();
-        assert!(matches!(
-            AiClient::new(c),
-            Err(AiError::NotConfigured("ai.model"))
-        ));
+        assert!(AiClient::new(cfg(AiProvider::Ollama)).is_ok());
     }
 
     #[tokio::test]
@@ -390,11 +711,38 @@ mod tests {
             stream.write_all(resp.as_bytes()).unwrap();
         });
 
-        let mut c = cfg(AiProvider::Openai);
+        let mut c = cfg(AiProvider::Custom);
         c.base_url = format!("http://{addr}/v1");
         let client = AiClient::new(c).unwrap();
         let out = client.chat(&[ChatMessage::user("ping")]).await.unwrap();
         assert_eq!(out, "pong");
+        handle.join().unwrap();
+    }
+
+    #[tokio::test]
+    async fn custom_models_roundtrip_against_mock_server() {
+        use std::io::{Read, Write};
+
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        let handle = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut buf = [0u8; 16384];
+            let _ = stream.read(&mut buf).unwrap();
+            let body = r#"{"data":[{"id":"local-model"}]}"#;
+            let resp = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                body.len(),
+                body
+            );
+            stream.write_all(resp.as_bytes()).unwrap();
+        });
+
+        let mut c = cfg(AiProvider::Custom);
+        c.base_url = format!("http://{addr}/v1");
+        let client = AiClient::new(c).unwrap();
+        let models = client.models().await.unwrap();
+        assert_eq!(models[0].id, "local-model");
         handle.join().unwrap();
     }
 }

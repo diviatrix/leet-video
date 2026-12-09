@@ -34,7 +34,7 @@ Stream Tracker connects to OBS Studio and builds a timeline of your stream or re
 - **Unobtrusive Tray Mode** — Runs quietly in the system tray while you play; open the editor only when you're ready to cut.
 - **Bilingual UI** — Switch between English (default) and Russian in settings.
 - **Flags, Batteries Included** — A ready-made flag set out of the box (`🚩` Mark, `⭐` Highlight, `😂` Funny, `💀` Fail), full editing with hotkeys, and import/export of flag sets.
-- **Pluggable AI Inference** — Run a **local neural network** (Ollama) or plug in **third-party inference** — ChatGPT, OpenRouter, Claude, and any OpenAI-compatible API — with voice and image recognition support (configured in Settings → AI).
+- **Pluggable AI Inference** — Run a **local neural network** (Ollama) or plug in **third-party inference** — OpenAI, Claude, OpenRouter, or any OpenAI-compatible server — with voice and image recognition support. Model lists load right into the settings (with per-1M-token prices for OpenRouter).
 
 ## 🔮 Plans
 
