@@ -3,6 +3,7 @@ import { api } from "./api";
 import ModelPicker from "./ModelPicker";
 import ApmSettings from "./ApmSettings";
 import MicSettings from "./MicSettings";
+import Tabs from "./Tabs";
 import type { TFn } from "./i18n";
 import type {
   AiConfig,
@@ -199,38 +200,19 @@ export default function Settings({ t, config, onClose, onSaved }: Props) {
         <button className="modal-close" title={t("settings.close")} onClick={() => onClose()}>
           ✕
         </button>
-        <div className="tabs">
-          <button
-            className="tab" data-active={tab === "general" || undefined}
-            onClick={() => setTab("general")}
-          >
-            {t("settings.tab_general")}
-          </button>
-          <button className="tab" data-active={tab === "flags" || undefined} onClick={() => setTab("flags")}>
-            {t("settings.tab_flags")}
-          </button>
-          <button className="tab" data-active={tab === "apm" || undefined} onClick={() => setTab("apm")}>
-            {t("settings.tab_apm")}
-          </button>
-          <button className="tab" data-active={tab === "mic" || undefined} onClick={() => setTab("mic")}>
-            {t("settings.tab_mic")}
-          </button>
-          <button
-            className="tab" data-active={tab === "dynamic" || undefined}
-            onClick={() => setTab("dynamic")}
-          >
-            {t("settings.tab_dynamic")}
-          </button>
-          <button
-            className="tab" data-active={tab === "timeline" || undefined}
-            onClick={() => setTab("timeline")}
-          >
-            {t("settings.tab_timeline")}
-          </button>
-          <button className="tab" data-active={tab === "ai" || undefined} onClick={() => setTab("ai")}>
-            {t("settings.tab_ai")}
-          </button>
-        </div>
+        <Tabs
+          tabs={[
+            { id: "general", label: t("settings.tab_general") },
+            { id: "flags", label: t("settings.tab_flags") },
+            { id: "apm", label: t("settings.tab_apm") },
+            { id: "mic", label: t("settings.tab_mic") },
+            { id: "dynamic", label: t("settings.tab_dynamic") },
+            { id: "timeline", label: t("settings.tab_timeline") },
+            { id: "ai", label: t("settings.tab_ai") },
+          ]}
+          active={tab}
+          onSelect={(id) => setTab(id as typeof tab)}
+        />
         <div className="modal-body">
         {tab === "general" && (
           <>

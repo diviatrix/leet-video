@@ -1,6 +1,7 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { api, convertFileSrc } from "./api";
+import SidebarTabs from "./SidebarTabs";
 import Timeline from "./Timeline";
 import TranscriptPanel from "./TranscriptPanel";
 import MarkerList from "./MarkerList";
@@ -797,18 +798,6 @@ export default function App() {
           >
             <span className="grip-bar-v" />
           </div>
-          {project?.video_path && (
-            <VideoDynamic
-              t={t}
-              samples={dynSamples}
-              processing={dynProcessing}
-              progress={dynProgress}
-              error={dynError}
-              cancelled={dynCancelled}
-              onProcess={() => void runDynamic(project.video_path!)}
-              onCancel={() => void api.dynamicCancel()}
-            />
-          )}
           <MarkerList
             t={t}
             markers={markers}
@@ -820,28 +809,49 @@ export default function App() {
             onDelete={deleteMarker}
             onAdd={() => addMarker(currentTime, currentFlag)}
           />
-          <ClipQueue
+          <SidebarTabs
             t={t}
-            clips={clipsFile.clips}
-            rendering={rendering}
-            progress={renderProgress}
-            report={renderReport}
-            onChange={persistClips}
-            onRender={startRender}
-            onCancel={() => void api.cancelRender()}
+            dynamics={
+              project?.video_path ? (
+                <VideoDynamic
+                  t={t}
+                  samples={dynSamples}
+                  processing={dynProcessing}
+                  progress={dynProgress}
+                  error={dynError}
+                  cancelled={dynCancelled}
+                  onProcess={() => void runDynamic(project.video_path!)}
+                  onCancel={() => void api.dynamicCancel()}
+                />
+              ) : null
+            }
+            transcript={
+              project ? (
+                <TranscriptPanel
+                  t={t}
+                  timelinePath={project.timeline_path}
+                  videoPath={project.video_path ?? null}
+                  onPickPhrase={(start, end) => {
+                    setInPoint(start);
+                    setOutPoint(end);
+                    if (videoRef.current) videoRef.current.currentTime = start;
+                  }}
+                />
+              ) : null
+            }
+            exporter={
+              <ClipQueue
+                t={t}
+                clips={clipsFile.clips}
+                rendering={rendering}
+                progress={renderProgress}
+                report={renderReport}
+                onChange={persistClips}
+                onRender={startRender}
+                onCancel={() => void api.cancelRender()}
+              />
+            }
           />
-          {project && (
-            <TranscriptPanel
-              t={t}
-              timelinePath={project.timeline_path}
-              videoPath={project.video_path ?? null}
-              onPickPhrase={(start, end) => {
-                setInPoint(start);
-                setOutPoint(end);
-                if (videoRef.current) videoRef.current.currentTime = start;
-              }}
-            />
-          )}
         </div>
       </div>
       {settingsOpen && (

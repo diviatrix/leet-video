@@ -899,3 +899,17 @@ button.rec {
   color: var(--dim);
   white-space: nowrap;
 }
+
+.sidebar-tabs {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.sidebar-tabs-bar {
+  padding: var(--sp-2) var(--sp-3) 0;
+}
+
+.sidebar-tabs-body {
+  min-height: 0;
+}
