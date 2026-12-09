@@ -87,19 +87,27 @@ body {
 
 .model-picker {
   position: relative;
+  flex: 1;
+  min-width: 280px;
+}
+
+.model-picker input {
+  width: 100%;
 }
 
 .model-picker-list {
   position: absolute;
   z-index: 20;
   left: 0;
-  right: 0;
   top: 100%;
   margin-top: 4px;
+  width: max-content;
+  min-width: 420px;
+  max-width: 640px;
   background: var(--panel);
   border: 1px solid var(--border);
   border-radius: 8px;
-  max-height: 240px;
+  max-height: 280px;
   overflow: auto;
   display: flex;
   flex-direction: column;
@@ -114,7 +122,7 @@ body {
 
 .model-picker-item {
   display: flex;
-  gap: 8px;
+  gap: 10px;
   align-items: baseline;
   text-align: left;
   background: none;
@@ -122,6 +130,7 @@ body {
   color: inherit;
   padding: 6px 10px;
   cursor: pointer;
+  width: 100%;
 }
 
 .model-picker-item:hover,
@@ -131,10 +140,20 @@ body {
 
 .model-picker-id {
   font-weight: 600;
+  white-space: nowrap;
+}
+
+.model-picker-item .dim {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .model-picker-price {
   margin-left: auto;
+  padding-left: 12px;
   white-space: nowrap;
   color: #9ca3af;
 }
@@ -462,8 +481,8 @@ button.rec {
   background: var(--panel);
   border: 1px solid var(--border);
   border-radius: 10px;
-  width: min(720px, 92vw);
-  max-height: 86vh;
+  width: min(1100px, 94vw);
+  max-height: 90vh;
   overflow: auto;
   padding: 16px 20px;
 }

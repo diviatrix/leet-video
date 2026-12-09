@@ -16,6 +16,15 @@ export default function ModelPicker({
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const root = useRef<HTMLDivElement>(null);
+  const firstModels = useRef(true);
+
+  useEffect(() => {
+    if (firstModels.current) {
+      firstModels.current = false;
+      return;
+    }
+    if (models.length > 0) setOpen(true);
+  }, [models]);
 
   useEffect(() => {
     const onDown = (e: MouseEvent) => {
