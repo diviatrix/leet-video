@@ -78,6 +78,18 @@ Download the latest build for your platform from the [**Releases**](https://gith
 4. **Open your VOD** in the editor (**Open video**) to inspect flag markers, the activity heatmaps, and clip boundaries.
 5. **Export highlights** — Select in/out ranges, add them to the render queue, and click **Render**. Finished clips are saved to a `clips/` folder next to the source video.
 
+### Usage Scenarios
+
+**Scenario 1 — Recording with OBS (recommended).** When OBS records locally, Stream Tracker saves the data file right next to your video under the same name (`MyStream.mkv` → `MyStream.json`). Open the video in the editor (**Open video**) and the data file is picked up automatically — markers and heatmaps are **100% in sync**, because timestamps come straight from the OBS recording clock (recording pauses excluded).
+
+**Scenario 2 — Streaming without a local recording.** When you only stream, there is no video on your disk yet, so the data file is saved to `Documents/stream-tracker/` (Windows: `Documents`; Linux: `~/Documents`) and named after the stream start time (`20261209-141530.json`). After the stream, download the VOD from your platform and pair it manually:
+
+- Rename the downloaded video to match the data file name (`20261209-141530.mp4`) and keep both files in the same folder — or rename the data file to match the video and place it next to the video.
+- Open the video in the editor — the data file is loaded automatically. Alternatively, load the data file directly with **Open JSON**; the video is then looked up by name next to the data file, and if it is not found, only the timeline is opened.
+
+> [!WARNING]
+> **Scenario 2 is less accurate.** VODs downloaded from streaming platforms may have slightly different timecodes (transcoding, trimming, start offset), so markers can drift out of sync with the picture. For exact sync and automatic data-file pickup, prefer local recording in OBS — the video and the data file then always match.
+
 ### Configuration
 
 All options are available in the in-app **Settings** menu:
