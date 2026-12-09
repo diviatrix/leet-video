@@ -14,7 +14,7 @@ rm -f "$repo_root"/target/stream-tracker-git-*-x86_64.pkg.tar.zst
 ) >"$log_dir/arch.log" 2>&1
 shopt -s nullglob
 pkgs=("$repo_root"/target/stream-tracker-git-*-x86_64.pkg.tar.zst)
-if [ ${
+if [ ${#pkgs[@]} -lt 1 ]; then
   echo "missing build artifact (pacman package) - see target/build-logs/arch.log" >&2
   exit 1
 fi

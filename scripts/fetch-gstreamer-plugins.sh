@@ -29,7 +29,7 @@ download_pkg() {
     filename=$(curl -fsS --connect-timeout 15 --max-time 60 \
         -o /dev/null -w '%{redirect_url}' \
         "$BASE_URL/$pkg/download/" 2>/dev/null || true)
-    filename=${filename
+    filename=${filename##*/}
     if [ -n "$filename" ]; then
         for base in "${MIRRORS[@]}"; do
             urls+=("$base/extra/os/x86_64/$filename")

@@ -11,7 +11,7 @@ else
 fi
 shopt -s nullglob
 archives=(build/*.tar.gz)
-[ ${
+[ ${#archives[@]} -gt 0 ] || { echo "no archives in build/" >&2; exit 1; }
 if gh release view "$TAG" >/dev/null 2>&1; then
   gh release upload "$TAG" "${archives[@]}" --clobber
   gh release edit "$TAG" "${flags[@]}"

@@ -11,7 +11,7 @@ bundle_dir="$repo_root/target/build-linux/release/bundle"
 shopt -s nullglob
 appimages=("$bundle_dir"/appimage/*.AppImage)
 debs=("$bundle_dir"/deb/*.deb)
-if [ ${
+if [ ${#appimages[@]} -lt 1 ] || [ ${#debs[@]} -lt 1 ]; then
   echo "missing build artifacts (AppImage/deb) - see target/build-logs/linux.log" >&2
   exit 1
 fi

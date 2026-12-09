@@ -13,7 +13,7 @@ CARGO_TARGET_DIR="$repo_root/target/build-win" \
 nsis_dir="$repo_root/target/build-win/x86_64-pc-windows-msvc/release/bundle/nsis"
 shopt -s nullglob
 nsis=("$nsis_dir"/*.exe)
-if [ ${
+if [ ${#nsis[@]} -lt 1 ]; then
   echo "missing build artifact (NSIS installer) - see target/build-logs/windows.log" >&2
   exit 1
 fi
