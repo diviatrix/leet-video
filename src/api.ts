@@ -15,6 +15,7 @@ import type {
   RenderReport,
   Timeline,
   TrackerStatus,
+  TranscriptFile,
 } from "./types";
 export const api = {
   getConfig: () => invoke<Config>("get_config"),
@@ -22,6 +23,9 @@ export const api = {
   appVersion: () => invoke<string>("app_version"),
   aiCheck: (settings: AiConfig) => invoke<string>("ai_check", { settings }),
   aiModels: (settings: AiConfig) => invoke<AiModel[]>("ai_models", { settings }),
+  transcribe: (video: string, timeline: string) => invoke<string>("transcribe", { video, timeline }),
+  loadTranscript: (timeline: string) =>
+    invoke<TranscriptFile | null>("load_transcript", { timeline }),
   pickFile: (kind: "video" | "json") => invoke<string | null>("pick_file", { kind }),
   pickFolder: () => invoke<string | null>("pick_folder"),
   openFolder: (path: string) => invoke<void>("open_folder", { path }),

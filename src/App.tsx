@@ -2,6 +2,7 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "rea
 import { listen } from "@tauri-apps/api/event";
 import { api, convertFileSrc } from "./api";
 import Timeline from "./Timeline";
+import TranscriptPanel from "./TranscriptPanel";
 import MarkerList from "./MarkerList";
 import ClipQueue from "./ClipQueue";
 import Settings from "./Settings";
@@ -829,6 +830,18 @@ export default function App() {
             onRender={startRender}
             onCancel={() => void api.cancelRender()}
           />
+          {project && (
+            <TranscriptPanel
+              t={t}
+              timelinePath={project.timeline_path}
+              videoPath={project.video_path ?? null}
+              onPickPhrase={(start, end) => {
+                setInPoint(start);
+                setOutPoint(end);
+                if (videoRef.current) videoRef.current.currentTime = start;
+              }}
+            />
+          )}
         </div>
       </div>
       {settingsOpen && (

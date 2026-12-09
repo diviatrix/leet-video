@@ -69,6 +69,160 @@ async fn ai_models(settings: st_core::AiConfig) -> Result<Vec<st_ai::AiModel>, S
     let client = st_ai::AiClient::new(settings).map_err(err)?;
     client.models().await.map_err(err)
 }
+
+#[derive(Serialize, Clone)]
+struct TranscribeProgress {
+    chunk: usize,
+    chunks: usize,
+}
+
+struct TmpDir(PathBuf);
+
+impl Drop for TmpDir {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+async fn run_cmd(cmd: &Path, args: &[&str]) -> Result<(), String> {
+    let cmd = cmd.to_path_buf();
+    let args: Vec<String> = args.iter().map(|s| s.to_string()).collect();
+    tauri::async_runtime::spawn_blocking(move || {
+        let out = std::process::Command::new(cmd)
+            .args(&args)
+            .output()
+            .map_err(|e| e.to_string())?;
+        if out.status.success() {
+            Ok(())
+        } else {
+            Err(String::from_utf8_lossy(&out.stderr)
+                .chars()
+                .take(400)
+                .collect())
+        }
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+async fn probe_duration(ffprobe: &Path, media: &Path) -> Result<f64, String> {
+    let ffprobe = ffprobe.to_path_buf();
+    let media = media.to_path_buf();
+    tauri::async_runtime::spawn_blocking(move || {
+        let out = std::process::Command::new(ffprobe)
+            .args([
+                "-v",
+                "error",
+                "-show_entries",
+                "format=duration",
+                "-of",
+                "csv=p=0",
+            ])
+            .arg(&media)
+            .output()
+            .map_err(|e| e.to_string())?;
+        Ok(String::from_utf8_lossy(&out.stdout)
+            .trim()
+            .parse::<f64>()
+            .unwrap_or(0.0))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+fn transcript_for(timeline: &str) -> PathBuf {
+    let timeline_path = PathBuf::from(timeline);
+    let dir = timeline_path
+        .parent()
+        .map(Path::to_path_buf)
+        .unwrap_or_else(|| PathBuf::from("."));
+    let stem = timeline_path
+        .file_stem()
+        .map(|s| s.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    st_core::transcript_path(&dir, &stem)
+}
+
+#[tauri::command]
+async fn transcribe(app: AppHandle, video: String, timeline: String) -> Result<String, String> {
+    let ai = app.state::<AppState>().config.lock().unwrap().ai.clone();
+    let client = st_ai::AiClient::new(ai).map_err(err)?;
+    let ffmpeg = st_export::find_ffmpeg().map_err(err)?;
+    let ffprobe = st_export::find_ffprobe().map_err(err)?;
+
+    let tmp = TmpDir(std::env::temp_dir().join(format!("st-transcribe-{}", std::process::id())));
+    std::fs::create_dir_all(&tmp.0).map_err(err)?;
+    let wav = tmp.0.join("audio.wav");
+    let video = PathBuf::from(video);
+    run_cmd(
+        &ffmpeg,
+        &[
+            "-y",
+            "-i",
+            video.to_str().unwrap_or_default(),
+            "-ac",
+            "1",
+            "-ar",
+            "16000",
+            "-f",
+            "wav",
+            wav.to_str().unwrap_or_default(),
+        ],
+    )
+    .await?;
+
+    let duration = probe_duration(&ffprobe, &wav).await.unwrap_or(0.0);
+    if duration <= 0.0 {
+        return Err("could not read audio duration".into());
+    }
+
+    const CHUNK: f64 = 600.0;
+    let chunks = (duration / CHUNK).ceil().max(1.0) as usize;
+    let mut transcript = st_core::TranscriptFile::new(String::new());
+    for i in 0..chunks {
+        let off = i as f64 * CHUNK;
+        let chunk_wav = tmp.0.join(format!("chunk-{i}.wav"));
+        run_cmd(
+            &ffmpeg,
+            &[
+                "-y",
+                "-ss",
+                &off.to_string(),
+                "-t",
+                &CHUNK.to_string(),
+                "-i",
+                wav.to_str().unwrap_or_default(),
+                "-ac",
+                "1",
+                "-ar",
+                "16000",
+                "-f",
+                "wav",
+                chunk_wav.to_str().unwrap_or_default(),
+            ],
+        )
+        .await?;
+        let out = client.transcribe(&chunk_wav).await.map_err(err)?;
+        transcript.push_chunk(off, out.segments);
+        let _ = app.emit(
+            "transcribe-progress",
+            TranscribeProgress {
+                chunk: i + 1,
+                chunks,
+            },
+        );
+    }
+    transcript.finish();
+    let out_path = transcript_for(&timeline);
+    st_core::save_transcript(&out_path, &transcript).map_err(err)?;
+    Ok(out_path.to_string_lossy().into_owned())
+}
+
+#[tauri::command]
+fn load_transcript(timeline: String) -> Result<Option<st_core::TranscriptFile>, String> {
+    let path = transcript_for(&timeline);
+    st_core::load_transcript(&path).map_err(err)
+}
 #[tauri::command]
 async fn pick_file(kind: String) -> Result<Option<String>, String> {
     let mut dialog = rfd::AsyncFileDialog::new().set_title("Open");
@@ -775,6 +929,8 @@ pub fn run() {
                 app_version,
                 ai_check,
                 ai_models,
+                transcribe,
+                load_transcript,
                 pick_file,
                 pick_folder,
                 import_flags,

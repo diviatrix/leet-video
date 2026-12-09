@@ -409,6 +409,53 @@ pub struct MicSample {
     pub t: f64,
     pub l: f32,
 }
+pub const TRANSCRIPT_VERSION: u32 = 1;
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct TranscriptSegment {
+    pub start: f64,
+    pub end: f64,
+    pub text: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct TranscriptFile {
+    pub version: u32,
+    #[serde(default)]
+    pub lang: String,
+    pub segments: Vec<TranscriptSegment>,
+}
+
+impl TranscriptFile {
+    pub fn new(lang: String) -> Self {
+        Self {
+            version: TRANSCRIPT_VERSION,
+            lang,
+            segments: Vec::new(),
+        }
+    }
+
+    pub fn push_chunk(&mut self, offset: f64, segments: Vec<TranscriptSegment>) {
+        for s in segments {
+            let text = s.text.trim().to_string();
+            if text.is_empty() {
+                continue;
+            }
+            let start = (s.start + offset).max(0.0);
+            let end = (s.end + offset).max(start);
+            self.segments.push(TranscriptSegment { start, end, text });
+        }
+    }
+
+    pub fn finish(&mut self) {
+        self.segments.sort_by(|a, b| {
+            a.start
+                .partial_cmp(&b.start)
+                .unwrap_or(std::cmp::Ordering::Equal)
+        });
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Timeline {
     pub version: u32,
@@ -817,6 +864,43 @@ mod tests {
         .unwrap();
         assert!(dup_hotkeys.validate().is_err());
     }
+    #[test]
+    fn transcript_file_roundtrip_and_merge() {
+        let mut tf = TranscriptFile::new("en".into());
+        tf.push_chunk(
+            0.0,
+            vec![TranscriptSegment {
+                start: 1.0,
+                end: 2.0,
+                text: " hi ".into(),
+            }],
+        );
+        tf.push_chunk(
+            600.0,
+            vec![
+                TranscriptSegment {
+                    start: 5.0,
+                    end: 6.0,
+                    text: "b".into(),
+                },
+                TranscriptSegment {
+                    start: 0.5,
+                    end: 1.0,
+                    text: "  ".into(),
+                },
+            ],
+        );
+        tf.finish();
+        assert_eq!(tf.segments.len(), 2);
+        assert_eq!(tf.segments[0].text, "hi");
+        assert_eq!(tf.segments[0].start, 1.0);
+        assert_eq!(tf.segments[1].start, 605.0);
+        assert_eq!(tf.segments[1].end, 606.0);
+        let json = serde_json::to_string_pretty(&tf).unwrap();
+        let back: TranscriptFile = serde_json::from_str(&json).unwrap();
+        assert_eq!(back, tf);
+    }
+
     #[test]
     fn config_serde_roundtrip() {
         let cfg = Config::default();

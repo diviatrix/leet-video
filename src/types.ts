@@ -103,6 +103,18 @@ export interface Config {
   timeline: TimelineConfig;
   ai: AiConfig;
 }
+export interface TranscriptSegment {
+  start: number;
+  end: number;
+  text: string;
+}
+
+export interface TranscriptFile {
+  version: number;
+  lang: string;
+  segments: TranscriptSegment[];
+}
+
 export type SourceKind = "recording" | "stream";
 export interface SourceInfo {
   kind: SourceKind;

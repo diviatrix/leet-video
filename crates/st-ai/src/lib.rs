@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use st_core::{AiConfig, AiProvider};
+use st_core::{AiConfig, AiProvider, TranscriptSegment};
 use std::path::Path;
 #[derive(Debug, thiserror::Error)]
 pub enum AiError {
@@ -15,6 +15,12 @@ pub enum AiError {
     #[error("unexpected AI backend response: {0}")]
     Response(String),
 }
+#[derive(Debug, Clone)]
+pub struct TranscribeOut {
+    pub duration: Option<f64>,
+    pub segments: Vec<TranscriptSegment>,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AiModel {
     pub id: String,
@@ -112,7 +118,7 @@ impl AiClient {
             AiProvider::None => Err(AiError::Disabled),
         }
     }
-    pub async fn transcribe(&self, audio: &Path) -> Result<String, AiError> {
+    pub async fn transcribe(&self, audio: &Path) -> Result<TranscribeOut, AiError> {
         self.require_model()?;
         match self.cfg.provider {
             AiProvider::Openai | AiProvider::Custom => self.openai_transcribe(audio).await,
@@ -163,7 +169,7 @@ impl AiClient {
         let text = send(req).await?;
         openai::chat_reply(&text)
     }
-    async fn openai_transcribe(&self, audio: &Path) -> Result<String, AiError> {
+    async fn openai_transcribe(&self, audio: &Path) -> Result<TranscribeOut, AiError> {
         if self.cfg.transcribe_model.trim().is_empty() {
             return Err(AiError::NotConfigured("ai.transcribe_model"));
         }
@@ -177,7 +183,8 @@ impl AiClient {
         let file = reqwest::multipart::Part::bytes(bytes).file_name(name);
         let form = reqwest::multipart::Form::new()
             .part("file", file)
-            .text("model", self.cfg.transcribe_model.clone());
+            .text("model", self.cfg.transcribe_model.clone())
+            .text("response_format", "verbose_json");
         let mut req = self
             .http
             .post(openai::transcribe_url(&base_url(&self.cfg)))
@@ -312,9 +319,34 @@ pub(crate) mod openai {
         )
         .ok_or_else(|| AiError::Response(short(body)))
     }
-    pub fn transcribe_reply(body: &str) -> Result<String, AiError> {
+    pub fn transcribe_reply(body: &str) -> Result<TranscribeOut, AiError> {
         let v = parse_json(body)?;
-        text_at(&v, &[json!("text")]).ok_or_else(|| AiError::Response(short(body)))
+        let text = v["text"].as_str().unwrap_or_default().trim().to_string();
+        let duration = v["duration"].as_f64();
+        let mut segments: Vec<TranscriptSegment> = v["segments"]
+            .as_array()
+            .cloned()
+            .unwrap_or_default()
+            .iter()
+            .filter_map(|s| {
+                Some(TranscriptSegment {
+                    start: s["start"].as_f64()?,
+                    end: s["end"].as_f64()?,
+                    text: s["text"].as_str()?.trim().to_string(),
+                })
+            })
+            .collect();
+        if segments.is_empty() {
+            if text.is_empty() {
+                return Err(AiError::Response(short(body)));
+            }
+            segments.push(TranscriptSegment {
+                start: 0.0,
+                end: duration.unwrap_or(0.0),
+                text,
+            });
+        }
+        Ok(TranscribeOut { duration, segments })
     }
     pub fn models_reply(body: &str) -> Result<Vec<AiModel>, AiError> {
         let v = parse_json(body)?;
@@ -605,8 +637,16 @@ mod tests {
     }
     #[test]
     fn transcribe_reply_parsing() {
-        let ok = r#"{"text":"hello world"}"#;
-        assert_eq!(openai::transcribe_reply(ok).unwrap(), "hello world");
+        let ok = r#"{"text":"hello world","duration":3.5,"segments":[{"start":0.2,"end":1.5,"text":" hello "},{"start":1.8,"end":3.4,"text":"world"}]}"#;
+        let out = openai::transcribe_reply(ok).unwrap();
+        assert_eq!(out.duration, Some(3.5));
+        assert_eq!(out.segments.len(), 2);
+        assert_eq!(out.segments[0].text, "hello");
+        assert_eq!(out.segments[1].start, 1.8);
+        let plain = r#"{"text":"hi there","duration":2.0}"#;
+        let out = openai::transcribe_reply(plain).unwrap();
+        assert_eq!(out.segments.len(), 1);
+        assert_eq!(out.segments[0].end, 2.0);
         assert!(matches!(
             openai::transcribe_reply("{}"),
             Err(AiError::Response(_))

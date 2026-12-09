@@ -318,3 +318,19 @@ concrete ✓/✗ marks are colored** — green ✓ and red ✗; labels stay neut
 | Video Dynamic cancelled | decoding stops, no working file is written, the block shows "Cancelled" |
 | Remux (mkv→mp4) | matched by stem — no collisions |
 | Edit conflicts (tracker + editor) | atomic writes via rename; the tracker only appends markers and APM samples, the editor rewrites the whole file — on save the editor re-reads the file and merges markers (by `id`) and APM samples (by `t`) added by the tracker |
+
+## AI Text Timeline
+
+Speech recognition builds a text transcript of the session so clips can be cut
+by text. Requires a configured AI inference backend with a transcription model
+(Settings → AI; `openai` or `custom` providers).
+
+Flow: Transcribe (editor → Transcript) extracts session audio with FFmpeg
+(16 kHz mono), splits it into 10-minute chunks, sends each chunk to the
+transcription model, and writes `<stem>.transcript.json` next to the timeline
+(schema.md → section 4). Progress is reported per chunk.
+
+Editing by text: the transcript panel lists segments with timestamps and a text
+filter. Clicking a phrase sets the in/out points to the segment bounds and
+jumps the video to its start; the regular clip queue and export flow stay
+unchanged.

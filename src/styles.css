@@ -866,3 +866,36 @@ button.rec {
   flex-direction: column;
   height: min(52rem, 90vh);
 }
+
+.transcript {
+  margin-top: var(--sp-3);
+}
+
+.transcript-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  max-height: 17.5rem;
+  overflow: auto;
+}
+
+.transcript-row {
+  display: flex;
+  gap: var(--sp-2);
+  align-items: baseline;
+  text-align: left;
+  background: none;
+  border: none;
+  color: inherit;
+  padding: var(--sp-1) var(--sp-2);
+  cursor: pointer;
+}
+
+.transcript-row:hover {
+  background: var(--hover-bg);
+}
+
+.transcript-time {
+  color: var(--dim);
+  white-space: nowrap;
+}

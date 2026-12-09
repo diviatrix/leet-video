@@ -407,6 +407,33 @@ editor's stale copy**, samples missing from disk are kept.
 
 ---
 
+## 4. Transcript — `<stem>.transcript.json`
+
+Speech recognition result for a session (see behavior.md → "AI Text Timeline").
+Produced by the Transcribe job from the session video; consumed by the
+transcript panel in the editor.
+
+```json
+{
+  "version": 1,
+  "lang": "en",
+  "segments": [
+    { "start": 12.34, "end": 15.67, "text": "ready up boys" },
+    { "start": 16.02, "end": 18.9, "text": "one hp one hp" }
+  ]
+}
+```
+
+| Field | Type | Description |
+|---|---|---|
+| `version` | int | current: **1** |
+| `lang` | string | detected language code (may be empty) |
+| `segments[]` | array | speech segments sorted by `start` |
+| `segments[].start` / `segments[].end` | float | seconds from session start, `end > start` |
+| `segments[].text` | string | transcribed text (trimmed, non-empty) |
+
+---
+
 ## 5. Video Dynamic working file — `<stem>.vdyn`
 
 Visual dynamics analysis of the video (see behavior.md → "Video Dynamic").

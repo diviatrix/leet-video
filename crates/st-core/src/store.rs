@@ -1,4 +1,4 @@
-use crate::model::{ClipsFile, Config, Timeline};
+use crate::model::{ClipsFile, Config, Timeline, TranscriptFile};
 use serde::de::DeserializeOwned;
 use serde::Serialize;
 use std::collections::HashSet;
@@ -57,6 +57,15 @@ pub fn timeline_path(dir: &Path, stem: &str) -> PathBuf {
 }
 pub fn clips_path(dir: &Path, stem: &str) -> PathBuf {
     dir.join(format!("{stem}.clips.json"))
+}
+pub fn transcript_path(dir: &Path, stem: &str) -> PathBuf {
+    dir.join(format!("{stem}.transcript.json"))
+}
+pub fn load_transcript(path: &Path) -> Result<Option<TranscriptFile>> {
+    load_json(path)
+}
+pub fn save_transcript(path: &Path, transcript: &TranscriptFile) -> Result<()> {
+    save_json(path, transcript)
 }
 #[derive(Debug, Default, Clone)]
 pub struct ProjectFiles {
