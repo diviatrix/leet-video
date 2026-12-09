@@ -319,6 +319,16 @@ concrete ✓/✗ marks are colored** — green ✓ and red ✗; labels stay neut
 | Remux (mkv→mp4) | matched by stem — no collisions |
 | Edit conflicts (tracker + editor) | atomic writes via rename; the tracker only appends markers and APM samples, the editor rewrites the whole file — on save the editor re-reads the file and merges markers (by `id`) and APM samples (by `t`) added by the tracker |
 
+## Session data location
+
+Every session writes its JSON (timeline, transcript, clip queue) to the
+configured data directory (Settings → General → Session data): a chosen folder
+or the default `~/Documents/stream-tracker`. With "Keep session JSON next to
+recordings" on, recording sessions write beside the video file; stream sessions
+(no video) always use the data directory. Write failures surface as an app
+error — session data is never dropped silently. On app start or OBS reconnect
+an already running stream resumes its session.
+
 ## Text Timeline
 
 Speech recognition builds a text transcript of the session so clips can be cut

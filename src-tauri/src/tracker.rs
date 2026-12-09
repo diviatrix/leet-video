@@ -381,6 +381,15 @@ async fn connected_loop(
     {
         session = begin_provisional_recording(app, client).await;
     }
+    if matches!(session, Session::None)
+        && client
+            .get_stream_status()
+            .await
+            .map(|s| s.active)
+            .unwrap_or(false)
+    {
+        session = begin_stream(app);
+    }
     let mut apm_flush = tokio::time::interval(APM_FLUSH_INTERVAL);
     loop {
         let key_event = async {
@@ -528,13 +537,19 @@ async fn handle_obs_event(
 fn begin_recording(app: &AppHandle, video_path: &str) -> Session {
     let video = PathBuf::from(video_path);
     let stem = video_stem(&video);
-    let dir = video
-        .parent()
-        .map(Path::to_path_buf)
-        .or_else(|| st_core::tracker_dir().ok())
-        .unwrap_or_else(|| PathBuf::from("."));
+    let cfg = app.state::<AppState>().config.lock().unwrap().clone();
+    let dir = match st_core::session_json_dir(
+        &cfg.data,
+        video.parent().filter(|p| !p.as_os_str().is_empty()),
+    ) {
+        Ok(d) => d,
+        Err(e) => {
+            update_status(app, |s| s.error = Some(e.to_string()));
+            return Session::None;
+        }
+    };
     let path = dir.join(format!("{stem}.json"));
-    ensure_timeline(
+    if let Err(e) = ensure_timeline(
         &path,
         Some(
             video
@@ -543,7 +558,10 @@ fn begin_recording(app: &AppHandle, video_path: &str) -> Session {
                 .unwrap_or_default(),
         ),
         SourceKind::Recording,
-    );
+    ) {
+        update_status(app, |s| s.error = Some(e));
+        return Session::None;
+    }
     update_status(app, |s| {
         s.recording = true;
         s.streaming = false;
@@ -556,17 +574,26 @@ fn begin_recording(app: &AppHandle, video_path: &str) -> Session {
     }
 }
 async fn begin_provisional_recording(app: &AppHandle, client: &ObsClient) -> Session {
-    let dir = client
+    let cfg = app.state::<AppState>().config.lock().unwrap().clone();
+    let record_dir = client
         .get_record_directory()
         .await
         .ok()
         .filter(|d| !d.trim().is_empty())
-        .map(PathBuf::from)
-        .or_else(|| st_core::tracker_dir().ok())
-        .unwrap_or_else(|| PathBuf::from("."));
+        .map(PathBuf::from);
+    let dir = match st_core::session_json_dir(&cfg.data, record_dir.as_deref()) {
+        Ok(d) => d,
+        Err(e) => {
+            update_status(app, |s| s.error = Some(e.to_string()));
+            return Session::None;
+        }
+    };
     let stem = Local::now().format("rec-%Y%m%d-%H%M%S").to_string();
     let path = dir.join(format!("{stem}.json"));
-    ensure_timeline(&path, None, SourceKind::Recording);
+    if let Err(e) = ensure_timeline(&path, None, SourceKind::Recording) {
+        update_status(app, |s| s.error = Some(e));
+        return Session::None;
+    }
     update_status(app, |s| {
         s.recording = true;
         s.streaming = false;
@@ -584,10 +611,13 @@ fn finalize_provisional(app: &AppHandle, timeline_path: &Path, video_path: Optio
     };
     let video = PathBuf::from(video_path);
     let real_stem = video_stem(&video);
-    let target = video
-        .parent()
-        .map(|d| d.join(format!("{real_stem}.json")))
-        .unwrap_or_else(|| timeline_path.to_path_buf());
+    let cfg = app.state::<AppState>().config.lock().unwrap().clone();
+    let target = st_core::session_json_dir(
+        &cfg.data,
+        video.parent().filter(|p| !p.as_os_str().is_empty()),
+    )
+    .map(|d| d.join(format!("{real_stem}.json")))
+    .unwrap_or_else(|_| timeline_path.to_path_buf());
     let Ok(Some(mut tl)) = st_core::load_timeline(timeline_path) else {
         return;
     };
@@ -613,10 +643,20 @@ fn finalize_provisional(app: &AppHandle, timeline_path: &Path, video_path: Optio
     let _ = app.emit("timeline-updated", TimelineUpdated { stem: real_stem });
 }
 fn begin_stream(app: &AppHandle) -> Session {
+    let cfg = app.state::<AppState>().config.lock().unwrap().clone();
     let stem = Local::now().format("%Y%m%d-%H%M%S").to_string();
-    let dir = st_core::tracker_dir().unwrap_or_else(|_| PathBuf::from("."));
+    let dir = match st_core::data_dir(&cfg.data) {
+        Ok(d) => d,
+        Err(e) => {
+            update_status(app, |s| s.error = Some(e.to_string()));
+            return Session::None;
+        }
+    };
     let path = dir.join(format!("{stem}.json"));
-    ensure_timeline(&path, None, SourceKind::Stream);
+    if let Err(e) = ensure_timeline(&path, None, SourceKind::Stream) {
+        update_status(app, |s| s.error = Some(e));
+        return Session::None;
+    }
     update_status(app, |s| {
         s.streaming = true;
         s.recording = false;
@@ -628,9 +668,13 @@ fn begin_stream(app: &AppHandle) -> Session {
         started: Instant::now(),
     }
 }
-fn ensure_timeline(path: &Path, video_file: Option<String>, kind: SourceKind) -> Timeline {
+fn ensure_timeline(
+    path: &Path,
+    video_file: Option<String>,
+    kind: SourceKind,
+) -> Result<Timeline, String> {
     if let Ok(Some(tl)) = st_core::load_timeline(path) {
-        return tl;
+        return Ok(tl);
     }
     let now = Utc::now();
     let source = SourceInfo {
@@ -640,8 +684,8 @@ fn ensure_timeline(path: &Path, video_file: Option<String>, kind: SourceKind) ->
         recording_started_at: (kind == SourceKind::Recording).then_some(now),
     };
     let tl = Timeline::new(source);
-    let _ = st_core::save_timeline(path, &tl);
-    tl
+    st_core::save_timeline(path, &tl).map_err(|e| e.to_string())?;
+    Ok(tl)
 }
 async fn add_marker(
     app: &AppHandle,
@@ -673,10 +717,16 @@ async fn add_marker(
         }
     };
     let stem = video_stem(&path);
-    let mut tl = st_core::load_timeline(&path)
-        .ok()
-        .flatten()
-        .unwrap_or_else(|| ensure_timeline(&path, None, kind));
+    let mut tl = match st_core::load_timeline(&path).ok().flatten() {
+        Some(tl) => tl,
+        None => match ensure_timeline(&path, None, kind) {
+            Ok(tl) => tl,
+            Err(e) => {
+                update_status(app, |s| s.error = Some(e));
+                return None;
+            }
+        },
+    };
     tl.add_marker(Marker::new(t, flag_id));
     st_core::save_timeline(&path, &tl).ok()?;
     update_status(app, |s| s.markers_written += 1);

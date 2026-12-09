@@ -48,6 +48,10 @@ pub struct RecordStatus {
     pub paused: bool,
     pub duration_ms: u64,
 }
+#[derive(Debug, Clone)]
+pub struct StreamStatus {
+    pub active: bool,
+}
 struct Request {
     request_type: &'static str,
     request_data: Option<Value>,
@@ -69,6 +73,12 @@ impl ObsClient {
     pub async fn get_record_directory(&self) -> Result<String> {
         let d = self.request("GetRecordDirectory", None).await?;
         Ok(d["recordDirectory"].as_str().unwrap_or_default().to_owned())
+    }
+    pub async fn get_stream_status(&self) -> Result<StreamStatus> {
+        let d = self.request("GetStreamStatus", None).await?;
+        Ok(StreamStatus {
+            active: d["outputActive"].as_bool().unwrap_or(false),
+        })
     }
     pub async fn call(&self, request_type: &'static str, data: Option<Value>) -> Result<Value> {
         self.request(request_type, data).await

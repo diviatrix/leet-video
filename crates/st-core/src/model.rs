@@ -344,6 +344,23 @@ impl Default for SttConfig {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct DataConfig {
+    #[serde(default)]
+    pub dir: String,
+    #[serde(default = "default_true")]
+    pub same_as_records: bool,
+}
+
+impl Default for DataConfig {
+    fn default() -> Self {
+        Self {
+            dir: String::new(),
+            same_as_records: true,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Config {
     pub version: u32,
     pub obs: ObsConfig,
@@ -367,6 +384,8 @@ pub struct Config {
     pub ai: AiConfig,
     #[serde(default)]
     pub stt: SttConfig,
+    #[serde(default)]
+    pub data: DataConfig,
 }
 impl Default for Config {
     fn default() -> Self {
@@ -384,6 +403,7 @@ impl Default for Config {
             timeline: TimelineConfig::default(),
             ai: AiConfig::default(),
             stt: SttConfig::default(),
+            data: DataConfig::default(),
         }
     }
 }
@@ -940,6 +960,17 @@ mod tests {
         assert_eq!(cfg, back);
         assert_eq!(cfg.flag("mark").unwrap().hotkey, "Ctrl+Alt+1");
     }
+    #[test]
+    fn config_without_data_gets_defaults() {
+        let mut json = serde_json::to_value(Config::default()).unwrap();
+        let obj = json.as_object_mut().unwrap();
+        obj.remove("data");
+        let cfg: Config = serde_json::from_value(json).unwrap();
+        assert_eq!(cfg.data, DataConfig::default());
+        assert!(cfg.data.same_as_records);
+        assert!(cfg.data.dir.is_empty());
+    }
+
     #[test]
     fn config_without_stt_gets_defaults() {
         let mut json = serde_json::to_value(Config::default()).unwrap();

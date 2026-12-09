@@ -1,4 +1,4 @@
-use crate::model::{ClipsFile, Config, Timeline, TranscriptFile};
+use crate::model::{ClipsFile, Config, DataConfig, Timeline, TranscriptFile};
 use serde::de::DeserializeOwned;
 use serde::Serialize;
 use std::collections::HashSet;
@@ -63,6 +63,21 @@ pub fn transcript_path(dir: &Path, stem: &str) -> PathBuf {
 }
 pub fn models_dir() -> Result<PathBuf> {
     Ok(tracker_dir()?.join("models"))
+}
+pub fn data_dir(data: &DataConfig) -> Result<PathBuf> {
+    if !data.dir.trim().is_empty() {
+        Ok(PathBuf::from(data.dir.trim()))
+    } else {
+        tracker_dir()
+    }
+}
+pub fn session_json_dir(data: &DataConfig, video_dir: Option<&Path>) -> Result<PathBuf> {
+    if data.same_as_records {
+        if let Some(dir) = video_dir {
+            return Ok(dir.to_path_buf());
+        }
+    }
+    data_dir(data)
 }
 pub fn load_transcript(path: &Path) -> Result<Option<TranscriptFile>> {
     load_json(path)
@@ -209,6 +224,39 @@ mod tests {
             Err(StoreError::Json { .. })
         ));
     }
+    #[test]
+    fn session_json_dir_rules() {
+        let video_dir = Path::new("/videos");
+        let custom = DataConfig {
+            dir: "/custom".into(),
+            same_as_records: true,
+        };
+        assert_eq!(
+            session_json_dir(&custom, Some(video_dir)).unwrap(),
+            PathBuf::from("/videos")
+        );
+        let off = DataConfig {
+            dir: "/custom".into(),
+            same_as_records: false,
+        };
+        assert_eq!(
+            session_json_dir(&off, Some(video_dir)).unwrap(),
+            PathBuf::from("/custom")
+        );
+        assert_eq!(
+            session_json_dir(&off, None).unwrap(),
+            PathBuf::from("/custom")
+        );
+        let empty = DataConfig {
+            dir: "  ".into(),
+            same_as_records: true,
+        };
+        assert_eq!(
+            session_json_dir(&empty, None).unwrap(),
+            tracker_dir().unwrap()
+        );
+    }
+
     #[test]
     fn timeline_roundtrip_and_merge_on_disk() {
         let dir = tempfile::tempdir().unwrap();

@@ -104,6 +104,11 @@ export interface SttModelStatus {
   downloaded: boolean;
 }
 
+export interface DataConfig {
+  dir: string;
+  same_as_records: boolean;
+}
+
 export interface Config {
   version: number;
   obs: ObsConfig;
@@ -118,6 +123,7 @@ export interface Config {
   timeline: TimelineConfig;
   ai: AiConfig;
   stt: SttConfig;
+  data: DataConfig;
 }
 export interface TranscriptSegment {
   start: number;

@@ -382,6 +382,57 @@ export default function Settings({ t, config, onClose, onSaved }: Props) {
               </div>
             </section>
             <section>
+              <h3>{t("data.title")}</h3>
+              <div className="form-row">
+                <label>
+                  {t("data.dir")}
+                  <div className="field-row">
+                    <input
+                      value={draft.data.dir}
+                      placeholder={t("data.dir_placeholder")}
+                      onChange={(e) =>
+                        setDraft((d) => ({ ...d, data: { ...d.data, dir: e.target.value } }))
+                      }
+                    />
+                    <button
+                      type="button"
+                      onClick={() =>
+                        void api.pickFolder().then((p) => {
+                          if (p) setDraft((d) => ({ ...d, data: { ...d.data, dir: p } }));
+                        })
+                      }
+                    >
+                      {t("settings.choose")}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={!draft.data.dir}
+                      onClick={() => setDraft((d) => ({ ...d, data: { ...d.data, dir: "" } }))}
+                    >
+                      {t("settings.reset")}
+                    </button>
+                  </div>
+                  <span className="dim">{t("data.dir_hint")}</span>
+                </label>
+              </div>
+              <div className="form-row">
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={draft.data.same_as_records}
+                    onChange={(e) =>
+                      setDraft((d) => ({
+                        ...d,
+                        data: { ...d.data, same_as_records: e.target.checked },
+                      }))
+                    }
+                  />
+                  {t("data.same_as_records")}
+                </label>
+                <span className="dim">{t("data.same_as_records_hint")}</span>
+              </div>
+            </section>
+            <section>
               <h3>{t("deps.title")}</h3>
               <div className="form-row">
                 {deps?.ffmpeg ? (
