@@ -317,6 +317,32 @@ pub struct AiConfig {
     #[serde(default)]
     pub transcribe_model: String,
 }
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SttEngine {
+    #[default]
+    None,
+    Local,
+    Ai,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SttConfig {
+    #[serde(default)]
+    pub engine: SttEngine,
+    #[serde(default)]
+    pub model: String,
+}
+
+impl Default for SttConfig {
+    fn default() -> Self {
+        Self {
+            engine: SttEngine::None,
+            model: "base".into(),
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Config {
     pub version: u32,
@@ -339,6 +365,8 @@ pub struct Config {
     pub timeline: TimelineConfig,
     #[serde(default)]
     pub ai: AiConfig,
+    #[serde(default)]
+    pub stt: SttConfig,
 }
 impl Default for Config {
     fn default() -> Self {
@@ -355,6 +383,7 @@ impl Default for Config {
             window: WindowConfig::default(),
             timeline: TimelineConfig::default(),
             ai: AiConfig::default(),
+            stt: SttConfig::default(),
         }
     }
 }
@@ -911,6 +940,32 @@ mod tests {
         assert_eq!(cfg, back);
         assert_eq!(cfg.flag("mark").unwrap().hotkey, "Ctrl+Alt+1");
     }
+    #[test]
+    fn config_without_stt_gets_defaults() {
+        let mut json = serde_json::to_value(Config::default()).unwrap();
+        let obj = json.as_object_mut().unwrap();
+        obj.remove("stt");
+        let cfg: Config = serde_json::from_value(json).unwrap();
+        assert_eq!(cfg.stt, SttConfig::default());
+        assert_eq!(cfg.stt.engine, SttEngine::None);
+        assert_eq!(cfg.stt.model, "base");
+    }
+
+    #[test]
+    fn stt_config_serde_roundtrip() {
+        let cfg = Config {
+            stt: SttConfig {
+                engine: SttEngine::Local,
+                model: "small.en".into(),
+            },
+            ..Config::default()
+        };
+        let json = serde_json::to_string(&cfg).unwrap();
+        assert!(json.contains("\"engine\":\"local\""));
+        let back: Config = serde_json::from_str(&json).unwrap();
+        assert_eq!(back, cfg);
+    }
+
     #[test]
     fn config_without_ai_gets_defaults() {
         let json = serde_json::json!({

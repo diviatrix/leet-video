@@ -16,6 +16,7 @@ import type {
   Timeline,
   TrackerStatus,
   TranscriptFile,
+  SttModelStatus,
 } from "./types";
 export const api = {
   getConfig: () => invoke<Config>("get_config"),
@@ -26,6 +27,9 @@ export const api = {
   transcribe: (video: string, timeline: string) => invoke<string>("transcribe", { video, timeline }),
   loadTranscript: (timeline: string) =>
     invoke<TranscriptFile | null>("load_transcript", { timeline }),
+  sttModels: () => invoke<SttModelStatus[]>("stt_models"),
+  sttDownload: (id: string) => invoke<string>("stt_download", { id }),
+  sttDelete: (id: string) => invoke<void>("stt_delete", { id }),
   pickFile: (kind: "video" | "json") => invoke<string | null>("pick_file", { kind }),
   pickFolder: () => invoke<string | null>("pick_folder"),
   openFolder: (path: string) => invoke<void>("open_folder", { path }),

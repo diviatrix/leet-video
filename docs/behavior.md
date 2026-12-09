@@ -319,18 +319,25 @@ concrete ✓/✗ marks are colored** — green ✓ and red ✗; labels stay neut
 | Remux (mkv→mp4) | matched by stem — no collisions |
 | Edit conflicts (tracker + editor) | atomic writes via rename; the tracker only appends markers and APM samples, the editor rewrites the whole file — on save the editor re-reads the file and merges markers (by `id`) and APM samples (by `t`) added by the tracker |
 
-## AI Text Timeline
+## Text Timeline
 
 Speech recognition builds a text transcript of the session so clips can be cut
-by text. Requires a configured AI inference backend with a transcription model
-(Settings → AI; `openai` or `custom` providers).
+by text. Two recognition paths, chosen in Settings → Voice ("Speech
+recognition"): **Local (on-device)** — whisper.cpp engine inside the app, CPU
+inference with a downloaded GGML model from the catalog (Settings → Voice);
+**AI backend** — the configured AI inference backend with a transcription
+model (Settings → AI; `openai` or `custom` providers). Off by default.
+
+Local models: catalog of popular whisper models (tiny/base/small/medium,
+multilingual and English-only) downloadable into `models/` in the tracker dir
+with progress; the selected model runs fully offline afterwards.
 
 Flow: Transcribe (editor → Transcript) extracts session audio with FFmpeg
 (16 kHz mono), splits it into 10-minute chunks, sends each chunk to the
 transcription model, and writes `<stem>.transcript.json` next to the timeline
 (schema.md → section 4). Progress is reported per chunk.
 
-Editing by text: the transcript panel lists segments with timestamps and a text
+Editing by text: the transcript panel (right sidebar → Transcript) lists segments with timestamps and a text
 filter. Clicking a phrase sets the in/out points to the segment bounds and
 jumps the video to its start; the regular clip queue and export flow stay
 unchanged.

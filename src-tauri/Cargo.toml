@@ -18,7 +18,7 @@ thiserror.workspace = true
 tokio.workspace = true
 chrono.workspace = true
 uuid.workspace = true
-rfd = "0.15"
+rfd = "0.18"
 st-core.workspace = true
 st-ai.workspace = true
 st-obs.workspace = true
@@ -26,6 +26,8 @@ st-hotkeys.workspace = true
 st-export.workspace = true
 st-audio.workspace = true
 st-dynamic.workspace = true
+st-stt.workspace = true
+reqwest = { version = "0.13", default-features = false, features = ["native-tls"] }
 
 [lib]
 name = "stream_tracker_app_lib"

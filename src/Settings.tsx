@@ -3,6 +3,7 @@ import { api } from "./api";
 import ModelPicker from "./ModelPicker";
 import ApmSettings from "./ApmSettings";
 import MicSettings from "./MicSettings";
+import SttSettings from "./SttSettings";
 import Tabs from "./Tabs";
 import type { TFn } from "./i18n";
 import type {
@@ -15,6 +16,7 @@ import type {
   FlagDef,
   Language,
   MicConfig,
+  SttConfig,
 } from "./types";
 const CODE_TO_TOKEN: Record<string, string> = {
   Escape: "Escape",
@@ -58,7 +60,7 @@ interface Props {
 }
 export default function Settings({ t, config, onClose, onSaved }: Props) {
   const [draft, setDraft] = useState<Config>(() => JSON.parse(JSON.stringify(config)));
-  const [tab, setTab] = useState<"general" | "flags" | "apm" | "mic" | "dynamic" | "timeline" | "ai">("general");
+  const [tab, setTab] = useState<"general" | "flags" | "apm" | "voice" | "dynamic" | "timeline" | "ai">("general");
   const [deps, setDeps] = useState<DepsStatus | null>(null);
   const [depsBusy, setDepsBusy] = useState(false);
   const [depsInstalled, setDepsInstalled] = useState<string | null>(null);
@@ -205,7 +207,7 @@ export default function Settings({ t, config, onClose, onSaved }: Props) {
             { id: "general", label: t("settings.tab_general") },
             { id: "flags", label: t("settings.tab_flags") },
             { id: "apm", label: t("settings.tab_apm") },
-            { id: "mic", label: t("settings.tab_mic") },
+            { id: "voice", label: t("settings.tab_voice") },
             { id: "dynamic", label: t("settings.tab_dynamic") },
             { id: "timeline", label: t("settings.tab_timeline") },
             { id: "ai", label: t("settings.tab_ai") },
@@ -528,12 +530,19 @@ export default function Settings({ t, config, onClose, onSaved }: Props) {
             onChange={(apm: ApmConfig) => setDraft((d) => ({ ...d, apm }))}
           />
         )}
-        {tab === "mic" && (
-          <MicSettings
-            t={t}
-            mic={draft.mic}
-            onChange={(mic: MicConfig) => setDraft((d) => ({ ...d, mic }))}
-          />
+        {tab === "voice" && (
+          <>
+            <MicSettings
+              t={t}
+              mic={draft.mic}
+              onChange={(mic: MicConfig) => setDraft((d) => ({ ...d, mic }))}
+            />
+            <SttSettings
+              t={t}
+              stt={draft.stt}
+              onChange={(stt: SttConfig) => setDraft((d) => ({ ...d, stt }))}
+            />
+          </>
         )}
         {tab === "dynamic" && (
           <>

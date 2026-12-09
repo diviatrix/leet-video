@@ -1,0 +1,15 @@
+[package]
+name = "st-stt"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "stream-tracker local speech recognition (whisper.cpp)"
+
+[lib]
+name = "st_stt"
+path = "src/lib.rs"
+
+[dependencies]
+st-core = { path = "../st-core" }
+thiserror = "2"
+whisper-rs = "0.16"

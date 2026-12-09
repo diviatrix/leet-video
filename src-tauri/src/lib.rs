@@ -190,8 +190,31 @@ fn transcript_for(timeline: &str) -> PathBuf {
 
 #[tauri::command]
 async fn transcribe(app: AppHandle, video: String, timeline: String) -> Result<String, String> {
-    let ai = app.state::<AppState>().config.lock().unwrap().ai.clone();
-    let client = st_ai::AiClient::new(ai).map_err(err)?;
+    let settings = app.state::<AppState>().config.lock().unwrap().clone();
+    let engine = settings.stt.engine;
+    if engine == st_core::SttEngine::None {
+        return Err("select a speech recognition engine in Settings → Voice".into());
+    }
+    let ai_client = match engine {
+        st_core::SttEngine::Ai => Some(st_ai::AiClient::new(settings.ai.clone()).map_err(err)?),
+        _ => None,
+    };
+    let model_path = match engine {
+        st_core::SttEngine::Local => {
+            let model = st_stt::catalog::model_by_id(&settings.stt.model)
+                .ok_or_else(|| format!("unknown model: {}", settings.stt.model))?;
+            let dir = st_core::models_dir().map_err(err)?;
+            let p = dir.join(model.filename);
+            if !p.is_file() {
+                return Err(format!(
+                    "model not downloaded: {} (Settings → Voice)",
+                    model.name
+                ));
+            }
+            Some(p)
+        }
+        _ => None,
+    };
     let ffmpeg = st_export::find_ffmpeg().map_err(err)?;
     let ffprobe = st_export::find_ffprobe().map_err(err)?;
 
@@ -253,8 +276,19 @@ async fn transcribe(app: AppHandle, video: String, timeline: String) -> Result<S
             ],
         )
         .await?;
-        let out = client.transcribe(&chunk_wav).await.map_err(err)?;
-        transcript.push_chunk(off, out.segments);
+        let out_segments = if let Some(client) = &ai_client {
+            client.transcribe(&chunk_wav).await.map_err(err)?.segments
+        } else {
+            let model_path = model_path.clone().unwrap();
+            let chunk_path = chunk_wav.clone();
+            tauri::async_runtime::spawn_blocking(move || {
+                st_stt::transcribe(&model_path, &chunk_path, st_stt::default_threads())
+            })
+            .await
+            .map_err(|e| e.to_string())?
+            .map_err(err)?
+        };
+        transcript.push_chunk(off, out_segments);
         let _ = app.emit(
             "transcribe-progress",
             TranscribeProgress {
@@ -273,6 +307,83 @@ async fn transcribe(app: AppHandle, video: String, timeline: String) -> Result<S
 fn load_transcript(timeline: String) -> Result<Option<st_core::TranscriptFile>, String> {
     let path = transcript_for(&timeline);
     st_core::load_transcript(&path).map_err(err)
+}
+
+#[derive(Serialize, Clone)]
+struct SttModelStatus {
+    id: String,
+    name: String,
+    filename: String,
+    size_mb: u32,
+    downloaded: bool,
+}
+
+#[tauri::command]
+fn stt_models() -> Result<Vec<SttModelStatus>, String> {
+    let dir = st_core::models_dir().map_err(err)?;
+    Ok(st_stt::catalog::MODELS
+        .iter()
+        .map(|m| SttModelStatus {
+            id: m.id.to_string(),
+            name: m.name.to_string(),
+            filename: m.filename.to_string(),
+            size_mb: m.size_mb,
+            downloaded: dir.join(m.filename).is_file(),
+        })
+        .collect())
+}
+
+#[derive(Serialize, Clone)]
+struct SttDownloadProgress {
+    id: String,
+    received: u64,
+    total: u64,
+}
+
+#[tauri::command]
+async fn stt_download(app: AppHandle, id: String) -> Result<String, String> {
+    let model = st_stt::catalog::model_by_id(&id).ok_or_else(|| format!("unknown model: {id}"))?;
+    let dir = st_core::models_dir().map_err(err)?;
+    std::fs::create_dir_all(&dir).map_err(err)?;
+    let dest = dir.join(model.filename);
+    if dest.is_file() {
+        return Ok(dest.to_string_lossy().into_owned());
+    }
+    let tmp = dir.join(format!("{}.part", model.filename));
+    let mut resp = reqwest::get(model.url).await.map_err(err)?;
+    if !resp.status().is_success() {
+        return Err(format!("download failed: {}", resp.status()));
+    }
+    let total = resp.content_length().unwrap_or(0);
+    let mut file = std::fs::File::create(&tmp).map_err(err)?;
+    let mut received: u64 = 0;
+    use std::io::Write as _;
+    while let Some(chunk) = resp.chunk().await.map_err(err)? {
+        file.write_all(&chunk).map_err(err)?;
+        received += chunk.len() as u64;
+        let _ = app.emit(
+            "stt-download",
+            SttDownloadProgress {
+                id: id.clone(),
+                received,
+                total,
+            },
+        );
+    }
+    drop(file);
+    std::fs::rename(&tmp, &dest).map_err(err)?;
+    Ok(dest.to_string_lossy().into_owned())
+}
+
+#[tauri::command]
+fn stt_delete(id: String) -> Result<(), String> {
+    let model = st_stt::catalog::model_by_id(&id).ok_or_else(|| format!("unknown model: {id}"))?;
+    let dir = st_core::models_dir().map_err(err)?;
+    let path = dir.join(model.filename);
+    if path.is_file() {
+        std::fs::remove_file(path).map_err(err)?;
+    }
+    Ok(())
 }
 #[tauri::command]
 async fn pick_file(kind: String) -> Result<Option<String>, String> {
@@ -982,6 +1093,9 @@ pub fn run() {
                 ai_models,
                 transcribe,
                 load_transcript,
+                stt_models,
+                stt_download,
+                stt_delete,
                 pick_file,
                 pick_folder,
                 import_flags,

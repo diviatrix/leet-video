@@ -61,6 +61,9 @@ pub fn clips_path(dir: &Path, stem: &str) -> PathBuf {
 pub fn transcript_path(dir: &Path, stem: &str) -> PathBuf {
     dir.join(format!("{stem}.transcript.json"))
 }
+pub fn models_dir() -> Result<PathBuf> {
+    Ok(tracker_dir()?.join("models"))
+}
 pub fn load_transcript(path: &Path) -> Result<Option<TranscriptFile>> {
     load_json(path)
 }

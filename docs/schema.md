@@ -409,9 +409,11 @@ editor's stale copy**, samples missing from disk are kept.
 
 ## 4. Transcript — `<stem>.transcript.json`
 
-Speech recognition result for a session (see behavior.md → "AI Text Timeline").
-Produced by the Transcribe job from the session video; consumed by the
-transcript panel in the editor.
+Speech recognition result for a session (see behavior.md → "Text Timeline").
+Produced by the Transcribe job from the session video — via the local
+whisper.cpp engine or the AI inference backend; consumed by the transcript
+panel in the editor. Segment sources: `segments[]` from the recognition engine
+with chunk offsets applied (10-minute chunks).
 
 ```json
 {

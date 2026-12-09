@@ -89,6 +89,21 @@ export interface AiConfig {
   model: string;
   transcribe_model: string;
 }
+export type SttEngine = "none" | "local" | "ai";
+
+export interface SttConfig {
+  engine: SttEngine;
+  model: string;
+}
+
+export interface SttModelStatus {
+  id: string;
+  name: string;
+  filename: string;
+  size_mb: number;
+  downloaded: boolean;
+}
+
 export interface Config {
   version: number;
   obs: ObsConfig;
@@ -102,6 +117,7 @@ export interface Config {
   window: WindowConfig;
   timeline: TimelineConfig;
   ai: AiConfig;
+  stt: SttConfig;
 }
 export interface TranscriptSegment {
   start: number;

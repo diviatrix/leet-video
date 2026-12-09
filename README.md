@@ -31,6 +31,7 @@ Stream Tracker connects to OBS Studio and builds a timeline of your stream or re
 - **Microphone Heatmap (Optional)** — A separate heatmap lane shows how loud each moment was. Choose any microphone from your system; when disabled, it is not monitored.
 - **Video Dynamic Heatmap** — See visual changes across your video at a glance. Keyframes are analyzed to highlight dynamic moments and distinguish them from static stretches.
 - **Fast Highlight Clipper** — Set in/out points (or snap around a marker), crop the frame if needed, and batch-render clips from 1000 kbps up to source bitrate.
+- **Text Timeline** — Transcribe session audio and cut clips by text. Two recognition paths: fully local on CPU with downloadable whisper models (tiny to medium, multilingual and English-only), or through a plugged-in AI inference backend. Click a phrase in the transcript to snap in/out points to it.
 - **Unobtrusive Tray Mode** — Runs quietly in the system tray while you play; open the editor only when you're ready to cut.
 - **Bilingual UI** — Switch between English (default) and Russian in settings.
 - **Flags, Batteries Included** — A ready-made flag set out of the box (`🚩` Mark, `⭐` Highlight, `😂` Funny, `💀` Fail), full editing with hotkeys, and import/export of flag sets.
