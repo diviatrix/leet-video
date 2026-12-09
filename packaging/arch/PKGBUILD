@@ -1,6 +1,6 @@
 
 pkgname=stream-tracker-git
-pkgver=0.4.0.r77.g85b4eec
+pkgver=0.4.0.r79.g5f952fb
 pkgrel=1
 pkgdesc="Stream companion: OBS clips, timeline, export"
 arch=('x86_64')
