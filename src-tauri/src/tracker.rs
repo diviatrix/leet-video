@@ -779,7 +779,7 @@ fn update_status(app: &AppHandle, f: impl FnOnce(&mut TrackerStatus)) {
 
 fn set_tray_icon(app: &AppHandle, tracking: bool) {
     let bytes: &[u8] = if tracking {
-        include_bytes!("../icons/32x32-green.png")
+        include_bytes!("../icons/32x32-active.png")
     } else {
         include_bytes!("../icons/32x32.png")
     };
