@@ -1,5 +1,6 @@
 use std::collections::{BTreeMap, HashSet};
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 use chrono::{Local, Utc};
@@ -777,16 +778,122 @@ fn update_status(app: &AppHandle, f: impl FnOnce(&mut TrackerStatus)) {
     let _ = app.emit("tracker-status", snapshot);
 }
 
+const SPIN_FRAMES: usize = 24;
+const SPIN_STEP: Duration = Duration::from_millis(125);
+
+static SPIN_ICONS: OnceLock<Vec<tauri::image::Image<'static>>> = OnceLock::new();
+static ICON_ANIM: Mutex<Option<tauri::async_runtime::JoinHandle<()>>> = Mutex::new(None);
+
+fn spin_icons() -> &'static [tauri::image::Image<'static>] {
+    SPIN_ICONS.get_or_init(|| {
+        let master = image::load_from_memory(include_bytes!("../icons/128x128-active.png"))
+            .expect("active icon decodes")
+            .into_rgba8();
+        let (w, h) = master.dimensions();
+        let cx = w as f32 / 2.0 - 0.5;
+        let cy = h as f32 / 2.0 - 0.5;
+        (0..SPIN_FRAMES)
+            .map(|i| {
+                let (sin, cos) = (std::f32::consts::TAU * i as f32 / SPIN_FRAMES as f32).sin_cos();
+                let mut frame = image::RgbaImage::new(w, h);
+                for (x, y, px) in frame.enumerate_pixels_mut() {
+                    let dx = x as f32 - cx;
+                    let dy = y as f32 - cy;
+                    *px = bilinear_sample(
+                        &master,
+                        cos * dx + sin * dy + cx,
+                        -sin * dx + cos * dy + cy,
+                    );
+                }
+                let small =
+                    image::imageops::resize(&frame, 32, 32, image::imageops::FilterType::Lanczos3);
+                tauri::image::Image::new_owned(small.into_raw(), 32, 32)
+            })
+            .collect()
+    })
+}
+
+fn bilinear_sample(img: &image::RgbaImage, x: f32, y: f32) -> image::Rgba<u8> {
+    let (w, h) = img.dimensions();
+    if x < 0.0 || y < 0.0 || x > w as f32 - 1.0 || y > h as f32 - 1.0 {
+        return image::Rgba([0, 0, 0, 0]);
+    }
+    let x0 = x.floor() as u32;
+    let y0 = y.floor() as u32;
+    let x1 = (x0 + 1).min(w - 1);
+    let y1 = (y0 + 1).min(h - 1);
+    let fx = x - x0 as f32;
+    let fy = y - y0 as f32;
+    let p00 = img.get_pixel(x0, y0).0;
+    let p10 = img.get_pixel(x1, y0).0;
+    let p01 = img.get_pixel(x0, y1).0;
+    let p11 = img.get_pixel(x1, y1).0;
+    let mut out = [0u8; 4];
+    for (c, slot) in out.iter_mut().enumerate() {
+        let top = p00[c] as f32 * (1.0 - fx) + p10[c] as f32 * fx;
+        let bot = p01[c] as f32 * (1.0 - fx) + p11[c] as f32 * fx;
+        *slot = (top * (1.0 - fy) + bot * fy).round() as u8;
+    }
+    image::Rgba(out)
+}
+
 fn set_tray_icon(app: &AppHandle, tracking: bool) {
-    let bytes: &[u8] = if tracking {
-        include_bytes!("../icons/32x32-active.png")
-    } else {
-        include_bytes!("../icons/32x32.png")
-    };
-    let Ok(image) = tauri::image::Image::from_bytes(bytes) else {
+    let mut anim = ICON_ANIM.lock().unwrap();
+    if let Some(handle) = anim.take() {
+        handle.abort();
+    }
+    let Some(tray) = app.tray_by_id("tray") else {
         return;
     };
-    if let Some(tray) = app.tray_by_id("tray") {
+    if tracking {
+        let icons = spin_icons();
+        let _ = tray.set_icon(Some(icons[0].clone()));
+        let app = app.clone();
+        *anim = Some(tauri::async_runtime::spawn(async move {
+            let mut ticker = tokio::time::interval(SPIN_STEP);
+            ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+            ticker.tick().await;
+            let mut i = 1usize;
+            loop {
+                ticker.tick().await;
+                let guard = match ICON_ANIM.try_lock() {
+                    Ok(guard) => guard,
+                    Err(_) => continue,
+                };
+                if guard.is_none() {
+                    break;
+                }
+                if let Some(tray) = app.tray_by_id("tray") {
+                    let _ = tray.set_icon(Some(icons[i].clone()));
+                }
+                i = (i + 1) % SPIN_FRAMES;
+            }
+        }));
+    } else if let Ok(image) = tauri::image::Image::from_bytes(include_bytes!("../icons/32x32.png"))
+    {
         let _ = tray.set_icon(Some(image));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn spin_frames_are_valid() {
+        let frames = spin_icons();
+        assert_eq!(frames.len(), SPIN_FRAMES);
+        for frame in frames {
+            assert_eq!(frame.width(), 32);
+            assert_eq!(frame.height(), 32);
+            assert_eq!(frame.rgba().len(), 32 * 32 * 4);
+        }
+    }
+
+    #[test]
+    fn spin_frames_differ() {
+        let frames = spin_icons();
+        assert!(frames[0].rgba() != frames[1].rgba());
+        assert!(frames[0].rgba() != frames[SPIN_FRAMES - 1].rgba());
     }
 }

@@ -295,8 +295,9 @@ concrete ✓/✗ marks are colored** — green ✓ and red ✗; labels stay neut
 
 - Tracker: `no OBS` / `connected` / `recording (N markers)` / `streaming`.
 - APM: `APM ✓ (actions)` — input capture is running and actions are written.
-- Tracking (writing to JSON): a green frame around the window and a green tray
-  icon; the normal (red) icon means tracking is off.
+- Tracking (writing to JSON): a green frame around the window and the active
+  tray icon, which rotates continuously (one revolution in ~3 s) while
+  tracking; the normal icon means tracking is off.
 - Hotkeys: `active` / `unavailable (Wayland)` / `error`.
 - Export: `queued` / `rendering clip i/N` / `done` / `error (log)`.
 
