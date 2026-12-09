@@ -49,6 +49,36 @@ Commercial licensing
 Commercial rights are granted only under a separate written license agreement
 with the Creator. Contact: https://github.com/diviatrix
 
+Contributions
+
+This repository is public and accepts contributions, but only from approved
+contributors. To apply, post a request with your reason on the repository
+issue board. The Creator may approve or decline any application and may
+accept or decline any individual contribution.
+
+A contributor does not become the creator, owner, or co-owner of the
+repository, the Software, or the product unless this license is explicitly
+changed to state otherwise. Contributors retain copyright to their own
+contributions and license them to everyone under this license.
+
+Creator's commitment
+
+In respect of contributions, the Creator commits to keep this repository and
+the product built from it free to use and free to access. Neither this
+repository nor the product will ever be made commercial, paid, or paywalled,
+in whole or in part.
+
+If paid features are ever offered, they are distributed exclusively as
+plugins or modules hosted in separate repositories, never inside this
+repository. Contributors may create their own modules or plugins and take
+payments for them if they wish; this repository and the product remain free.
+
+Donations
+
+The Creator accepts profits via donations. Depending on the development of
+the project, donations may be shared with contributors according to their
+impact, yet the Creator is never obligated to do so.
+
 Third-party components
 
 The Software includes and depends on third-party modules and libraries
@@ -56,6 +86,13 @@ The Software includes and depends on third-party modules and libraries
 rights in those components are owned by their respective license holders and
 remain governed by their own licenses. This license applies only to the
 original work in this repository.
+
+Optional paid integrations
+
+If a feature requires payment or a paid third-party account, it is a pure
+integration with a third-party service that requires its own payment by
+default and is governed by the third party's terms. Such integrations are
+always optional and never required to use the Software.
 
 No trademark, brand, or logo rights are granted by this license.
 
