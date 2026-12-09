@@ -20,6 +20,7 @@ pub fn transcribe(
     model_path: &Path,
     wav: &Path,
     threads: i32,
+    language: &str,
 ) -> Result<Vec<TranscriptSegment>, SttError> {
     let samples = wav::pcm16_mono_16k(wav)?;
     let path = model_path
@@ -36,7 +37,11 @@ pub fn transcribe(
     let mut params =
         whisper_rs::FullParams::new(whisper_rs::SamplingStrategy::Greedy { best_of: 1 });
     params.set_n_threads(threads.max(1));
-    params.set_language(Some("auto"));
+    params.set_language(Some(if language.trim().is_empty() {
+        "auto"
+    } else {
+        language.trim()
+    }));
     params.set_print_special(false);
     params.set_print_progress(false);
     params.set_print_realtime(false);

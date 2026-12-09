@@ -118,10 +118,12 @@ impl AiClient {
             AiProvider::None => Err(AiError::Disabled),
         }
     }
-    pub async fn transcribe(&self, audio: &Path) -> Result<TranscribeOut, AiError> {
+    pub async fn transcribe(&self, audio: &Path, language: &str) -> Result<TranscribeOut, AiError> {
         self.require_model()?;
         match self.cfg.provider {
-            AiProvider::Openai | AiProvider::Custom => self.openai_transcribe(audio).await,
+            AiProvider::Openai | AiProvider::Custom => {
+                self.openai_transcribe(audio, language).await
+            }
             other => Err(AiError::TranscribeUnsupported(provider_label(other))),
         }
     }
@@ -169,7 +171,11 @@ impl AiClient {
         let text = send(req).await?;
         openai::chat_reply(&text)
     }
-    async fn openai_transcribe(&self, audio: &Path) -> Result<TranscribeOut, AiError> {
+    async fn openai_transcribe(
+        &self,
+        audio: &Path,
+        language: &str,
+    ) -> Result<TranscribeOut, AiError> {
         if self.cfg.transcribe_model.trim().is_empty() {
             return Err(AiError::NotConfigured("ai.transcribe_model"));
         }
@@ -185,6 +191,11 @@ impl AiClient {
             .part("file", file)
             .text("model", self.cfg.transcribe_model.clone())
             .text("response_format", "verbose_json");
+        let form = if language.trim().is_empty() {
+            form
+        } else {
+            form.text("language", language.trim().to_string())
+        };
         let mut req = self
             .http
             .post(openai::transcribe_url(&base_url(&self.cfg)))

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { api } from "./api";
 import type { TFn } from "./i18n";
+import { LANGUAGES } from "./languages";
 import type { SttConfig, SttEngine, SttModelStatus } from "./types";
 
 interface Props {
@@ -84,6 +85,21 @@ export default function SttSettings({ t, stt, onChange }: Props) {
         ))}
       </div>
       {stt.engine === "ai" && <div className="dim">{t("voice.engine_ai_hint")}</div>}
+      <div className="form-row">
+        <label>
+          {t("voice.language")}
+          <select
+            value={stt.language || "auto"}
+            onChange={(e) => onChange({ ...stt, language: e.target.value })}
+          >
+            {LANGUAGES.map((l) => (
+              <option key={l.code} value={l.code}>
+                {l.code === "auto" ? t("lang.auto") : l.label}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
       {stt.engine === "local" && (
         <>
           <div className="dim">{t("voice.local_hint")}</div>
@@ -102,7 +118,7 @@ export default function SttSettings({ t, stt, onChange }: Props) {
                   <span className="dim">≈ {m.size_mb} MB</span>
                 </label>
                 {m.id in progress ? (
-                  <span className="dim">{t("voice.downloading", `${progress[m.id]}%`)}</span>
+                  <progress className="progress-bar" value={progress[m.id]} max={100} />
                 ) : m.downloaded ? (
                   <button type="button" onClick={() => remove(m.id)}>
                     {t("voice.delete")}

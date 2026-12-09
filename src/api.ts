@@ -24,7 +24,8 @@ export const api = {
   appVersion: () => invoke<string>("app_version"),
   aiCheck: (settings: AiConfig) => invoke<string>("ai_check", { settings }),
   aiModels: (settings: AiConfig) => invoke<AiModel[]>("ai_models", { settings }),
-  transcribe: (video: string, timeline: string) => invoke<string>("transcribe", { video, timeline }),
+  transcribe: (video: string, timeline: string, language: string) =>
+    invoke<string>("transcribe", { video, timeline, language }),
   loadTranscript: (timeline: string) =>
     invoke<TranscriptFile | null>("load_transcript", { timeline }),
   sttModels: () => invoke<SttModelStatus[]>("stt_models"),

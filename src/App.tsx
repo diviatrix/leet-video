@@ -825,7 +825,9 @@ export default function App() {
                   onProcess={() => void runDynamic(project.video_path!)}
                   onCancel={() => void api.dynamicCancel()}
                 />
-              ) : null
+              ) : (
+                <div className="dim pad">{t("sidebar.open_video")}</div>
+              )
             }
             transcript={
               project ? (
@@ -833,13 +835,16 @@ export default function App() {
                   t={t}
                   timelinePath={project.timeline_path}
                   videoPath={project.video_path ?? null}
+                  defaultLanguage={config.stt.language}
                   onPickPhrase={(start, end) => {
                     setInPoint(start);
                     setOutPoint(end);
                     if (videoRef.current) videoRef.current.currentTime = start;
                   }}
                 />
-              ) : null
+              ) : (
+                <div className="dim pad">{t("sidebar.open_video")}</div>
+              )
             }
             exporter={
               <ClipQueue

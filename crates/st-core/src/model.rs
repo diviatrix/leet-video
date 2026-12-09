@@ -332,6 +332,8 @@ pub struct SttConfig {
     pub engine: SttEngine,
     #[serde(default)]
     pub model: String,
+    #[serde(default = "default_stt_language")]
+    pub language: String,
 }
 
 impl Default for SttConfig {
@@ -339,8 +341,13 @@ impl Default for SttConfig {
         Self {
             engine: SttEngine::None,
             model: "base".into(),
+            language: default_stt_language(),
         }
     }
+}
+
+fn default_stt_language() -> String {
+    "auto".into()
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -988,6 +995,7 @@ mod tests {
             stt: SttConfig {
                 engine: SttEngine::Local,
                 model: "small.en".into(),
+                language: "ru".into(),
             },
             ..Config::default()
         };

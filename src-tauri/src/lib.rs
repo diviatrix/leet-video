@@ -72,8 +72,10 @@ async fn ai_models(settings: st_core::AiConfig) -> Result<Vec<st_ai::AiModel>, S
 
 #[derive(Serialize, Clone)]
 struct TranscribeProgress {
-    chunk: usize,
-    chunks: usize,
+    stage: String,
+    done: u32,
+    total: u32,
+    percent: u32,
 }
 
 struct TmpDir(PathBuf);
@@ -189,7 +191,24 @@ fn transcript_for(timeline: &str) -> PathBuf {
 }
 
 #[tauri::command]
-async fn transcribe(app: AppHandle, video: String, timeline: String) -> Result<String, String> {
+async fn transcribe(
+    app: AppHandle,
+    video: String,
+    timeline: String,
+    language: String,
+) -> Result<String, String> {
+    let emit_stage = |stage: &str, done: u32, total: u32, percent: u32| {
+        let _ = app.emit(
+            "transcribe-progress",
+            TranscribeProgress {
+                stage: stage.to_string(),
+                done,
+                total,
+                percent,
+            },
+        );
+    };
+    emit_stage("load", 0, 1, 0);
     let settings = app.state::<AppState>().config.lock().unwrap().clone();
     let engine = settings.stt.engine;
     if engine == st_core::SttEngine::None {
@@ -228,6 +247,7 @@ async fn transcribe(app: AppHandle, video: String, timeline: String) -> Result<S
     if !probe_has_audio(&ffprobe, &video).await.unwrap_or(true) {
         return Err("video has no audio stream".into());
     }
+    emit_stage("extract", 0, 1, 5);
     run_cmd(
         &ffmpeg,
         &[
@@ -252,6 +272,7 @@ async fn transcribe(app: AppHandle, video: String, timeline: String) -> Result<S
 
     const CHUNK: f64 = 600.0;
     let chunks = (duration / CHUNK).ceil().max(1.0) as usize;
+    emit_stage("transcribe", 0, chunks as u32, 10);
     let mut transcript = st_core::TranscriptFile::new(String::new());
     for i in 0..chunks {
         let off = i as f64 * CHUNK;
@@ -277,24 +298,33 @@ async fn transcribe(app: AppHandle, video: String, timeline: String) -> Result<S
         )
         .await?;
         let out_segments = if let Some(client) = &ai_client {
-            client.transcribe(&chunk_wav).await.map_err(err)?.segments
+            client
+                .transcribe(&chunk_wav, &language)
+                .await
+                .map_err(err)?
+                .segments
         } else {
             let model_path = model_path.clone().unwrap();
             let chunk_path = chunk_wav.clone();
+            let language = language.clone();
             tauri::async_runtime::spawn_blocking(move || {
-                st_stt::transcribe(&model_path, &chunk_path, st_stt::default_threads())
+                st_stt::transcribe(
+                    &model_path,
+                    &chunk_path,
+                    st_stt::default_threads(),
+                    &language,
+                )
             })
             .await
             .map_err(|e| e.to_string())?
             .map_err(err)?
         };
         transcript.push_chunk(off, out_segments);
-        let _ = app.emit(
-            "transcribe-progress",
-            TranscribeProgress {
-                chunk: i + 1,
-                chunks,
-            },
+        emit_stage(
+            "transcribe",
+            (i + 1) as u32,
+            chunks as u32,
+            10 + (90 * (i + 1) as u32 / chunks as u32),
         );
     }
     transcript.finish();
@@ -357,21 +387,33 @@ async fn stt_download(app: AppHandle, id: String) -> Result<String, String> {
     let total = resp.content_length().unwrap_or(0);
     let mut file = std::fs::File::create(&tmp).map_err(err)?;
     let mut received: u64 = 0;
+    let mut last_emit = std::time::Instant::now();
     use std::io::Write as _;
     while let Some(chunk) = resp.chunk().await.map_err(err)? {
         file.write_all(&chunk).map_err(err)?;
         received += chunk.len() as u64;
-        let _ = app.emit(
-            "stt-download",
-            SttDownloadProgress {
-                id: id.clone(),
-                received,
-                total,
-            },
-        );
+        if last_emit.elapsed().as_millis() >= 200 {
+            let _ = app.emit(
+                "stt-download",
+                SttDownloadProgress {
+                    id: id.clone(),
+                    received,
+                    total,
+                },
+            );
+            last_emit = std::time::Instant::now();
+        }
     }
     drop(file);
     std::fs::rename(&tmp, &dest).map_err(err)?;
+    let _ = app.emit(
+        "stt-download",
+        SttDownloadProgress {
+            id: id.clone(),
+            received,
+            total,
+        },
+    );
     Ok(dest.to_string_lossy().into_owned())
 }
 

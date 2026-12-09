@@ -342,6 +342,10 @@ Local models: catalog of popular whisper models (tiny/base/small/medium,
 multilingual and English-only) downloadable into `models/` in the tracker dir
 with progress; the selected model runs fully offline afterwards.
 
+The transcription language is chosen per run in the Transcript tab (default
+from Settings → Voice); `auto` detects it. Progress is reported per stage:
+engine load, audio extraction, chunk transcription.
+
 Flow: Transcribe (editor → Transcript) extracts session audio with FFmpeg
 (16 kHz mono), splits it into 10-minute chunks, sends each chunk to the
 transcription model, and writes `<stem>.transcript.json` next to the timeline

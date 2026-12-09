@@ -94,6 +94,7 @@ export type SttEngine = "none" | "local" | "ai";
 export interface SttConfig {
   engine: SttEngine;
   model: string;
+  language: string;
 }
 
 export interface SttModelStatus {
