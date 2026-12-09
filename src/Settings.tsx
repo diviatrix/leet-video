@@ -74,6 +74,12 @@ export default function Settings({ t, config, onClose, onSaved }: Props) {
   const [aiModels, setAiModels] = useState<AiModel[]>([]);
   const [lastSaved, setLastSaved] = useState(() => JSON.stringify(config));
   const dirty = JSON.stringify(draft) !== lastSaved;
+  useEffect(() => {
+    const root = document.documentElement;
+    for (const [key, value] of Object.entries(draft.timeline)) {
+      if (key.startsWith("color_")) root.style.setProperty(`--track-${key.slice(6)}`, value);
+    }
+  }, [draft.timeline]);
   const aiProvider = draft.ai.provider;
   const showAiKey = aiProvider === "openai" || aiProvider === "claude" || aiProvider === "openrouter" || aiProvider === "custom";
   const showAiBaseUrl = aiProvider === "ollama" || aiProvider === "custom";
@@ -202,7 +208,7 @@ export default function Settings({ t, config, onClose, onSaved }: Props) {
 
   return (
     <div className="modal-backdrop">
-      <div className="modal" onClick={(e) => e.stopPropagation()}>
+      <div className="modal" data-fill onClick={(e) => e.stopPropagation()}>
         <h2>{t("settings.title")}</h2>
         <button className="modal-close" title={t("settings.close")} onClick={() => onClose()}>
           ✕
@@ -210,37 +216,38 @@ export default function Settings({ t, config, onClose, onSaved }: Props) {
 
         <div className="tabs">
           <button
-            className={tab === "general" ? "tab active" : "tab"}
+            className="tab" data-active={tab === "general" || undefined}
             onClick={() => setTab("general")}
           >
             {t("settings.tab_general")}
           </button>
-          <button className={tab === "flags" ? "tab active" : "tab"} onClick={() => setTab("flags")}>
+          <button className="tab" data-active={tab === "flags" || undefined} onClick={() => setTab("flags")}>
             {t("settings.tab_flags")}
           </button>
-          <button className={tab === "apm" ? "tab active" : "tab"} onClick={() => setTab("apm")}>
+          <button className="tab" data-active={tab === "apm" || undefined} onClick={() => setTab("apm")}>
             {t("settings.tab_apm")}
           </button>
-          <button className={tab === "mic" ? "tab active" : "tab"} onClick={() => setTab("mic")}>
+          <button className="tab" data-active={tab === "mic" || undefined} onClick={() => setTab("mic")}>
             {t("settings.tab_mic")}
           </button>
           <button
-            className={tab === "dynamic" ? "tab active" : "tab"}
+            className="tab" data-active={tab === "dynamic" || undefined}
             onClick={() => setTab("dynamic")}
           >
             {t("settings.tab_dynamic")}
           </button>
           <button
-            className={tab === "timeline" ? "tab active" : "tab"}
+            className="tab" data-active={tab === "timeline" || undefined}
             onClick={() => setTab("timeline")}
           >
             {t("settings.tab_timeline")}
           </button>
-          <button className={tab === "ai" ? "tab active" : "tab"} onClick={() => setTab("ai")}>
+          <button className="tab" data-active={tab === "ai" || undefined} onClick={() => setTab("ai")}>
             {t("settings.tab_ai")}
           </button>
         </div>
 
+        <div className="modal-body">
         {tab === "general" && (
           <>
             <section>
@@ -751,7 +758,7 @@ export default function Settings({ t, config, onClose, onSaved }: Props) {
                             }))
                           }
                         />
-                        <span style={{ color: draft.timeline[key] }}>{t(labelKey)}</span>
+                        <span className="track-key" data-track={key.replace("color_", "")}>{t(labelKey)}</span>
                       </label>
                     ))}
                   </div>
@@ -760,6 +767,8 @@ export default function Settings({ t, config, onClose, onSaved }: Props) {
             </section>
           </>
         )}
+
+        </div>
 
         {error && <div className="bad">{error}</div>}
 

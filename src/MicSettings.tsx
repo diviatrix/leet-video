@@ -72,9 +72,7 @@ export default function MicSettings({ t, mic, onChange }: Props) {
       {devices.length === 0 && <div className="dim">{t("mic.no_devices")}</div>}
       <div className="form-row">
         <span className="dim">{t("mic.level")}</span>
-        <div className="mic-meter">
-          <div className="mic-meter-fill" style={{ width: `${Math.min(100, level * 100)}%` }} />
-        </div>
+        <meter className="mic-meter" min={0} max={1} value={level} />
         <span className="dim">
           {mic.enabled && active ? t("mic.listening") : t("mic.off")}
         </span>

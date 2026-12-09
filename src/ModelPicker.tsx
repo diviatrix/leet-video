@@ -74,7 +74,7 @@ export default function ModelPicker({
               <button
                 type="button"
                 key={m.id}
-                className={m.id === value ? "model-picker-item active" : "model-picker-item"}
+                className="model-picker-item" data-active={m.id === value || undefined}
                 onClick={() => {
                   onChange(m.id);
                   setOpen(false);

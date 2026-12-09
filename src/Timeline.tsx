@@ -43,12 +43,10 @@ interface Props {
   onSelectMarker: (id: string | null) => void;
 }
 
-const RULER_H = 26;
-const CLIP_BAND = 32;
-const MIN_TICK_PX = 80;
 const TICK_STEPS = [0.1, 0.2, 0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 1800, 3600];
 
-const APM_COL_PX = 4;
+const rootUnit = () =>
+  (parseFloat(getComputedStyle(document.documentElement).fontSize) || 16) / 16;
 // Single source of truth for track colors: canvas drawing and the toggle
 // labels in App.tsx both use these.
 /** "#rrggbb" -> "r, g, b" for use inside rgba(). */
@@ -60,7 +58,6 @@ export const hexToRgb = (hex: string): string => {
 };
 
 /** CSS color for a track's UI label (canvas values may be bare "r, g, b"). */
-export const trackCss = (c: string) => (c.startsWith("#") ? c : `rgb(${c})`);
 const DYN_FLOOR = 0.003;
 
 type Drag =
@@ -125,8 +122,12 @@ export default function Timeline(props: Props) {
     // All three heatmaps share ONE row: common ground line at the BOTTOM of
     // the timeline, overlapping, translucent so the mix of types is visible.
     const base = h;
-    // The tallest bar of any type = 50% of the timeline height.
-    const peakH = Math.max(6, h * 0.5);
+    const u = rootUnit();
+    const RULER_H = 26 * u;
+    const CLIP_BAND = 32 * u;
+    const MIN_TICK_PX = 80 * u;
+    const APM_COL_PX = 4 * u;
+    const peakH = Math.max(6 * u, h * 0.5);
     if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
       canvas.width = Math.round(w * dpr);
       canvas.height = Math.round(h * dpr);
@@ -143,7 +144,7 @@ export default function Timeline(props: Props) {
     ctx.fillRect(0, 0, w, RULER_H);
 
     const step = TICK_STEPS.find((s) => s * pxPerSec >= MIN_TICK_PX) ?? 3600;
-    ctx.font = "11px sans-serif";
+    ctx.font = `${(11 * u).toFixed(2)}px sans-serif`;
     for (let t = Math.ceil(viewStart / step) * step; t <= viewEnd; t += step) {
       const x = timeToX(t);
       ctx.strokeStyle = "#242c3b";
@@ -172,10 +173,10 @@ export default function Timeline(props: Props) {
       ctx.moveTo(x, RULER_H);
       ctx.lineTo(x, edgeBottom);
       ctx.stroke();
-      ctx.lineWidth = 1;
+      ctx.lineWidth = u;
       ctx.fillStyle = color;
-      ctx.font = "bold 10px sans-serif";
-      ctx.fillText(label, x + 3, RULER_H + 11);
+      ctx.font = `bold ${(10 * u).toFixed(2)}px sans-serif`;
+      ctx.fillText(label, x + 3 * u, RULER_H + 11 * u);
     };
     drawEdge(inPoint, "#38bdf8", "IN");
     drawEdge(outPoint, "#fbbf24", "OUT");
@@ -223,7 +224,7 @@ export default function Timeline(props: Props) {
       }
       ctx.lineWidth = 1.5;
       ctx.stroke();
-      ctx.lineWidth = 1;
+      ctx.lineWidth = u;
     };
 
     const computeApm = (): number[] => {
@@ -307,34 +308,34 @@ export default function Timeline(props: Props) {
       const x2 = timeToX(clip.out + shift);
       if (x2 < 0 || x1 > w) continue;
       ctx.fillStyle = clip.enabled ? "rgba(34,197,94,0.20)" : "rgba(120,130,145,0.14)";
-      ctx.fillRect(x1, clipTop, Math.max(2, x2 - x1), CLIP_BAND);
+      ctx.fillRect(x1, clipTop, Math.max(2 * u, x2 - x1), CLIP_BAND);
       ctx.strokeStyle = clip.enabled ? "#22c55e" : "#64748b";
-      ctx.strokeRect(x1, clipTop, Math.max(2, x2 - x1), CLIP_BAND);
-      if (x2 - x1 > 60) {
+      ctx.strokeRect(x1, clipTop, Math.max(2 * u, x2 - x1), CLIP_BAND);
+      if (x2 - x1 > 60 * u) {
         ctx.fillStyle = "#a7f3d0";
-        ctx.fillText(clip.name, x1 + 4, clipTop + 14);
+        ctx.fillText(clip.name, x1 + 4 * u, clipTop + 14 * u);
       }
     }
 
-    ctx.font = "15px sans-serif";
+    ctx.font = `${(15 * u).toFixed(2)}px sans-serif`;
     if (showFlags) {
       for (const marker of markers) {
         const drag = dragRef.current;
         const t =
           drag && drag.mode === "marker" && drag.id === marker.id ? drag.t : marker.t;
         const x = timeToX(t);
-        if (x < -20 || x > w + 20) continue;
+        if (x < -20 * u || x > w + 20 * u) continue;
         const selected = marker.id === selectedMarkerId;
         ctx.strokeStyle = selected ? "#f59e0b" : colors.flags;
-        ctx.lineWidth = selected ? 2 : 1;
+        ctx.lineWidth = selected ? 2 * u : u;
         ctx.beginPath();
         ctx.moveTo(x, RULER_H);
         ctx.lineTo(x, clipTop);
         ctx.stroke();
-        ctx.lineWidth = 1;
+        ctx.lineWidth = u;
         const flag = flags.get(marker.flag);
         ctx.fillStyle = selected ? "#fde68a" : "#fca5a5";
-        ctx.fillText(flag?.emoji ?? "❓", x - 7, RULER_H + 16);
+        ctx.fillText(flag?.emoji ?? "❓", x - 7 * u, RULER_H + 16 * u);
       }
     }
 
@@ -347,9 +348,9 @@ export default function Timeline(props: Props) {
       ctx.stroke();
       ctx.fillStyle = "#f8fafc";
       ctx.beginPath();
-      ctx.moveTo(px - 5, 0);
-      ctx.lineTo(px + 5, 0);
-      ctx.lineTo(px, 9);
+      ctx.moveTo(px - 5 * u, 0);
+      ctx.lineTo(px + 5 * u, 0);
+      ctx.lineTo(px, 9 * u);
       ctx.closePath();
       ctx.fill();
     }
@@ -361,11 +362,16 @@ export default function Timeline(props: Props) {
       const viewLen = w / pxPerSec;
       const thumbW = Math.min(trackW, Math.max(24, (viewLen / duration) * trackW));
       const left = Math.min(trackW - thumbW, (viewStart / duration) * trackW);
-      thumb.style.width = `${thumbW}px`;
-      thumb.style.transform = `translateX(${Math.max(0, left)}px)`;
+      const root = document.documentElement;
+      root.style.setProperty("--thumb-w", `${(thumbW / trackW) * 100}%`);
+      root.style.setProperty("--thumb-left", `${(Math.max(0, left) / trackW) * 100}%`);
     }
   };
   drawRef.current = draw;
+
+  useEffect(() => {
+    document.documentElement.style.setProperty("--timeline-h", `${props.height}px`);
+  }, [props.height]);
 
   useEffect(() => {
     draw();
@@ -446,7 +452,8 @@ export default function Timeline(props: Props) {
     const wrap = wrapRef.current;
     if (!canvas || !wrap) return null;
     const h = wrap.clientHeight;
-    const bandTop = h - CLIP_BAND - 2;
+    const u = rootUnit();
+    const bandTop = h - 32 * u - 2 * u;
     if (y < bandTop) return null;
     const { clips, viewStart, pxPerSec } = propsRef.current;
     for (let i = clips.length - 1; i >= 0; i--) {
@@ -516,13 +523,13 @@ export default function Timeline(props: Props) {
         const p = propsRef.current;
         const clip = hitClip(x, y);
         const marker = hitMarker(x);
-        if ((clip || marker) && !p.markersLocked) canvas.style.cursor = "grab";
-        else if (clip || marker) canvas.style.cursor = "pointer";
-        else canvas.style.cursor = "crosshair";
+        if ((clip || marker) && !p.markersLocked) canvas.dataset.cursor = "grab";
+        else if (clip || marker) canvas.dataset.cursor = "pointer";
+        else canvas.dataset.cursor = "crosshair";
       }
       return;
     }
-    if (canvas) canvas.style.cursor = drag.mode === "clip" || drag.mode === "marker" ? "grabbing" : "crosshair";
+    if (canvas) canvas.dataset.cursor = drag.mode === "clip" || drag.mode === "marker" ? "grabbing" : "crosshair";
     const p = propsRef.current;
     const x = mouseX(e);
     if (drag.mode === "marker") {
@@ -593,7 +600,7 @@ export default function Timeline(props: Props) {
 
   return (
     <>
-      <div className="timeline-wrap" ref={wrapRef} style={{ height: props.height }}>
+      <div className="timeline-wrap" ref={wrapRef}>
         <canvas
           ref={canvasRef}
           onMouseDown={onMouseDown}

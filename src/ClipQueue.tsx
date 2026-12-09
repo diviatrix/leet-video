@@ -122,9 +122,7 @@ export default function ClipQueue(props: Props) {
               <span className="spacer" />
               <span className="render-status-pct">{pct}%</span>
             </div>
-            <div className="render-bar">
-              <div className="render-bar-fill" style={{ width: `${pct}%` }} />
-            </div>
+            <progress className="render-bar" value={pct} max={100} />
             <div className="render-status-times dim">
               {fmtHms(props.progress.seconds_done)} / {fmtHms(props.progress.duration)}
             </div>

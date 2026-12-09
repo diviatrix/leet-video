@@ -3,7 +3,7 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { api, convertFileSrc } from "./api";
-import Timeline, { trackCss } from "./Timeline";
+import Timeline from "./Timeline";
 import MarkerList from "./MarkerList";
 import ClipQueue from "./ClipQueue";
 import Settings from "./Settings";
@@ -305,7 +305,17 @@ export default function App() {
 
   useEffect(() => {
     localStorage.setItem("rightWidth", String(rightWidth));
+    document.documentElement.style.setProperty("--right-w", `${rightWidth}px`);
   }, [rightWidth]);
+
+  useEffect(() => {
+    if (!config) return;
+    const root = document.documentElement;
+    root.style.setProperty("--track-flags", config.timeline.color_flags);
+    root.style.setProperty("--track-apm", config.timeline.color_apm);
+    root.style.setProperty("--track-mic", config.timeline.color_mic);
+    root.style.setProperty("--track-dyn", config.timeline.color_dyn);
+  }, [config]);
 
   useEffect(() => {
     localStorage.setItem("showFlags", showFlags ? "1" : "0");
@@ -735,7 +745,7 @@ export default function App() {
                 checked={showFlags}
                 onChange={(e) => setShowFlags(e.target.checked)}
               />
-              <span style={{ color: trackCss(config.timeline.color_flags) }}>{t("app.flags")}</span>
+              <span className="track-key" data-track="flags">{t("app.flags")}</span>
             </label>
             <label>
               <input
@@ -743,7 +753,7 @@ export default function App() {
                 checked={showApm}
                 onChange={(e) => setShowApm(e.target.checked)}
               />
-              <span style={{ color: trackCss(config.timeline.color_apm) }}>{t("app.apm")}</span>
+              <span className="track-key" data-track="apm">{t("app.apm")}</span>
             </label>
             <label>
               <input
@@ -751,7 +761,7 @@ export default function App() {
                 checked={showMic}
                 onChange={(e) => setShowMic(e.target.checked)}
               />
-              <span style={{ color: trackCss(config.timeline.color_mic) }}>{t("app.mic")}</span>
+              <span className="track-key" data-track="mic">{t("app.mic")}</span>
             </label>
             <label>
               <input
@@ -759,7 +769,7 @@ export default function App() {
                 checked={showDynamic}
                 onChange={(e) => setShowDynamic(e.target.checked)}
               />
-              <span style={{ color: trackCss(config.timeline.color_dyn) }}>{t("app.dynamic")}</span>
+              <span className="track-key" data-track="dyn">{t("app.dynamic")}</span>
             </label>
             <button
               type="button"
@@ -828,7 +838,7 @@ export default function App() {
           />
         </div>
 
-        <div className="right" style={{ width: rightWidth }}>
+        <div className="right">
           <div
             className="sidebar-grip"
             title={t("app.grip_sidebar")}

@@ -9,6 +9,41 @@
   --accent: #3b82f6;
   --ok: #22c55e;
   --bad: #ef4444;
+  --text-hi: #ffffff;
+  --c-black: #000000;
+  --backdrop: rgba(0, 0, 0, 0.55);
+  --hover-bg: rgba(255, 255, 255, 0.08);
+  --notice-bg: #14331c;
+  --notice-fg: #4ade80;
+  --scroll-track: #26262e;
+  --scroll-thumb: #5a5a68;
+  --scroll-thumb-hover: #7a7a8a;
+  --panel-3: #1b2230;
+  --panel-4: #1d2637;
+  --border-2: #2a3446;
+  --divider: #232b3a;
+  --dim-hi: #9ca3af;
+  --right-w: 26.25rem;
+  --timeline-h: auto;
+  --thumb-w: 25%;
+  --thumb-left: 0;
+  --fs-1: 0.75rem;
+  --fs-2: 1rem;
+  --sp-1: 0.1875rem;
+  --sp-2: 0.375rem;
+  --sp-3: 0.5rem;
+  --sp-4: 0.75rem;
+  --sp-5: 1rem;
+  --r-1: 0.125rem;
+  --r-2: 0.3125rem;
+  --r-3: 0.5625rem;
+  --bw-1: 0.0625rem;
+  --bw-2: 0.125rem;
+
+  --track-flags: #ef4444;
+  --track-apm: #38bdf8;
+  --track-mic: #fb923c;
+  --track-dyn: #a78bfa;
 }
 
 * {
@@ -25,11 +60,11 @@ body,
 body {
   background: var(--bg);
   color: var(--text);
-  font: 13px/1.4 system-ui, sans-serif;
+  font: var(--fs-1)/1.4 system-ui, sans-serif;
 }
 
 .boot {
-  padding: 24px;
+  padding: var(--sp-5);
 }
 
 .app {
@@ -41,11 +76,11 @@ body {
 /* ------------------------------------------------------------- панели */
 .topbar {
   display: flex;
-  gap: 8px;
+  gap: var(--sp-3);
   align-items: center;
-  padding: 8px 12px;
+  padding: var(--sp-3) var(--sp-4);
   background: var(--panel);
-  border-bottom: 1px solid var(--border);
+  border-bottom: var(--bw-1) solid var(--border);
 }
 
 .spacer {
@@ -63,32 +98,32 @@ body {
 }
 
 .notice {
-  padding: 6px 12px;
-  background: #14331c;
-  color: #4ade80;
+  padding: var(--sp-2) var(--sp-4);
+  background: var(--notice-bg);
+  color: var(--notice-fg);
   cursor: pointer;
 }
 
 .modal-close {
   position: absolute;
-  top: 10px;
-  right: 12px;
+  top: var(--sp-4);
+  right: var(--sp-4);
   background: none;
   border: none;
-  color: #9ca3af;
-  font-size: 16px;
+  color: var(--dim-hi);
+  font-size: var(--fs-2);
   cursor: pointer;
-  padding: 2px 6px;
+  padding: var(--sp-1) var(--sp-2);
 }
 
 .modal-close:hover {
-  color: #ffffff;
+  color: var(--text-hi);
 }
 
 .model-picker {
   position: relative;
   flex: 1;
-  min-width: 280px;
+  min-width: 17.5rem;
 }
 
 .model-picker input {
@@ -100,14 +135,14 @@ body {
   z-index: 20;
   left: 0;
   top: 100%;
-  margin-top: 4px;
+  margin-top: var(--sp-2);
   width: max-content;
-  min-width: 420px;
-  max-width: 640px;
+  min-width: 26.25rem;
+  max-width: 40rem;
   background: var(--panel);
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  max-height: 280px;
+  border: var(--bw-1) solid var(--border);
+  border-radius: var(--r-3);
+  max-height: 17.5rem;
   overflow: auto;
   display: flex;
   flex-direction: column;
@@ -117,25 +152,25 @@ body {
   position: sticky;
   top: 0;
   background: var(--panel);
-  margin: 6px;
+  margin: var(--sp-2);
 }
 
 .model-picker-item {
   display: flex;
-  gap: 10px;
+  gap: var(--sp-4);
   align-items: baseline;
   text-align: left;
   background: none;
   border: none;
   color: inherit;
-  padding: 6px 10px;
+  padding: var(--sp-2) var(--sp-4);
   cursor: pointer;
   width: 100%;
 }
 
 .model-picker-item:hover,
-.model-picker-item.active {
-  background: rgba(255, 255, 255, 0.08);
+.model-picker-item[data-active] {
+  background: var(--hover-bg);
 }
 
 .model-picker-id {
@@ -153,9 +188,9 @@ body {
 
 .model-picker-price {
   margin-left: auto;
-  padding-left: 12px;
+  padding-left: var(--sp-4);
   white-space: nowrap;
-  color: #9ca3af;
+  color: var(--dim-hi);
 }
 
 .main {
@@ -177,66 +212,68 @@ body {
   flex: 1 1 0;
   min-height: 0;
   width: 100%;
-  background: #000;
+  background: var(--c-black);
   object-fit: contain;
   cursor: pointer;
 }
 
 .transport {
   display: flex;
-  gap: 8px;
+  gap: var(--sp-3);
   align-items: center;
-  padding: 8px 12px;
+  padding: var(--sp-3) var(--sp-4);
   background: var(--panel-2);
-  border-top: 1px solid var(--border);
+  border-top: var(--bw-1) solid var(--border);
   flex-wrap: wrap;
 }
 
 .right {
-  width: 420px;
+  width: var(--right-w);
   position: relative;
   display: flex;
   flex-direction: column;
-  border-left: 1px solid var(--border);
+  border-left: var(--bw-1) solid var(--border);
   min-height: 0;
 }
 
 /* вертикальный хват ширины правого сайдбара (как хват высоты таймлайна) */
 .sidebar-grip {
   position: absolute;
-  left: -4px;
+  left: -var(--sp-2);
   top: 0;
   bottom: 0;
-  width: 8px;
+  width: var(--sp-3);
   cursor: col-resize;
   z-index: 6;
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: center;
+  padding: var(--sp-5) 0;
   touch-action: none;
 }
 
 .grip-bar-v {
-  width: 3px;
-  height: 42px;
-  border-radius: 2px;
+  width: var(--sp-1);
+  height: 2.625rem;
+  border-radius: var(--r-1);
   background: var(--dim);
 }
 
 .sidebar-grip:hover .grip-bar-v {
-  background: #fff;
+  background: var(--text-hi);
 }
 
 /* ------------------------------------------------------------- таймлайн */
 .timeline-grip {
-  flex: 0 0 12px;
+  flex: 0 0 var(--sp-4);
   cursor: row-resize;
   touch-action: none;
   background: var(--panel-2);
-  border-top: 1px solid var(--border);
+  border-top: var(--bw-1) solid var(--border);
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: center;
+  padding: var(--sp-5) 0;
 }
 
 .timeline-grip:hover,
@@ -245,36 +282,36 @@ body {
 }
 
 .grip-bar {
-  width: 42px;
-  height: 3px;
-  border-radius: 2px;
+  width: 2.625rem;
+  height: var(--sp-1);
+  border-radius: var(--r-1);
   background: var(--dim);
 }
 
 .timeline-grip:hover .grip-bar {
-  background: #fff;
+  background: var(--text-hi);
 }
 
 .timeline-wrap {
   flex: 0 0 auto;
+  height: var(--timeline-h);
   position: relative;
-  border-top: 1px solid var(--border);
+  border-top: var(--bw-1) solid var(--border);
 }
 
 .timeline-wrap canvas {
   width: 100%;
   height: 100%;
   display: block;
-  cursor: crosshair;
 }
 
 /* скроллбар видимого окна таймлайна */
 .timeline-scrollbar {
   position: relative;
-  height: 10px;
-  margin: 2px 6px 4px;
-  border-radius: 5px;
-  background: #26262e;
+  height: var(--sp-4);
+  margin: var(--sp-1) var(--sp-2) var(--sp-2);
+  border-radius: var(--r-2);
+  background: var(--scroll-track);
   cursor: pointer;
   touch-action: none;
 }
@@ -282,15 +319,16 @@ body {
 .timeline-scrollbar-thumb {
   position: absolute;
   top: 0;
-  left: 0;
+  left: var(--thumb-left);
+  width: var(--thumb-w);
   height: 100%;
-  border-radius: 5px;
-  background: #5a5a68;
+  border-radius: var(--r-2);
+  background: var(--scroll-thumb);
   cursor: grab;
 }
 
 .timeline-scrollbar-thumb:hover {
-  background: #7a7a8a;
+  background: var(--scroll-thumb-hover);
 }
 
 /* ------------------------------------------------------------- списки */
@@ -299,17 +337,17 @@ body {
   flex-direction: column;
   min-height: 0;
   flex: 1;
-  border-bottom: 1px solid var(--border);
+  border-bottom: var(--bw-1) solid var(--border);
 }
 
 .panel-head {
   display: flex;
-  gap: 8px;
+  gap: var(--sp-3);
   align-items: center;
   justify-content: space-between;
-  padding: 8px 12px;
+  padding: var(--sp-3) var(--sp-4);
   background: var(--panel);
-  border-bottom: 1px solid var(--border);
+  border-bottom: var(--bw-1) solid var(--border);
 }
 
 .panel-body {
@@ -318,20 +356,20 @@ body {
 }
 
 .pad {
-  padding: 12px;
+  padding: var(--sp-4);
 }
 
 .row {
   display: flex;
-  gap: 6px;
+  gap: var(--sp-2);
   align-items: center;
-  padding: 6px 12px;
-  border-bottom: 1px solid var(--border);
+  padding: var(--sp-2) var(--sp-4);
+  border-bottom: var(--bw-1) solid var(--border);
   flex-wrap: wrap;
 }
 
 .row.selected {
-  background: #1d2637;
+  background: var(--panel-4);
 }
 
 .row.unknown {
@@ -343,28 +381,28 @@ body {
 }
 
 .marker-row .emoji {
-  font-size: 16px;
-  width: 22px;
+  font-size: var(--fs-2);
+  width: 1.375rem;
   text-align: center;
 }
 
 .crop-row {
   display: flex;
-  gap: 8px;
+  gap: var(--sp-3);
   align-items: center;
   width: 100%;
-  padding-left: 28px;
+  padding-left: var(--sp-5);
   color: var(--dim);
 }
 
 .crop-row label {
   display: flex;
-  gap: 3px;
+  gap: var(--sp-1);
   align-items: center;
 }
 
 .crop-row input[type="number"] {
-  width: 62px;
+  width: 3.875rem;
 }
 
 /* ------------------------------------------------------------- инпуты */
@@ -373,16 +411,16 @@ select,
 button {
   background: var(--panel-2);
   color: var(--text);
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  padding: 5px 8px;
+  border: var(--bw-1) solid var(--border);
+  border-radius: var(--r-2);
+  padding: var(--sp-2) var(--sp-3);
   font: inherit;
 }
 
 input:focus,
 select:focus,
 button:focus {
-  outline: 1px solid var(--accent);
+  outline: var(--bw-1) solid var(--accent);
 }
 
 button {
@@ -401,7 +439,7 @@ button:disabled {
 button.primary {
   background: var(--accent);
   border-color: var(--accent);
-  color: #fff;
+  color: var(--text-hi);
 }
 
 button.recording {
@@ -416,36 +454,36 @@ button.rec {
 }
 
 .icon-btn {
-  padding: 3px 7px;
+  padding: var(--sp-1) var(--sp-3);
 }
 
 .icon-btn-lg {
-  padding: 5px 9px;
+  padding: var(--sp-2) var(--sp-3);
   display: inline-flex;
   align-items: center;
 }
 
 .time-input {
-  width: 96px;
+  width: 6rem;
   font-variant-numeric: tabular-nums;
 }
 
 .time-input.small {
-  width: 82px;
+  width: 5rem;
 }
 
 .name-input {
-  width: 110px;
+  width: 7.5rem;
 }
 
 .emoji-input {
-  width: 42px;
+  width: 2.625rem;
   text-align: center;
 }
 
 .note-input {
   flex: 1;
-  min-width: 80px;
+  min-width: 5rem;
 }
 
 .time {
@@ -462,53 +500,55 @@ button.rec {
 
 .bad {
   color: var(--bad);
-  padding: 6px 12px;
+  padding: var(--sp-2) var(--sp-4);
 }
 
 /* ------------------------------------------------------------- модалка */
 .modal-backdrop {
   position: fixed;
   inset: 0;
-  background: rgba(0, 0, 0, 0.55);
+  background: var(--backdrop);
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: center;
+  padding: var(--sp-5) 0;
   z-index: 10;
 }
 
 .modal {
   position: relative;
   background: var(--panel);
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  width: min(1100px, 94vw);
+  border: var(--bw-1) solid var(--border);
+  border-radius: var(--r-3);
+  width: min(68.75rem, 94vw);
+  padding: var(--sp-4);
   max-height: 90vh;
   overflow: auto;
-  padding: 16px 20px;
+  padding: var(--sp-5) var(--sp-5);
 }
 
 .modal h2 {
-  margin: 0 0 12px;
+  margin: 0 0 var(--sp-3);
 }
 
 .modal h3 {
-  margin: 16px 0 8px;
+  margin: var(--sp-3) 0 var(--sp-2);
   display: flex;
-  gap: 8px;
+  gap: var(--sp-3);
   align-items: center;
 }
 
 .form-row {
   display: flex;
-  gap: 10px;
+  gap: var(--sp-4);
   align-items: center;
   flex-wrap: wrap;
-  margin-bottom: 8px;
+  margin-bottom: var(--sp-3);
 }
 
 .form-row label {
   display: flex;
-  gap: 5px;
+  gap: var(--sp-2);
   align-items: center;
   color: var(--dim);
 }
@@ -517,13 +557,13 @@ button.rec {
 .form-col {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: var(--sp-4);
 }
 
 .field {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: var(--sp-2);
 }
 
 .field-label {
@@ -532,18 +572,18 @@ button.rec {
 
 .field-row {
   display: flex;
-  gap: 16px;
+  gap: var(--sp-5);
   flex-wrap: wrap;
 }
 
 .field-row > .field {
   flex: 1;
-  min-width: 160px;
+  min-width: 10rem;
 }
 
 .radio-field {
   display: inline-flex;
-  gap: 5px;
+  gap: var(--sp-2);
   align-items: center;
   cursor: pointer;
 }
@@ -553,64 +593,64 @@ button.rec {
   flex-direction: row;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: var(--sp-2);
 }
 
 .number-input {
-  width: 72px;
+  width: 4.5rem;
 }
 
 .color-grid {
   display: flex;
-  gap: 14px;
+  gap: var(--sp-4);
   flex-wrap: wrap;
 }
 
 .color-field {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--sp-2);
   cursor: pointer;
 }
 
 .color-field input[type="color"] {
-  width: 36px;
-  height: 22px;
+  width: 2.25rem;
+  height: 1.375rem;
   padding: 0;
-  border: 1px solid var(--border);
-  border-radius: 4px;
+  border: var(--bw-1) solid var(--border);
+  border-radius: var(--r-2);
   background: none;
   cursor: pointer;
 }
 
 .heat-style-select {
-  padding: 1px 4px;
-  font-size: 12px;
+  padding: var(--sp-1) var(--sp-2);
+  font-size: var(--fs-1);
 }
 
 .modal-actions {
   display: flex;
-  gap: 8px;
+  gap: var(--sp-3);
   justify-content: flex-end;
-  margin-top: 16px;
+  margin-top: var(--sp-3);
 }
 
 /* ------------------------------------------------------------- прогресс */
 .render-status {
-  margin: 8px 10px 10px;
-  padding: 8px 10px;
+  margin: var(--sp-3) var(--sp-4) var(--sp-4);
+  padding: var(--sp-3) var(--sp-4);
   background: var(--panel-2);
-  border: 1px solid var(--border);
-  border-radius: 6px;
+  border: var(--bw-1) solid var(--border);
+  border-radius: var(--r-2);
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: var(--sp-2);
 }
 
 .render-status-head {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--sp-3);
   min-width: 0;
 }
 
@@ -631,63 +671,71 @@ button.rec {
 }
 
 .render-bar {
-  height: 8px;
-  background: var(--panel);
-  border: 1px solid var(--border);
-  border-radius: 4px;
+  appearance: none;
+  -webkit-appearance: none;
+  width: 100%;
+  height: var(--sp-3);
+  border: var(--bw-1) solid var(--border);
+  border-radius: var(--r-2);
   overflow: hidden;
 }
 
-.render-bar-fill {
-  height: 100%;
+.render-bar::-webkit-progress-bar {
+  background: var(--panel);
+}
+
+.render-bar::-webkit-progress-value {
   background: var(--accent);
-  transition: width 0.15s;
+}
+
+.render-bar::-moz-progress-bar {
+  background: var(--accent);
 }
 
 .report {
-  padding: 8px 12px;
+  padding: var(--sp-3) var(--sp-4);
 }
 
 /* ------------------------------------------- индикация трекинга (рамка окна) */
 /* Зелёная рамка вокруг окна, пока идёт запись в JSON (сессия OBS).
    outline не влияет на layout и рисуется поверх содержимого. */
 .app.tracking {
-  outline: 3px solid var(--ok);
-  outline-offset: -3px;
+  outline: var(--bw-2) solid var(--ok);
+  outline-offset: calc(-1 * var(--bw-2));
 }
 
 /* ------------------------------------------------------------- вкладки настроек */
 .tabs {
   display: flex;
-  gap: 4px;
-  margin: 0 0 12px;
-  border-bottom: 1px solid var(--border);
+  gap: var(--sp-2);
+  margin: 0 0 var(--sp-3);
+  border-bottom: var(--bw-1) solid var(--border);
 }
 
 .tab {
   background: none;
   border: none;
-  border-bottom: 2px solid transparent;
+  border-bottom: var(--bw-2) solid transparent;
   color: var(--dim);
-  padding: 6px 12px;
+  padding: var(--sp-2) var(--sp-4);
   cursor: pointer;
 }
 
-.tab.active {
+.tab[data-active] {
   color: var(--text);
   border-bottom-color: var(--accent);
 }
 
 .modal h4 {
-  margin: 14px 0 4px;
-  font-size: 13px;
+  margin: var(--sp-3) 0 var(--sp-2);
+  font-size: var(--fs-1);
 }
 
 /* тумблеры (Тогглы Мышь/Клавиатура) */
 .switch {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--sp-3);
   cursor: pointer;
   color: var(--text);
 }
@@ -699,9 +747,9 @@ button.rec {
 }
 
 .switch-track {
-  width: 34px;
-  height: 18px;
-  border-radius: 9px;
+  width: 2.25rem;
+  height: var(--sp-5);
+  border-radius: var(--r-3);
   background: var(--border);
   position: relative;
   transition: background 0.15s;
@@ -710,10 +758,10 @@ button.rec {
 .switch-track::after {
   content: "";
   position: absolute;
-  top: 2px;
-  left: 2px;
-  width: 14px;
-  height: 14px;
+  top: var(--sp-1);
+  left: var(--sp-1);
+  width: var(--sp-4);
+  height: var(--sp-4);
   border-radius: 50%;
   background: var(--dim);
   transition: transform 0.15s, background 0.15s;
@@ -724,20 +772,20 @@ button.rec {
 }
 
 .switch input:checked + .switch-track::after {
-  transform: translateX(16px);
-  background: #fff;
+  transform: translateX(1rem);
+  background: var(--text-hi);
 }
 
 /* таблица исключённых приложений */
 .app-table {
   border-collapse: collapse;
-  margin: 4px 0 8px;
-  min-width: 260px;
+  margin: var(--sp-2) 0 var(--sp-3);
+  min-width: 17.5rem;
 }
 
 .app-table td {
-  padding: 3px 8px 3px 0;
-  border-bottom: 1px solid var(--border);
+  padding: var(--sp-1) var(--sp-3) var(--sp-1) 0;
+  border-bottom: var(--bw-1) solid var(--border);
 }
 
 .app-table .cell-btn {
@@ -746,25 +794,25 @@ button.rec {
 
 /* ------------------------------------------- экранная клавиатура APM (104 клавиши) */
 .modal-kb {
-  width: min(1040px, 94vw);
+  width: min(68.75rem, 94vw);
 }
 
 .kb-toolbar {
   display: flex;
-  gap: 10px;
+  gap: var(--sp-4);
   align-items: center;
-  margin-bottom: 10px;
+  margin-bottom: var(--sp-4);
   flex-wrap: wrap;
 }
 
 .kb {
-  --kb-u: 36px;
-  --kb-gap: 4px;
+  --kb-u: 2.25rem;
+  --kb-gap: 0.25rem;
   display: flex;
   flex-direction: column;
   gap: var(--kb-gap);
   overflow-x: auto;
-  padding-bottom: 6px;
+  padding-bottom: var(--sp-2);
 }
 
 .kb-row {
@@ -784,11 +832,11 @@ button.rec {
 .key {
   flex: none;
   padding: 0;
-  border-radius: 5px;
-  border: 1px solid var(--border);
+  border-radius: var(--r-2);
+  border: var(--bw-1) solid var(--border);
   background: var(--panel-2);
   color: var(--dim);
-  font-size: 11px;
+  font-size: var(--fs-1);
   cursor: pointer;
   overflow: hidden;
 }
@@ -801,74 +849,124 @@ button.rec {
 .key-on {
   background: var(--accent);
   border-color: var(--accent);
-  color: #fff;
+  color: var(--text-hi);
 }
 
 /* тогглы отображения таймлайна (Флаги, APM) */
 .timeline-toggles {
   display: flex;
-  gap: 12px;
+  gap: var(--sp-4);
   align-items: center;
-  padding: 2px 12px 4px;
+  padding: var(--sp-1) var(--sp-4) var(--sp-2);
   background: var(--panel-2);
-  border-top: 1px solid var(--border);
+  border-top: var(--bw-1) solid var(--border);
 }
 
 .timeline-toggles label {
   display: inline-flex;
-  gap: 4px;
+  gap: var(--sp-2);
   align-items: center;
   cursor: pointer;
 }
 
 .cmd-row {
   display: flex;
-  gap: 8px;
+  gap: var(--sp-3);
   align-items: center;
-  margin: 4px 0;
+  margin: var(--sp-2) 0;
 }
 
 .cmd-row code {
   background: var(--panel-2);
-  border: 1px solid var(--border);
-  border-radius: 4px;
-  padding: 3px 8px;
+  border: var(--bw-1) solid var(--border);
+  border-radius: var(--r-2);
+  padding: var(--sp-1) var(--sp-3);
   user-select: all;
 }
 
 .mic-meter {
+  appearance: none;
+  -webkit-appearance: none;
   flex: 1;
-  height: 10px;
-  min-width: 120px;
-  background: #1b2230;
-  border: 1px solid #2a3446;
-  border-radius: 5px;
+  height: var(--sp-4);
+  min-width: 7.5rem;
+  border: var(--bw-1) solid var(--border-2);
+  border-radius: var(--r-2);
   overflow: hidden;
 }
 
-.mic-meter-fill {
-  height: 100%;
-  background: #fb923c;
+.mic-meter::-webkit-meter-bar {
+  background: var(--panel-3);
+  border-radius: var(--r-2);
+}
+
+.mic-meter::-webkit-meter-optimum-value {
+  background: var(--track-mic);
+}
+
+.mic-meter::-moz-meter-bar {
+  background: var(--track-mic);
 }
 
 .video-dynamic {
-  border-bottom: 1px solid #232b3a;
-  padding-bottom: 8px;
-  margin-bottom: 8px;
+  border-bottom: var(--bw-1) solid var(--divider);
+  padding-bottom: var(--sp-3);
+  margin-bottom: var(--sp-3);
 }
 
 .progress-bar {
-  height: 10px;
-  background: #1b2230;
-  border: 1px solid #2a3446;
-  border-radius: 5px;
+  appearance: none;
+  -webkit-appearance: none;
+  width: 100%;
+  height: var(--sp-4);
+  border: var(--bw-1) solid var(--border-2);
+  border-radius: var(--r-2);
   overflow: hidden;
-  margin: 6px 0;
+  margin: var(--sp-2) 0;
 }
 
-.progress-bar-fill {
-  height: 100%;
-  background: #a78bfa;
+.progress-bar::-webkit-progress-bar {
+  background: var(--panel-3);
+}
+
+.progress-bar::-webkit-progress-value {
+  background: var(--track-dyn);
+}
+
+.progress-bar::-moz-progress-bar {
+  background: var(--track-dyn);
+}
+
+[data-cursor="grab"] {
+  cursor: grab;
+}
+
+[data-cursor="grabbing"] {
+  cursor: grabbing;
+}
+
+[data-cursor="pointer"] {
+  cursor: pointer;
+}
+
+[data-cursor="crosshair"] {
+  cursor: crosshair;
+}
+
+.track-key[data-track="flags"] {
+  color: var(--track-flags);
+}
+
+.track-key[data-track="apm"] {
+  color: var(--track-apm);
+}
+
+.track-key[data-track="mic"] {
+  color: var(--track-mic);
+}
+
+.track-key[data-track="dyn"] {
+  color: var(--track-dyn);
 }
 
 .mark-ok {
@@ -877,4 +975,16 @@ button.rec {
 
 .mark-bad {
   color: var(--bad);
+}
+
+.modal-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
+.modal[data-fill] {
+  display: flex;
+  flex-direction: column;
+  height: min(52rem, 90vh);
 }

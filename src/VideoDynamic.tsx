@@ -32,9 +32,7 @@ export default function VideoDynamic({
       <p className="dim">{t("dynamic.subtitle")}</p>
       {processing ? (
         <>
-          <div className="progress-bar">
-            <div className="progress-bar-fill" style={{ width: `${pct}%` }} />
-          </div>
+          <progress className="progress-bar" value={pct} max={100} />
           <div className="form-row">
             <span className="dim">
               {t("dynamic.processing", pct)} · {stageLabel}
