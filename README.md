@@ -5,13 +5,13 @@
 **A lightweight OBS Studio companion for marking moments and cutting highlights in minutes.**
 
 [![Release](https://img.shields.io/github/v/release/diviatrix/stream-tracker?style=flat-square)](https://github.com/diviatrix/stream-tracker/releases)
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg?style=flat-square)](LICENSE)
+[![License: PolyForm Noncommercial](https://img.shields.io/badge/License-PolyForm%20Noncommercial-orange.svg?style=flat-square)](LICENSE)
 [![Platform](https://img.shields.io/badge/Platform-Windows%20%7C%20Linux-lightgrey?style=flat-square)](#installation)
 [![OBS Studio](https://img.shields.io/badge/OBS%20Studio-28%2B-302E31?style=flat-square&logo=obsstudio&logoColor=white)](https://obsproject.com/)
 
 ---
 
-**Turn your VOD into a highlight reel without scrubbing through hours of footage.** 
+**Turn your VOD into a highlight reel without scrubbing through hours of footage.**
 </div>
 
 Stream Tracker connects to OBS Studio and builds a timeline of your stream or recording, bringing together hotkey markers and optional activity heatmaps.
@@ -19,7 +19,7 @@ Stream Tracker connects to OBS Studio and builds a timeline of your stream or re
 - **Find the action** — Optional mouse/keyboard, microphone, and video-dynamics heatmaps make active moments easy to spot.
 - **Cut your highlights** — Choose the moments you want, add them to the render queue, and export your clips together.
 
-<img width="1346" height="998" alt="image" src="https://github.com/user-attachments/assets/a875dec7-807f-4daf-98fd-a78d0f83b9b1" />
+<img width="1346" height="998" alt="image" src="https://github.com/user-attachments/assets/a875dec7-807f-4daf-98fd-a78d0f-ac7c0?" />
 
 ---
 
@@ -27,7 +27,7 @@ Stream Tracker connects to OBS Studio and builds a timeline of your stream or re
 
 - **Automatic OBS Sync** — Tracking starts and stops automatically with your OBS stream or recording. Timestamps stay aligned with the video file, even across recording pauses.
 - **In-Game Flag Hotkeys** — Drop customizable markers (`💀` kill, `😂` funny, etc.) directly from your game without alt-tabbing.
-- **Activity Heatmap (Optional)** — Visualize high-intensity moments on the timeline based on mouse and keyboard APM. Supports FPS/MOBA presets, custom key sets, and app exclusions (e.g., Discord).
+- **Activity Heatmap (Optional)** — Visualize high-intensity moments on the timeline based on mouse and keyboard APM. Supports FPS/MOBA presets, custom key sets, and app exclusions (e.g., Discor[...]
 - **Microphone Heatmap (Optional)** — A separate heatmap lane shows how loud each moment was. Choose any microphone from your system; when disabled, it is not monitored.
 - **Video Dynamic Heatmap** — See visual changes across your video at a glance. Keyframes are analyzed to highlight dynamic moments and distinguish them from static stretches.
 - **Fast Highlight Clipper** — Set in/out points (or snap around a marker), crop the frame if needed, and batch-render clips from 1000 kbps up to source bitrate.
@@ -43,7 +43,7 @@ Download the latest build for your platform from the [**Releases**](https://gith
 | **Windows** | `stream-tracker-*-windows-x86_64-nsis.tar.gz` | Extract and run `…-setup.exe` |
 | **Linux (Universal)** | `stream-tracker-*-linux-x86_64-appimage.tar.gz` | Extract and run the `.AppImage` |
 | **Debian / Ubuntu** | `stream-tracker-*-linux-x86_64-deb.tar.gz` | `sudo apt install ./stream-tracker_*.deb` |
-| **Arch / CachyOS / Manjaro** | `stream-tracker-*-linux-x86_64-pacman.tar.gz` | Extract and run `./install.sh` (`./install.sh remove` to uninstall) |
+| **Arch / CachyOS / Manjaro** | `stream-tracker-*-linux-x86_64-pacman.tar.gz` | Extract and run `./install.sh` (`.AppImage` remove` to remove) |
 
 ### Prerequisites
 
@@ -53,6 +53,7 @@ Download the latest build for your platform from the [**Releases**](https://gith
 | OS | Install Command |
 | :--- | :--- |
 | **Windows** | `winget install Gyan.FFmpeg` |
+| **Debian / Ubuntu** | `sudo apt install ffmpeg` |
 | **Debian / Ubuntu** | `sudo apt install ffmpeg` |
 | **Arch / CachyOS / Manjaro** | `sudo pacman -S ffmpeg` |
 
@@ -92,4 +93,5 @@ All options are available in the in-app **Settings** menu:
 
 - **Building from source:** See [docs/build.md](docs/build.md).
 - **Documentation:** Architecture, JSON schemas, and behavior specs are in [`docs/`](docs/README.md).
-- **License:** Distributed under the [MIT License](LICENSE).
+- **License:** Distributed under the [PolyForm Noncommercial License 1.0.0](LICENSE). Commercial use requires explicit written permission from the creator.
+
