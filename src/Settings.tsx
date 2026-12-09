@@ -58,7 +58,7 @@ interface Props {
 
 export default function Settings({ t, config, onClose }: Props) {
   const [draft, setDraft] = useState<Config>(() => JSON.parse(JSON.stringify(config)));
-  const [tab, setTab] = useState<"general" | "apm" | "mic" | "dynamic" | "timeline">("general");
+  const [tab, setTab] = useState<"general" | "flags" | "apm" | "mic" | "dynamic" | "timeline">("general");
   const [deps, setDeps] = useState<DepsStatus | null>(null);
   const [depsBusy, setDepsBusy] = useState(false);
   const [depsInstalled, setDepsInstalled] = useState<string | null>(null);
@@ -126,6 +126,23 @@ export default function Settings({ t, config, onClose }: Props) {
       ],
     }));
 
+  const importFlags = async () => {
+    try {
+      const set = await api.importFlags();
+      if (set) setDraft((d) => ({ ...d, flags: set.flags }));
+    } catch (e) {
+      setError(String(e));
+    }
+  };
+
+  const exportFlags = async () => {
+    try {
+      await api.exportFlags(draft.flags);
+    } catch (e) {
+      setError(String(e));
+    }
+  };
+
   const save = async () => {
     const ids = new Set<string>();
     for (const f of draft.flags) {
@@ -163,6 +180,9 @@ export default function Settings({ t, config, onClose }: Props) {
             onClick={() => setTab("general")}
           >
             {t("settings.tab_general")}
+          </button>
+          <button className={tab === "flags" ? "tab active" : "tab"} onClick={() => setTab("flags")}>
+            {t("settings.tab_flags")}
           </button>
           <button className={tab === "apm" ? "tab active" : "tab"} onClick={() => setTab("apm")}>
             {t("settings.tab_apm")}
@@ -215,38 +235,6 @@ export default function Settings({ t, config, onClose }: Props) {
                   />
                 </label>
               </div>
-            </section>
-
-            <section>
-              <h3>
-                {t("settings.flags")} <button onClick={addFlag}>{t("settings.add_flag")}</button>
-              </h3>
-              {draft.flags.map((f) => (
-                <div className="form-row" key={f.id}>
-                  <input
-                    className="emoji-input"
-                    value={f.emoji}
-                    onChange={(e) => patchFlag(f.id, { emoji: e.target.value })}
-                  />
-                  <input
-                    value={f.name}
-                    onChange={(e) => patchFlag(f.id, { name: e.target.value })}
-                  />
-                  <button
-                    className={capturing === f.id ? "recording" : ""}
-                    onClick={() => setCapturing(capturing === f.id ? null : f.id)}
-                  >
-                    {capturing === f.id ? t("settings.capture_hotkey") : f.hotkey || t("settings.assign_hotkey")}
-                  </button>
-                  <button
-                    className="icon-btn"
-                    title={t("settings.delete_flag")}
-                    onClick={() => setDraft((d) => ({ ...d, flags: d.flags.filter((x) => x.id !== f.id) }))}
-                  >
-                    ✕
-                  </button>
-                </div>
-              ))}
             </section>
 
             <section>
@@ -408,6 +396,42 @@ export default function Settings({ t, config, onClose }: Props) {
               {depsError && <div className="bad">{t("help.install_failed", depsError)}</div>}
             </section>
           </>
+        )}
+
+        {tab === "flags" && (
+          <section>
+            <h3>
+              {t("settings.flags")} <button onClick={addFlag}>{t("settings.add_flag")}</button>{" "}
+              <button onClick={() => void importFlags()}>{t("settings.import_flags")}</button>{" "}
+              <button onClick={() => void exportFlags()}>{t("settings.export_flags")}</button>
+            </h3>
+            {draft.flags.map((f) => (
+              <div className="form-row" key={f.id}>
+                <input
+                  className="emoji-input"
+                  value={f.emoji}
+                  onChange={(e) => patchFlag(f.id, { emoji: e.target.value })}
+                />
+                <input
+                  value={f.name}
+                  onChange={(e) => patchFlag(f.id, { name: e.target.value })}
+                />
+                <button
+                  className={capturing === f.id ? "recording" : ""}
+                  onClick={() => setCapturing(capturing === f.id ? null : f.id)}
+                >
+                  {capturing === f.id ? t("settings.capture_hotkey") : f.hotkey || t("settings.assign_hotkey")}
+                </button>
+                <button
+                  className="icon-btn"
+                  title={t("settings.delete_flag")}
+                  onClick={() => setDraft((d) => ({ ...d, flags: d.flags.filter((x) => x.id !== f.id) }))}
+                >
+                  ✕
+                </button>
+              </div>
+            ))}
+          </section>
         )}
 
         {tab === "apm" && (

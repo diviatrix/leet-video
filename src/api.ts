@@ -7,6 +7,8 @@ import type {
   Config,
   DepsStatus,
   DynamicStatus,
+  FlagDef,
+  FlagSetFile,
   ProjectDto,
   RenderProgress,
   RenderReport,
@@ -20,6 +22,8 @@ export const api = {
   pickFile: (kind: "video" | "json") => invoke<string | null>("pick_file", { kind }),
   pickFolder: () => invoke<string | null>("pick_folder"),
   openFolder: (path: string) => invoke<void>("open_folder", { path }),
+  importFlags: () => invoke<FlagSetFile | null>("import_flags"),
+  exportFlags: (flags: FlagDef[]) => invoke<string | null>("export_flags", { flags }),
   loadProject: (path: string) => invoke<ProjectDto>("load_project", { path }),
   loadTimeline: (path: string) => invoke<Timeline | null>("load_timeline_file", { path }),
   saveTimeline: (path: string, timeline: Timeline, knownMarkerIds: string[]) =>

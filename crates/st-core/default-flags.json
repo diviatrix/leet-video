@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "flags": [
+    { "id": "mark", "name": "Mark", "emoji": "🚩", "hotkey": "Ctrl+Alt+1" },
+    { "id": "highlight", "name": "Highlight", "emoji": "⭐", "hotkey": "Ctrl+Alt+2" },
+    { "id": "funny", "name": "Funny", "emoji": "😂", "hotkey": "Ctrl+Alt+3" },
+    { "id": "fail", "name": "Fail", "emoji": "💀", "hotkey": "Ctrl+Alt+4" }
+  ]
+}

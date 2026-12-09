@@ -13,7 +13,8 @@ use uuid::Uuid;
 
 use st_core::{
     self, config_path, load_or_create_config, resolve_project_files, save_json,
-    save_timeline_merged, tracker_dir, video_stem, Clip, ClipsFile, Config, Timeline,
+    save_timeline_merged, tracker_dir, video_stem, Clip, ClipsFile, Config, FlagDef, FlagSetFile,
+    Timeline,
 };
 // tool_command: child processes never flash a console window on Windows.
 use st_export::{clip_output_name, render_queue, unique_output_path, RenderJob, RenderProgress};
@@ -95,6 +96,40 @@ async fn pick_folder() -> Result<Option<String>, String> {
         .pick_folder()
         .await
         .map(|f| f.path().to_string_lossy().into_owned()))
+}
+
+#[tauri::command]
+async fn import_flags() -> Result<Option<FlagSetFile>, String> {
+    let Some(file) = rfd::AsyncFileDialog::new()
+        .set_title("Import flags")
+        .add_filter("Stream Tracker flag set", &["json"])
+        .pick_file()
+        .await
+    else {
+        return Ok(None);
+    };
+    let text = std::fs::read_to_string(file.path()).map_err(|e| e.to_string())?;
+    let set: FlagSetFile = serde_json::from_str(&text).map_err(|e| e.to_string())?;
+    set.validate()?;
+    Ok(Some(set))
+}
+
+#[tauri::command]
+async fn export_flags(flags: Vec<FlagDef>) -> Result<Option<String>, String> {
+    let set = FlagSetFile::from_flags(flags);
+    set.validate()?;
+    let text = serde_json::to_string_pretty(&set).map_err(|e| e.to_string())?;
+    let Some(file) = rfd::AsyncFileDialog::new()
+        .set_title("Export flags")
+        .set_file_name("flags.json")
+        .add_filter("Stream Tracker flag set", &["json"])
+        .save_file()
+        .await
+    else {
+        return Ok(None);
+    };
+    std::fs::write(file.path(), text).map_err(|e| e.to_string())?;
+    Ok(Some(file.path().to_string_lossy().into_owned()))
 }
 
 #[tauri::command]
@@ -771,16 +806,11 @@ pub fn run() {
                     if hide_to_tray {
                         api.prevent_close();
                         let _ = window.hide();
-                        // Let the UI pause video playback while hidden.
                         let _ = window.emit("app-hidden", ());
                     }
-                    // else: fall through — closing the last window exits the app
                 }
-                WindowEvent::Resized(_) => {
-                    if window.is_minimized().unwrap_or(false) {
-                        // Let the UI pause video playback while minimized.
-                        let _ = window.emit("app-hidden", ());
-                    }
+                WindowEvent::Resized(_) if window.is_minimized().unwrap_or(false) => {
+                    let _ = window.emit("app-hidden", ());
                 }
                 _ => {}
             })
@@ -789,6 +819,8 @@ pub fn run() {
                 save_config,
                 pick_file,
                 pick_folder,
+                import_flags,
+                export_flags,
                 open_folder,
                 load_project,
                 save_timeline_file,

@@ -343,9 +343,7 @@ pub async fn analyze(
         String::new()
     };
     decode_args.push("-vf".to_string());
-    decode_args.push(format!(
-        "{select}scale={ow}:{oh}:flags=area,format=gray"
-    ));
+    decode_args.push(format!("{select}scale={ow}:{oh}:flags=area,format=gray"));
     decode_args.push("-fps_mode".to_string());
     decode_args.push("passthrough".to_string());
     decode_args.push("-f".to_string());
@@ -377,13 +375,7 @@ pub async fn analyze(
                     pixels: buf.clone(),
                 });
                 on_progress(AnalyzeProgress {
-                    percent: progress_at(
-                        "analyze",
-                        t,
-                        duration,
-                        frames.len().min(total),
-                        total,
-                    ),
+                    percent: progress_at("analyze", t, duration, frames.len().min(total), total),
                     stage: "analyze",
                 });
                 if frames.len() >= total {
@@ -538,10 +530,24 @@ mod tests {
         write_vdyn(&path, &f).unwrap();
         let back = read_vdyn(&path).unwrap();
         assert_eq!(back, f);
-        assert!(is_fresh(&back, &video, AnalyzeOptions { matrix_size: 128, frame_step: 0 }));
+        assert!(is_fresh(
+            &back,
+            &video,
+            AnalyzeOptions {
+                matrix_size: 128,
+                frame_step: 0
+            }
+        ));
 
         std::fs::write(&video, vec![9u8; 99]).unwrap();
-        assert!(!is_fresh(&back, &video, AnalyzeOptions { matrix_size: 128, frame_step: 0 }));
+        assert!(!is_fresh(
+            &back,
+            &video,
+            AnalyzeOptions {
+                matrix_size: 128,
+                frame_step: 0
+            }
+        ));
 
         // Settings change also invalidates the cache.
         std::fs::write(&video, vec![7u8; 42]).unwrap();

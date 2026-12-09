@@ -30,6 +30,52 @@ pub struct FlagDef {
     pub hotkey: String,
 }
 
+pub const FLAG_SET_VERSION: u32 = 1;
+
+pub const DEFAULT_FLAG_SET_JSON: &str = include_str!("../default-flags.json");
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct FlagSetFile {
+    pub version: u32,
+    pub flags: Vec<FlagDef>,
+}
+
+impl FlagSetFile {
+    pub fn from_flags(flags: Vec<FlagDef>) -> Self {
+        Self {
+            version: FLAG_SET_VERSION,
+            flags,
+        }
+    }
+
+    pub fn default_set() -> Self {
+        serde_json::from_str(DEFAULT_FLAG_SET_JSON).expect("bundled default-flags.json must parse")
+    }
+
+    pub fn validate(&self) -> Result<(), String> {
+        let mut ids = std::collections::HashSet::new();
+        let mut hotkeys = std::collections::HashSet::new();
+        for f in &self.flags {
+            if f.id.is_empty()
+                || !f
+                    .id
+                    .chars()
+                    .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_' || c == '-')
+            {
+                return Err(format!("flag id must match [a-z0-9_-]+: {}", f.id));
+            }
+            if !ids.insert(f.id.clone()) {
+                return Err(format!("duplicate flag id: {}", f.id));
+            }
+            let hotkey = f.hotkey.trim().to_lowercase();
+            if !hotkey.is_empty() && !hotkeys.insert(hotkey) {
+                return Err(format!("duplicate flag hotkey: {}", f.hotkey));
+            }
+        }
+        Ok(())
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "lowercase")]
 pub enum Codec {
@@ -352,12 +398,7 @@ impl Default for Config {
         Self {
             version: SCHEMA_VERSION,
             obs: ObsConfig::default(),
-            flags: vec![FlagDef {
-                id: "mark".into(),
-                name: "Mark".into(),
-                emoji: "🚩".into(),
-                hotkey: "Ctrl+Alt+M".into(),
-            }],
+            flags: FlagSetFile::default_set().flags,
             export: ExportConfig::default(),
             apm: ApmConfig::default(),
             mic: MicConfig::default(),
@@ -836,6 +877,63 @@ mod tests {
     }
 
     #[test]
+    fn default_flag_set_is_valid() {
+        let set = FlagSetFile::default_set();
+        set.validate().unwrap();
+        assert_eq!(set.version, FLAG_SET_VERSION);
+        let ids: std::collections::HashSet<_> = set.flags.iter().map(|f| f.id.as_str()).collect();
+        for expected in ["mark", "highlight", "funny", "fail"] {
+            assert!(ids.contains(expected), "missing default flag: {expected}");
+        }
+    }
+
+    #[test]
+    fn flag_set_file_serde_roundtrip() {
+        let json = r#"{
+          "version": 1,
+          "flags": [
+            { "id": "kill", "name": "Kill", "emoji": "💀", "hotkey": "Ctrl+Alt+1" },
+            { "id": "funny", "name": "Funny", "emoji": "😂", "hotkey": "" }
+          ]
+        }"#;
+        let set: FlagSetFile = serde_json::from_str(json).unwrap();
+        set.validate().unwrap();
+        let s = serde_json::to_string_pretty(&set).unwrap();
+        let back: FlagSetFile = serde_json::from_str(&s).unwrap();
+        assert_eq!(set, back);
+    }
+
+    #[test]
+    fn flag_set_file_rejects_invalid_entries() {
+        let missing_flags: Result<FlagSetFile, _> = serde_json::from_str(r#"{ "version": 1 }"#);
+        assert!(missing_flags.is_err());
+
+        let bad_id: FlagSetFile = serde_json::from_str(
+            r#"{ "version": 1, "flags": [ { "id": "Bad Id", "name": "X", "emoji": "⭐", "hotkey": "" } ] }"#,
+        )
+        .unwrap();
+        assert!(bad_id.validate().is_err());
+
+        let dup_ids: FlagSetFile = serde_json::from_str(
+            r#"{ "version": 1, "flags": [
+              { "id": "x", "name": "X", "emoji": "⭐", "hotkey": "Ctrl+Alt+1" },
+              { "id": "x", "name": "Y", "emoji": "🔥", "hotkey": "Ctrl+Alt+2" }
+            ] }"#,
+        )
+        .unwrap();
+        assert!(dup_ids.validate().is_err());
+
+        let dup_hotkeys: FlagSetFile = serde_json::from_str(
+            r#"{ "version": 1, "flags": [
+              { "id": "x", "name": "X", "emoji": "⭐", "hotkey": "Ctrl+Alt+1" },
+              { "id": "y", "name": "Y", "emoji": "🔥", "hotkey": "ctrl+alt+1" }
+            ] }"#,
+        )
+        .unwrap();
+        assert!(dup_hotkeys.validate().is_err());
+    }
+
+    #[test]
     fn config_serde_roundtrip() {
         let cfg = Config::default();
         assert!(cfg.dynamic.auto);
@@ -843,7 +941,7 @@ mod tests {
         let s = serde_json::to_string_pretty(&cfg).unwrap();
         let back: Config = serde_json::from_str(&s).unwrap();
         assert_eq!(cfg, back);
-        assert_eq!(cfg.flag("mark").unwrap().hotkey, "Ctrl+Alt+M");
+        assert_eq!(cfg.flag("mark").unwrap().hotkey, "Ctrl+Alt+1");
     }
 
     #[test]

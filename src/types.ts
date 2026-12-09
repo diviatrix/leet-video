@@ -13,6 +13,11 @@ export interface FlagDef {
   hotkey: string;
 }
 
+export interface FlagSetFile {
+  version: number;
+  flags: FlagDef[];
+}
+
 export interface ExportConfig {
   dir: string;
   codec: "h264" | "h265";

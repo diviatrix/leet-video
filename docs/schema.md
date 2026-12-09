@@ -42,8 +42,10 @@ Windows — `%APPDATA%\stream-tracker\config.json`.
     "password": ""
   },
   "flags": [
-    { "id": "kill",  "name": "Kill",    "emoji": "💀", "hotkey": "Ctrl+Alt+1" },
-    { "id": "funny", "name": "Funny",   "emoji": "😂", "hotkey": "Ctrl+Alt+2" }
+    { "id": "mark",      "name": "Mark",      "emoji": "🚩", "hotkey": "Ctrl+Alt+1" },
+    { "id": "highlight", "name": "Highlight", "emoji": "⭐", "hotkey": "Ctrl+Alt+2" },
+    { "id": "funny",     "name": "Funny",     "emoji": "😂", "hotkey": "Ctrl+Alt+3" },
+    { "id": "fail",      "name": "Fail",      "emoji": "💀", "hotkey": "Ctrl+Alt+4" }
   ],
   "export": {
     "dir": "",
@@ -130,6 +132,41 @@ trigger (`<Control><Alt>1`) inside `st-hotkeys` — see behavior.md → "Hotkeys
 A hotkey is modifiers `Ctrl`, `Alt`, `Shift`, `Super` plus one key
 (letter/digit/function key). Case does not matter. The syntax is parsed by
 `st-hotkeys::parse_combo`.
+
+### Flag set file
+
+A flag set is a JSON file holding a collection of flags (Settings → Flags →
+Import/Export), so sets can be shared and moved between machines. Every entry
+has the shape of the `Flag` table above; the file wraps the array with
+`version`:
+
+```json
+{
+  "version": 1,
+  "flags": [
+    { "id": "mark", "name": "Mark", "emoji": "🚩", "hotkey": "Ctrl+Alt+1" }
+  ]
+}
+```
+
+| Field | Type | Description |
+|---|---|---|
+| `version` | int | current: **1** |
+| `flags[]` | array | flag definitions (same as `config.json` → `flags[]`) |
+
+A file is rejected unless every `id` is unique and matches `[a-z0-9_-]+` and
+non-empty `hotkey` values are unique (case-insensitive).
+
+The default flag set ships bundled with the app
+(`crates/st-core/default-flags.json`); it is written into `config.json` only
+when the config is created, existing configs are never rewritten:
+
+| `id` | `name` | `emoji` | `hotkey` |
+|---|---|---|---|
+| `mark` | Mark | 🚩 | `Ctrl+Alt+1` |
+| `highlight` | Highlight | ⭐ | `Ctrl+Alt+2` |
+| `funny` | Funny | 😂 | `Ctrl+Alt+3` |
+| `fail` | Fail | 💀 | `Ctrl+Alt+4` |
 
 ### APM
 
