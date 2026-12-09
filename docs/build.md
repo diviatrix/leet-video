@@ -35,6 +35,16 @@ required: `cargo build --release --package stream-tracker-app --features custom-
 Without the feature the WebView loads devUrl instead of embedded assets — a
 white screen.
 
+## Versioning
+
+The single source of the app version is `Cargo.toml` → `[workspace.package]
+version` (`x.y.z`): **x** — major, bumped manually by the owner only; **y** —
+big features or feature packs (for example LLM video analysis, audio LLM
+analysis with text-edited timeline crops); **z** — bumped before every push.
+`tauri.conf.json` intentionally has no `version` field — Tauri reads the
+version from `Cargo.toml`; the build scripts and the Arch `pkgver()` derive
+from the same value. The app shows its version in the Help window.
+
 ## Quick local builds (single platform)
 
 On a machine with the toolchain installed no Docker is needed — each platform

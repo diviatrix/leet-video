@@ -19,9 +19,11 @@ export default function HelpDeps({ t, onClose }: Props) {
   const [installed, setInstalled] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState<string | null>(null);
+  const [version, setVersion] = useState<string>("");
 
   useEffect(() => {
     api.depsStatus().then(setDeps).catch((e) => setError(String(e)));
+    api.appVersion().then(setVersion).catch(() => {});
   }, []);
 
   const install = async () => {
@@ -62,6 +64,7 @@ export default function HelpDeps({ t, onClose }: Props) {
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal" onClick={(e) => e.stopPropagation()}>
         <h2>{t("help.title")}</h2>
+        {version && <p>{t("help.version", version)}</p>}
         <h3>{t("help.deps")}</h3>
         {deps?.ffmpeg && <p className="ok">{t("help.ffmpeg_found", deps.ffmpeg_path ?? "")}</p>}
         {deps && !deps.ffmpeg && (

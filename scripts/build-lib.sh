@@ -17,7 +17,7 @@ require_tools() {
 init_env() {
   cd "$repo_root"
   mkdir -p "$log_dir"
-  ver=$(node -p "require('$repo_root/src-tauri/tauri.conf.json').version")
+  ver=$(sed -n '/^\[workspace.package\]/,/^\[/{s/^version = "\(.*\)"$/\1/p}' "$repo_root/Cargo.toml")
 }
 
 prepare_web() {

@@ -99,6 +99,11 @@ async fn pick_folder() -> Result<Option<String>, String> {
 }
 
 #[tauri::command]
+fn app_version() -> String {
+    env!("CARGO_PKG_VERSION").to_string()
+}
+
+#[tauri::command]
 async fn import_flags() -> Result<Option<FlagSetFile>, String> {
     let Some(file) = rfd::AsyncFileDialog::new()
         .set_title("Import flags")
@@ -827,6 +832,7 @@ pub fn run() {
             .invoke_handler(tauri::generate_handler![
                 get_config,
                 save_config,
+                app_version,
                 pick_file,
                 pick_folder,
                 import_flags,
