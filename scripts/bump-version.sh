@@ -28,4 +28,5 @@ if [ -n "$dry_run" ]; then
 fi
 
 sed -i "s/^version = \"$current\"$/version = \"$next\"/" "$repo_root/Cargo.toml"
+cargo metadata --format-version 1 >/dev/null
 echo "$current -> $next"
