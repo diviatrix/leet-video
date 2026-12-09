@@ -231,19 +231,12 @@ body {
   background: var(--text-hi);
 }
 .timeline-grip {
-  flex: 0 0 var(--sp-4);
+  flex: 0 0 var(--sp-2);
   cursor: row-resize;
   touch-action: none;
-  background: var(--panel-2);
-  border-top: var(--bw-1) solid var(--border);
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: center;
-  padding: var(--sp-5) 0;
-}
-.timeline-grip:hover,
-.timeline-grip:active {
-  background: var(--accent);
 }
 .grip-bar {
   width: 2.625rem;
@@ -251,7 +244,8 @@ body {
   border-radius: var(--r-1);
   background: var(--dim);
 }
-.timeline-grip:hover .grip-bar {
+.timeline-grip:hover .grip-bar,
+.timeline-grip:active .grip-bar {
   background: var(--text-hi);
 }
 .timeline-wrap {

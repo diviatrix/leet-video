@@ -236,9 +236,9 @@ Settings of the visual dynamics analysis (see section 5).
 | Field | Type | Description |
 |---|---|---|
 | `dynamic.auto` | bool | start processing automatically right when a video is opened; default `true` |
-| `dynamic.mode` | string | which frames take part in the analysis: `keyframes` (default, fast and coarse) \| `every_nth` (every Nth frame) |
-| `dynamic.stride` | int | frame step for `mode: every_nth`, 1..=600 (1 = every frame); default `5` |
-| `dynamic.matrix_size` | int | long side of the grayscale matrix compared between frames, 8..=128 (the short side follows the video aspect); default `128` |
+| `dynamic.mode` | string | which frames take part in the analysis: `keyframes` (fast and coarse) \| `every_nth` (every Nth frame; default) |
+| `dynamic.stride` | int | frame step for `mode: every_nth`, 1..=600 (1 = every frame); default `12` |
+| `dynamic.matrix_size` | int | long side of the grayscale matrix compared between frames, 8..=128 (the short side follows the video aspect); default `16` |
 
 ### Dependencies
 

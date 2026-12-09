@@ -63,6 +63,20 @@ pub const MODELS: &[SttModel] = &[
         size_mb: 1530,
         url: "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-medium.en.bin",
     },
+    SttModel {
+        id: "large-v3-turbo",
+        name: "Whisper large-v3-turbo (multilingual)",
+        filename: "ggml-large-v3-turbo.bin",
+        size_mb: 1549,
+        url: "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-turbo.bin",
+    },
+    SttModel {
+        id: "large-v3",
+        name: "Whisper large-v3 (multilingual)",
+        filename: "ggml-large-v3.bin",
+        size_mb: 2952,
+        url: "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3.bin",
+    },
 ];
 
 pub fn model_by_id(id: &str) -> Option<&'static SttModel> {

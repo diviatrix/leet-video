@@ -222,15 +222,15 @@ impl Default for TimelineConfig {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "snake_case")]
 pub enum DynamicMode {
-    #[default]
     Keyframes,
+    #[default]
     EveryNth,
 }
 fn default_stride() -> u32 {
-    5
+    12
 }
 fn default_matrix_size() -> u32 {
-    128
+    16
 }
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DynamicConfig {
