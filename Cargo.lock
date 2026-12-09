@@ -4548,7 +4548,7 @@ dependencies = [
 
 [[package]]
 name = "st-ai"
-version = "0.3.4"
+version = "0.4.0"
 dependencies = [
  "reqwest 0.12.28",
  "serde_json",
@@ -4559,7 +4559,7 @@ dependencies = [
 
 [[package]]
 name = "st-audio"
-version = "0.3.4"
+version = "0.4.0"
 dependencies = [
  "cpal",
  "libpulse-binding",
@@ -4570,7 +4570,7 @@ dependencies = [
 
 [[package]]
 name = "st-core"
-version = "0.3.4"
+version = "0.4.0"
 dependencies = [
  "chrono",
  "dirs 5.0.1",
@@ -4583,7 +4583,7 @@ dependencies = [
 
 [[package]]
 name = "st-dynamic"
-version = "0.3.4"
+version = "0.4.0"
 dependencies = [
  "st-core",
  "tempfile",
@@ -4593,7 +4593,7 @@ dependencies = [
 
 [[package]]
 name = "st-export"
-version = "0.3.4"
+version = "0.4.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -4605,7 +4605,7 @@ dependencies = [
 
 [[package]]
 name = "st-hotkeys"
-version = "0.3.4"
+version = "0.4.0"
 dependencies = [
  "device_query",
  "futures-util",
@@ -4620,7 +4620,7 @@ dependencies = [
 
 [[package]]
 name = "st-obs"
-version = "0.3.4"
+version = "0.4.0"
 dependencies = [
  "base64 0.22.1",
  "futures-util",
@@ -4647,7 +4647,7 @@ checksum = "ff7589a1859b09232522bb9edf076ca7fcf14ded96685d3fa629db73023ffbb7"
 
 [[package]]
 name = "stream-tracker-app"
-version = "0.3.4"
+version = "0.4.0"
 dependencies = [
  "chrono",
  "image",
