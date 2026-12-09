@@ -292,7 +292,6 @@ body {
   flex-direction: column;
   min-height: 0;
   flex: 1;
-  border-bottom: var(--bw-1) solid var(--border);
 }
 .panel-head {
   display: flex;
@@ -803,9 +802,7 @@ button.rec {
   background: var(--track-mic);
 }
 .video-dynamic {
-  border-bottom: var(--bw-1) solid var(--divider);
   padding-bottom: var(--sp-3);
-  margin-bottom: var(--sp-3);
 }
 .progress-bar {
   appearance: none;
@@ -868,15 +865,13 @@ button.rec {
 }
 
 .transcript {
-  margin-top: var(--sp-3);
+  padding-top: var(--sp-3);
 }
 
 .transcript-list {
   display: flex;
   flex-direction: column;
   gap: var(--sp-1);
-  max-height: 17.5rem;
-  overflow: auto;
 }
 
 .transcript-row {
@@ -904,14 +899,29 @@ button.rec {
   display: flex;
   flex-direction: column;
   min-height: 0;
+  flex: 1;
 }
 
 .sidebar-tabs-bar {
-  padding: var(--sp-2) var(--sp-3) 0;
+  padding: var(--sp-2) var(--sp-4) 0;
 }
 
 .sidebar-tabs-body {
+  display: flex;
+  flex-direction: column;
   min-height: 0;
+  flex: 1;
+}
+
+.sidebar-tabs-body > * {
+  min-height: 0;
+  flex: 1;
+  overflow: auto;
+}
+
+.sidebar-tabs-body > .video-dynamic,
+.sidebar-tabs-body > .transcript {
+  padding: var(--sp-3) var(--sp-4);
 }
 
 .stt-models {

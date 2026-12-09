@@ -798,19 +798,21 @@ export default function App() {
           >
             <span className="grip-bar-v" />
           </div>
-          <MarkerList
-            t={t}
-            markers={markers}
-            flags={config.flags}
-            selectedId={selectedMarkerId}
-            onSeek={seek}
-            onSelect={setSelectedMarkerId}
-            onPatch={patchMarker}
-            onDelete={deleteMarker}
-            onAdd={() => addMarker(currentTime, currentFlag)}
-          />
           <SidebarTabs
             t={t}
+            markers={
+              <MarkerList
+                t={t}
+                markers={markers}
+                flags={config.flags}
+                selectedId={selectedMarkerId}
+                onSeek={seek}
+                onSelect={setSelectedMarkerId}
+                onPatch={patchMarker}
+                onDelete={deleteMarker}
+                onAdd={() => addMarker(currentTime, currentFlag)}
+              />
+            }
             dynamics={
               project?.video_path ? (
                 <VideoDynamic
