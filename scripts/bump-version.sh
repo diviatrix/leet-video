@@ -7,8 +7,10 @@ dry_run=""
 case "$level" in
   x | y | z) ;;
   *)
-    echo "usage: $0 x|y|z [--dry-run]" >&2
-    exit 1
+    if ! [[ "$level" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+      echo "usage: $0 x|y|z|x.y.z [--dry-run]" >&2
+      exit 1
+    fi
     ;;
 esac
 init_env
@@ -18,6 +20,7 @@ case "$level" in
   x) next="$((major + 1)).0.0" ;;
   y) next="$major.$((minor + 1)).0" ;;
   z) next="$major.$minor.$((patch + 1))" ;;
+  *) next="$level" ;;
 esac
 if [ -n "$dry_run" ]; then
   echo "$current -> $next (dry run)"
