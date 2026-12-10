@@ -8,7 +8,8 @@ tracker's stream session flow can be verified end to end.
 
 ```sh
 docker build -t stream-tracker-rtmp rtmp-nginx
-docker run -d --name stream-tracker-rtmp -p 1935:1935 -p 8188:8080 stream-tracker-rtmp
+docker run -d --name stream-tracker-rtmp -p 1935:1935 -p 8188:8080 \
+  -v "$PWD/rtmp-nginx/recordings:/tmp/rtmp" stream-tracker-rtmp
 ```
 
 Stop and clean up:
@@ -27,6 +28,6 @@ key `test` → Start Streaming.
 
 - `curl http://127.0.0.1:8188/stat` — XML with the live stream, client and
   bandwidth numbers while OBS is streaming.
-- `docker exec stream-tracker-rtmp ls -la /tmp/rtmp` — FLV recordings written
-  per stream session.
+- `rtmp-nginx/recordings/` — one FLV per stream session, created **the moment
+  the stream starts** and growing while it is live; final file after stop.
 - Stand-in pusher without OBS: `ffmpeg -re -f lavfi -i testsrc=size=640x360:rate=30 -c:v libx264 -f flv rtmp://127.0.0.1/live/test`.
