@@ -883,6 +883,13 @@ export default function App() {
                   timelinePath={project.timeline_path}
                   videoPath={project.video_path ?? null}
                   defaultLanguage={config.stt.language}
+                  sttEngine={config.stt.engine}
+                  defaultModel={config.stt.model}
+                  onModelChange={(model) => {
+                    const next: Config = { ...config, stt: { ...config.stt, model } };
+                    setConfig(next);
+                    void api.saveConfig(next).catch(() => {});
+                  }}
                   onPickPhrase={pickPhrase}
                 />
               ) : (

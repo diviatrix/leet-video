@@ -137,6 +137,8 @@ export interface TranscriptSegment {
 export interface TranscriptFile {
   version: number;
   lang: string;
+  transcribed_secs: number;
+  finished: boolean;
   segments: TranscriptSegment[];
 }
 

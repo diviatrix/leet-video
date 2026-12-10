@@ -65,6 +65,7 @@ body {
   display: flex;
   flex-direction: column;
   height: 100vh;
+  overflow: hidden;
 }
 .topbar {
   display: flex;
@@ -200,7 +201,8 @@ body {
   flex-wrap: wrap;
 }
 .right {
-  width: var(--right-w);
+  flex: 0 1 var(--right-w);
+  min-width: 0;
   position: relative;
   display: flex;
   flex-direction: column;
@@ -586,6 +588,7 @@ button.rec {
 }
 .tabs {
   display: flex;
+  flex-wrap: wrap;
   gap: var(--sp-2);
   margin: 0 0 var(--sp-3);
   border-bottom: var(--bw-1) solid var(--border);
@@ -981,6 +984,9 @@ button.rec {
 
 .video-wrap {
   position: relative;
+  flex: 1 1 0;
+  min-height: 0;
+  display: flex;
 }
 
 .video-play-overlay {

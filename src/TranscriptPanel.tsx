@@ -5,13 +5,14 @@ import type { TFn } from "./i18n";
 import { LANGUAGES } from "./languages";
 import WorkProgress from "./WorkProgress";
 import { fmtShort } from "./time";
-import type { TranscriptFile } from "./types";
+import type { SttModelStatus, TranscriptFile } from "./types";
 
 interface Stage {
   stage: string;
   done: number;
   total: number;
   percent: number;
+  part_secs: number;
 }
 
 interface Props {
@@ -19,6 +20,9 @@ interface Props {
   timelinePath: string;
   videoPath: string | null;
   defaultLanguage: string;
+  sttEngine: string;
+  defaultModel: string;
+  onModelChange: (id: string) => void;
   onPickPhrase: (start: number, end: number) => void;
 }
 
@@ -27,6 +31,9 @@ export default function TranscriptPanel({
   timelinePath,
   videoPath,
   defaultLanguage,
+  sttEngine,
+  defaultModel,
+  onModelChange,
   onPickPhrase,
 }: Props) {
   const [transcript, setTranscript] = useState<TranscriptFile | null>(null);
@@ -35,25 +42,37 @@ export default function TranscriptPanel({
   const [busy, setBusy] = useState(false);
   const [stage, setStage] = useState<Stage | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [models, setModels] = useState<SttModelStatus[]>([]);
 
   useEffect(() => {
     api.loadTranscript(timelinePath).then(setTranscript).catch(() => setTranscript(null));
+    setStage(null);
+    setBusy(false);
   }, [timelinePath]);
 
   useEffect(() => {
-    const un = listen<Stage>("transcribe-progress", (e) => setStage(e.payload));
+    api.sttModels().then(setModels).catch(() => setModels([]));
+  }, []);
+
+  useEffect(() => {
+    const un = listen<Stage>("transcribe-progress", (e) => {
+      setStage(e.payload);
+      if (e.payload.stage === "transcribe" && e.payload.done > 0) {
+        api.loadTranscript(timelinePath).then(setTranscript).catch(() => {});
+      }
+    });
     return () => {
       void un.then((f) => f());
     };
-  }, []);
+  }, [timelinePath]);
 
-  const run = () => {
+  const run = (resume: boolean) => {
     if (!videoPath) return;
     setBusy(true);
     setError(null);
-    setStage({ stage: "load", done: 0, total: 1, percent: 0 });
+    setStage({ stage: "load", done: 0, total: 1, percent: 0, part_secs: 0 });
     api
-      .transcribe(videoPath, timelinePath, language)
+      .transcribe(videoPath, timelinePath, language, resume)
       .then(() => api.loadTranscript(timelinePath))
       .then((file) => {
         setTranscript(file);
@@ -67,11 +86,20 @@ export default function TranscriptPanel({
       });
   };
 
+  const installed = models.filter((m) => m.downloaded);
+  const partial = !!transcript && !transcript.finished && transcript.transcribed_secs > 0;
+
   const q = query.trim().toLowerCase();
   const segments = (transcript?.segments ?? []).filter((s) => !q || s.text.toLowerCase().includes(q));
   const stageLabel = stage
-    ? t(`transcript.stage_${stage.stage}`) +
-      (stage.stage === "transcribe" ? ` ${stage.done} / ${stage.total}` : "")
+    ? (stage.stage === "transcribe" || stage.stage === "stopped"
+        ? `${t(`transcript.stage_${stage.stage}`)} ${stage.done} / ${stage.total}`
+        : t(`transcript.stage_${stage.stage}`)) +
+      (stage.stage === "transcribe"
+        ? ` · ${stage.part_secs >= 60 ? stage.part_secs / 60 : stage.part_secs} ${
+            stage.part_secs >= 60 ? t("transcript.parts_unit") : t("transcript.unit_s")
+          }`
+        : "")
     : null;
 
   return (
@@ -80,9 +108,16 @@ export default function TranscriptPanel({
       {videoPath ? (
         <>
           <div className="form-row">
-            <button onClick={run} disabled={busy}>
-              {t("transcript.transcribe")}
-            </button>
+            {busy ? (
+              <button onClick={() => void api.transcribeCancel()}>{t("transcript.stop")}</button>
+            ) : partial ? (
+              <>
+                <button onClick={() => run(false)}>{t("transcript.start")}</button>
+                <button onClick={() => run(true)}>{t("transcript.proceed")}</button>
+              </>
+            ) : (
+              <button onClick={() => run(false)}>{t("transcript.transcribe")}</button>
+            )}
             <label>
               {t("transcript.language")}
               <select value={language} onChange={(e) => setLanguage(e.target.value)}>
@@ -93,6 +128,21 @@ export default function TranscriptPanel({
                 ))}
               </select>
             </label>
+            {sttEngine === "local" &&
+              (installed.length > 0 ? (
+                <label>
+                  {t("transcript.model")}
+                  <select value={defaultModel} onChange={(e) => onModelChange(e.target.value)}>
+                    {installed.map((m) => (
+                      <option key={m.id} value={m.id}>
+                        {m.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              ) : (
+                <span className="dim">{t("transcript.no_models")}</span>
+              ))}
           </div>
           {stage && <WorkProgress label={stageLabel ?? ""} value={stage.percent} />}
         </>

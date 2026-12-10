@@ -383,13 +383,20 @@ Qwen3-ASR are multilingual, Parakeet is English, Paraformer is
 Chinese/English.
 
 The transcription language is chosen per run in the Transcript tab (default
-from Settings → Voice); `auto` detects it. Progress is reported per stage:
-engine load, audio extraction, chunk transcription.
+from Settings → Voice); `auto` detects it. With the local engine the model is
+chosen in the same tab — downloaded models only; when none are downloaded the
+tab points to Settings → Dependencies. Progress is reported per stage:
+engine load, audio extraction, chunk transcription — with the part size shown
+("part N / M · 10 min" for Whisper, "· 30 s" for the sherpa families).
 
 Flow: Transcribe (editor → Transcript) extracts session audio with FFmpeg
-(16 kHz mono), splits it into 10-minute chunks, sends each chunk to the
-transcription model, and writes `<stem>.transcript.json` next to the timeline
-(schema.md → section 4). Progress is reported per chunk.
+(16 kHz mono), splits it into model-aware chunks (10 minutes for Whisper,
+30 seconds for the sherpa families), sends each chunk to the transcription
+model, and writes `<stem>.transcript.json` next to the timeline after every
+chunk (schema.md → section 4), so the transcript fills batch by batch during
+the run and the app stays responsive. Stop ends the run and keeps the
+processed batches; after a stop or a failure with saved progress the tab
+offers Start (from scratch) and Proceed (resume from the saved batch).
 
 Editing by text: the transcript panel (right sidebar → Transcript) lists segments with timestamps and a text
 filter. Clicking a phrase sets the in/out points to the segment bounds and

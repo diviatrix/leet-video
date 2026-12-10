@@ -491,6 +491,10 @@ pub struct TranscriptFile {
     pub version: u32,
     #[serde(default)]
     pub lang: String,
+    #[serde(default)]
+    pub transcribed_secs: f64,
+    #[serde(default)]
+    pub finished: bool,
     pub segments: Vec<TranscriptSegment>,
 }
 
@@ -499,6 +503,8 @@ impl TranscriptFile {
         Self {
             version: TRANSCRIPT_VERSION,
             lang,
+            transcribed_secs: 0.0,
+            finished: false,
             segments: Vec::new(),
         }
     }
@@ -516,6 +522,7 @@ impl TranscriptFile {
     }
 
     pub fn finish(&mut self) {
+        self.finished = true;
         self.segments.sort_by(|a, b| {
             a.start
                 .partial_cmp(&b.start)
@@ -987,6 +994,7 @@ mod tests {
             ],
         );
         tf.finish();
+        assert!(tf.finished);
         assert_eq!(tf.segments.len(), 2);
         assert_eq!(tf.segments[0].text, "hi");
         assert_eq!(tf.segments[0].start, 1.0);
@@ -995,6 +1003,21 @@ mod tests {
         let json = serde_json::to_string_pretty(&tf).unwrap();
         let back: TranscriptFile = serde_json::from_str(&json).unwrap();
         assert_eq!(back, tf);
+    }
+
+    #[test]
+    fn transcript_file_progress_fields_default() {
+        let mut tf = TranscriptFile::new("en".into());
+        assert!(!tf.finished);
+        assert_eq!(tf.transcribed_secs, 0.0);
+        tf.transcribed_secs = 600.0;
+        let json = serde_json::to_string_pretty(&tf).unwrap();
+        let back: TranscriptFile = serde_json::from_str(&json).unwrap();
+        assert_eq!(back.transcribed_secs, 600.0);
+        let old: TranscriptFile =
+            serde_json::from_str(r#"{ "version": 1, "segments": [] }"#).unwrap();
+        assert!(!old.finished);
+        assert_eq!(old.transcribed_secs, 0.0);
     }
 
     #[test]

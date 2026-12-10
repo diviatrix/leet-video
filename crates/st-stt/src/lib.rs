@@ -29,6 +29,26 @@ pub fn transcribe(
 
 pub fn default_threads() -> i32 {
     std::thread::available_parallelism()
-        .map(|n| n.get() as i32)
+        .map(|n| (n.get() as i32 - 2).clamp(2, 16))
         .unwrap_or(4)
+}
+
+pub fn chunk_secs(model: &catalog::SttModel) -> f64 {
+    match model.family {
+        catalog::Family::Whisper => 600.0,
+        _ => 30.0,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn chunk_secs_is_family_aware() {
+        let whisper = catalog::model_by_id("medium").unwrap();
+        assert_eq!(chunk_secs(whisper), 600.0);
+        let qwen3 = catalog::model_by_id("qwen3-asr-0.6b").unwrap();
+        assert_eq!(chunk_secs(qwen3), 30.0);
+    }
 }

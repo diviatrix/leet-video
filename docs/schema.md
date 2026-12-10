@@ -418,12 +418,15 @@ Speech recognition result for a session (see behavior.md → "Text Timeline").
 Produced by the Transcribe job from the session video — via the local engines
 (whisper.cpp / sherpa-onnx) or the AI inference backend; consumed by the
 transcript panel in the editor. Segment sources: `segments[]` from the recognition engine
-with chunk offsets applied (10-minute chunks).
+with chunk offsets applied (10-minute chunks for the Whisper family, 30-second
+chunks for the sherpa-onnx families).
 
 ```json
 {
   "version": 1,
   "lang": "en",
+  "transcribed_secs": 1200.0,
+  "finished": false,
   "segments": [
     { "start": 12.34, "end": 15.67, "text": "ready up boys" },
     { "start": 16.02, "end": 18.9, "text": "one hp one hp" }
@@ -434,7 +437,9 @@ with chunk offsets applied (10-minute chunks).
 | Field | Type | Description |
 |---|---|---|
 | `version` | int | current: **1** |
-| `lang` | string | detected language code (may be empty) |
+| `lang` | string | language code (may be empty) |
+| `transcribed_secs` | float | seconds of source audio processed so far (chunk boundary or full duration; optional, default 0 — resume point) |
+| `finished` | bool | `true` after a complete run; optional, default `false` (partial: offers Start/Proceed) |
 | `segments[]` | array | speech segments sorted by `start` |
 | `segments[].start` / `segments[].end` | float | seconds from session start, `end > start` |
 | `segments[].text` | string | transcribed text (trimmed, non-empty) |

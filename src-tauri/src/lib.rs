@@ -24,6 +24,7 @@ pub struct AppState {
     pub dynamic_cancel: Arc<AtomicBool>,
     pub dynamic_busy: Mutex<bool>,
     pub highlight_cancel: Arc<AtomicBool>,
+    pub transcribe_cancel: Arc<AtomicBool>,
     pub obs_client: Mutex<Option<st_obs::ObsClient>>,
 }
 #[derive(Serialize)]
@@ -78,6 +79,7 @@ struct TranscribeProgress {
     done: u32,
     total: u32,
     percent: u32,
+    part_secs: f64,
 }
 
 struct TmpDir(PathBuf);
@@ -198,8 +200,9 @@ async fn transcribe(
     video: String,
     timeline: String,
     language: String,
+    resume: bool,
 ) -> Result<String, String> {
-    let emit_stage = |stage: &str, done: u32, total: u32, percent: u32| {
+    let emit_stage = |stage: &str, done: u32, total: u32, percent: u32, part_secs: f64| {
         let _ = app.emit(
             "transcribe-progress",
             TranscribeProgress {
@@ -207,10 +210,14 @@ async fn transcribe(
                 done,
                 total,
                 percent,
+                part_secs,
             },
         );
     };
-    emit_stage("load", 0, 1, 0);
+    emit_stage("load", 0, 1, 0, 0.0);
+    app.state::<AppState>()
+        .transcribe_cancel
+        .store(false, Ordering::SeqCst);
     let settings = app.state::<AppState>().config.lock().unwrap().clone();
     let engine = settings.stt.engine;
     if engine == st_core::SttEngine::None {
@@ -248,7 +255,7 @@ async fn transcribe(
     if !probe_has_audio(&ffprobe, &video).await.unwrap_or(true) {
         return Err("video has no audio stream".into());
     }
-    emit_stage("extract", 0, 1, 5);
+    emit_stage("extract", 0, 1, 5, 0.0);
     run_cmd(
         &ffmpeg,
         &[
@@ -271,12 +278,43 @@ async fn transcribe(
         return Err("could not read audio duration".into());
     }
 
-    const CHUNK: f64 = 600.0;
-    let chunks = (duration / CHUNK).ceil().max(1.0) as usize;
-    emit_stage("transcribe", 0, chunks as u32, 10);
-    let mut transcript = st_core::TranscriptFile::new(String::new());
-    for i in 0..chunks {
-        let off = i as f64 * CHUNK;
+    let chunk = local_model
+        .as_ref()
+        .map(|(m, _)| st_stt::chunk_secs(m))
+        .unwrap_or(600.0);
+    let chunks = (duration / chunk).ceil().max(1.0) as usize;
+    let out_path = transcript_for(&timeline);
+    let mut transcript = if resume {
+        st_core::load_transcript(&out_path)
+            .ok()
+            .flatten()
+            .unwrap_or_else(|| st_core::TranscriptFile::new(language.clone()))
+    } else {
+        st_core::TranscriptFile::new(language.clone())
+    };
+    let start_chunk = if resume {
+        ((transcript.transcribed_secs / chunk).floor() as usize).min(chunks)
+    } else {
+        0
+    };
+    emit_stage("transcribe", start_chunk as u32, chunks as u32, 10, chunk);
+    for i in start_chunk..chunks {
+        if app
+            .state::<AppState>()
+            .transcribe_cancel
+            .load(Ordering::SeqCst)
+        {
+            emit_stage(
+                "stopped",
+                i as u32,
+                chunks as u32,
+                10 + (90 * i as u32 / chunks as u32),
+                chunk,
+            );
+            st_core::save_transcript(&out_path, &transcript).map_err(err)?;
+            return Ok(out_path.to_string_lossy().into_owned());
+        }
+        let off = i as f64 * chunk;
         let chunk_wav = tmp.0.join(format!("chunk-{i}.wav"));
         run_cmd(
             &ffmpeg,
@@ -285,7 +323,7 @@ async fn transcribe(
                 "-ss",
                 &off.to_string(),
                 "-t",
-                &CHUNK.to_string(),
+                &chunk.to_string(),
                 "-i",
                 wav.to_str().unwrap_or_default(),
                 "-ac",
@@ -322,15 +360,18 @@ async fn transcribe(
             .map_err(err)?
         };
         transcript.push_chunk(off, out_segments);
+        transcript.transcribed_secs = ((i + 1) as f64 * chunk).min(duration);
+        st_core::save_transcript(&out_path, &transcript).map_err(err)?;
         emit_stage(
             "transcribe",
             (i + 1) as u32,
             chunks as u32,
             10 + (90 * (i + 1) as u32 / chunks as u32),
+            chunk,
         );
     }
+    transcript.transcribed_secs = duration;
     transcript.finish();
-    let out_path = transcript_for(&timeline);
     st_core::save_transcript(&out_path, &transcript).map_err(err)?;
     Ok(out_path.to_string_lossy().into_owned())
 }
@@ -1062,6 +1103,10 @@ fn highlights_cancel(state: State<'_, AppState>) {
     state.dynamic_cancel.store(true, Ordering::SeqCst);
 }
 #[tauri::command]
+fn transcribe_cancel(state: State<'_, AppState>) {
+    state.transcribe_cancel.store(true, Ordering::SeqCst);
+}
+#[tauri::command]
 fn load_highlights(video: String) -> Result<HighlightsDto, String> {
     let video_path = PathBuf::from(&video);
     let dir = video_path
@@ -1264,6 +1309,7 @@ pub fn run() {
             dynamic_cancel: Arc::new(AtomicBool::new(false)),
             dynamic_busy: Mutex::new(false),
             highlight_cancel: Arc::new(AtomicBool::new(false)),
+            transcribe_cancel: Arc::new(AtomicBool::new(false)),
             obs_client: Mutex::new(None),
         };
         tauri::Builder::default()
@@ -1333,6 +1379,7 @@ pub fn run() {
                 load_highlights,
                 highlights_generate,
                 highlights_cancel,
+                transcribe_cancel,
                 stt_models,
                 stt_download,
                 stt_delete,
