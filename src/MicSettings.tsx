@@ -31,21 +31,19 @@ export default function MicSettings({ t, mic, onChange }: Props) {
   return (
     <section>
       <h3>{t("mic.title")}</h3>
-      <div className="form-row">
-        <label>
+      <div className="form-col">
+        <label className="checkbox-field">
           <input
             type="checkbox"
             checked={mic.enabled}
             onChange={(e) => onChange({ ...mic, enabled: e.target.checked })}
           />
-          {t("mic.enable")}
+          <span className="field-label">{t("mic.enable")}</span>
+          <span className="dim">{t("mic.enable_hint")}</span>
         </label>
-        <span className="dim">{t("mic.enable_hint")}</span>
-      </div>
-      <div className="form-row">
-        <label>
-          {t("mic.device")}
-          <div className="row">
+        <div className="field">
+          <span className="field-label">{t("mic.device")}</span>
+          <div className="field-row">
             <select
               value={mic.device_id}
               disabled={!mic.enabled}
@@ -61,16 +59,18 @@ export default function MicSettings({ t, mic, onChange }: Props) {
             <button type="button" onClick={refresh}>
               {t("mic.refresh")}
             </button>
+            {devices.length === 0 && <span className="dim">{t("mic.no_devices")}</span>}
           </div>
-        </label>
-      </div>
-      {devices.length === 0 && <div className="dim">{t("mic.no_devices")}</div>}
-      <div className="form-row">
-        <span className="dim">{t("mic.level")}</span>
-        <meter className="mic-meter" min={0} max={1} value={level} />
-        <span className="dim">
-          {mic.enabled && active ? t("mic.listening") : t("mic.off")}
-        </span>
+        </div>
+        <div className="field">
+          <span className="field-label">{t("mic.level")}</span>
+          <div className="field-row">
+            <meter className="mic-meter" min={0} max={1} value={level} />
+            <span className="dim">
+              {mic.enabled && active ? t("mic.listening") : t("mic.off")}
+            </span>
+          </div>
+        </div>
       </div>
     </section>
   );

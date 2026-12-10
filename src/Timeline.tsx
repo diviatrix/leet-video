@@ -58,6 +58,20 @@ export interface HeatColors {
   mic: string;
   dyn: string;
 }
+interface HeatCache {
+  pxPerSec: number;
+  duration: number;
+  colPx: number;
+  apmSrc: ApmSample[];
+  micSrc: MicSample[];
+  dynSrc: DynSample[];
+  apm: Float32Array;
+  mic: Float32Array;
+  dyn: Float32Array;
+  peakApm: number;
+  peakMic: number;
+  peakDyn: number;
+}
 export default function Timeline(props: Props) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -65,9 +79,96 @@ export default function Timeline(props: Props) {
   const thumbRef = useRef<HTMLDivElement>(null);
   const trackRef = useRef<HTMLDivElement>(null);
   const barDragRef = useRef<{ startX: number; startView: number; barW: number } | null>(null);
+  const heatRef = useRef<HeatCache | null>(null);
   const propsRef = useRef(props);
   propsRef.current = props;
   const drawRef = useRef<() => void>(() => {});
+  const buildHeat = (
+    pxPerSec: number,
+    duration: number,
+    colPx: number,
+    apmSrc: ApmSample[],
+    micSrc: MicSample[],
+    dynSrc: DynSample[],
+  ): HeatCache => {
+    const bucket = colPx / pxPerSec;
+    const cols = Math.max(1, Math.ceil(duration / bucket) + 2);
+    const apm = new Float32Array(cols);
+    const mic = new Float32Array(cols);
+    const dyn = new Float32Array(cols);
+    let peakApm = 0;
+    let peakMic = 0;
+    let peakDyn = 0;
+    let ai = 0;
+    for (let k = 0; k < cols; k++) {
+      const ta = k * bucket;
+      const tb = ta + bucket;
+      while (ai < apmSrc.length && apmSrc[ai].t + 1 <= ta) ai++;
+      let weighted = 0;
+      for (let j = ai; j < apmSrc.length && apmSrc[j].t < tb; j++) {
+        const overlap = Math.min(tb, apmSrc[j].t + 1) - Math.max(ta, apmSrc[j].t);
+        if (overlap > 0) weighted += apmSrc[j].n * overlap;
+      }
+      const av = weighted / bucket;
+      apm[k] = av;
+      if (av > peakApm) peakApm = av;
+    }
+    let mi = 0;
+    for (let k = 0; k < cols; k++) {
+      const ta = k * bucket;
+      const tb = ta + bucket;
+      while (mi < micSrc.length && micSrc[mi].t + 1 <= ta) mi++;
+      let weighted = 0;
+      let covered = 0;
+      for (let j = mi; j < micSrc.length && micSrc[j].t < tb; j++) {
+        const overlap = Math.min(tb, micSrc[j].t + 1) - Math.max(ta, micSrc[j].t);
+        if (overlap > 0) {
+          weighted += micSrc[j].l * overlap;
+          covered += overlap;
+        }
+      }
+      const mv = covered > 0 ? weighted / covered : 0;
+      mic[k] = mv;
+      if (mv > peakMic) peakMic = mv;
+    }
+    const spanEnd = (j: number) =>
+      j + 1 < dynSrc.length ? dynSrc[j + 1].t : dynSrc[j].t + 1;
+    let di = 0;
+    for (let k = 0; k < cols; k++) {
+      const ta = k * bucket;
+      const tb = ta + bucket;
+      while (di < dynSrc.length && spanEnd(di) <= ta) di++;
+      let weighted = 0;
+      let covered = 0;
+      for (let j = di; j < dynSrc.length; j++) {
+        const t0 = dynSrc[j].t;
+        const t1 = spanEnd(j);
+        if (t0 >= tb) break;
+        const overlap = Math.min(tb, t1) - Math.max(ta, t0);
+        if (overlap > 0) {
+          weighted += dynSrc[j].d * overlap;
+          covered += overlap;
+        }
+      }
+      const dv = covered > 0 ? weighted / covered : 0;
+      dyn[k] = dv;
+      if (dv > peakDyn) peakDyn = dv;
+    }
+    return {
+      pxPerSec,
+      duration,
+      colPx,
+      apmSrc,
+      micSrc,
+      dynSrc,
+      apm,
+      mic,
+      dyn,
+      peakApm,
+      peakMic,
+      peakDyn,
+    };
+  };
   const clampView = (vs: number, pps: number, width: number): number => {
     const max = Math.max(0, propsRef.current.duration - width / pps);
     return Math.min(Math.max(0, vs), max);
@@ -175,17 +276,17 @@ export default function Timeline(props: Props) {
       "OUT",
     );
     const clipTop = h - CLIP_BAND - 2;
-    const drawTrack = (values: number[], color: string, floor: number) => {
-      let peak = 0;
-      for (const v of values) peak = Math.max(peak, v);
+    const drawTrack = (values: Float32Array, peak: number, color: string, floor: number) => {
       if (peak <= 0) return;
       const rgb = hexToRgb(color);
       const pts: Array<[number, number]> = [];
-      for (let i = 0; i < values.length; i++) {
-        const v = values[i];
+      const startK = Math.max(0, Math.floor((viewStart * pxPerSec) / APM_COL_PX));
+      const endK = Math.min(values.length - 1, Math.ceil((viewEnd * pxPerSec) / APM_COL_PX));
+      for (let k = startK; k <= endK; k++) {
+        const v = values[k];
         if (v <= 0 || v < floor) continue;
         const level = v / peak;
-        const x = i * APM_COL_PX;
+        const x = k * APM_COL_PX - viewStart * pxPerSec;
         const barH = Math.max(2, level * peakH);
         if (heatStyle === "bars") {
           ctx.fillStyle = `rgba(${rgb}, ${(heatOpacity * (0.2 + 0.75 * level)).toFixed(3)})`;
@@ -214,73 +315,21 @@ export default function Timeline(props: Props) {
       ctx.stroke();
       ctx.lineWidth = u;
     };
-    const computeApm = (): number[] => {
-      const values: number[] = [];
-      if (!showApm || apm.length === 0) return values;
-      let idx = 0;
-      for (let x = 0; x < w; x += APM_COL_PX) {
-        const ta = viewStart + x / pxPerSec;
-        const tb = viewStart + (x + APM_COL_PX) / pxPerSec;
-        while (idx < apm.length && apm[idx].t + 1 <= ta) idx++;
-        let weighted = 0;
-        for (let j = idx; j < apm.length && apm[j].t < tb; j++) {
-          const overlap = Math.min(tb, apm[j].t + 1) - Math.max(ta, apm[j].t);
-          if (overlap > 0) weighted += apm[j].n * overlap;
-        }
-        values.push(weighted / (tb - ta));
-      }
-      return values;
-    };
-    const computeMic = (): number[] => {
-      const values: number[] = [];
-      if (!showMic || mic.length === 0) return values;
-      let idx = 0;
-      for (let x = 0; x < w; x += APM_COL_PX) {
-        const ta = viewStart + x / pxPerSec;
-        const tb = viewStart + (x + APM_COL_PX) / pxPerSec;
-        while (idx < mic.length && mic[idx].t + 1 <= ta) idx++;
-        let weighted = 0;
-        let covered = 0;
-        for (let j = idx; j < mic.length && mic[j].t < tb; j++) {
-          const overlap = Math.min(tb, mic[j].t + 1) - Math.max(ta, mic[j].t);
-          if (overlap > 0) {
-            weighted += mic[j].l * overlap;
-            covered += overlap;
-          }
-        }
-        values.push(covered > 0 ? weighted / covered : 0);
-      }
-      return values;
-    };
-    const computeDynamic = (): number[] => {
-      const values: number[] = [];
-      if (!showDynamic || dynamic.length === 0) return values;
-      const spanEnd = (j: number) =>
-        j + 1 < dynamic.length ? dynamic[j + 1].t : dynamic[j].t + 1;
-      let idx = 0;
-      for (let x = 0; x < w; x += APM_COL_PX) {
-        const ta = viewStart + x / pxPerSec;
-        const tb = viewStart + (x + APM_COL_PX) / pxPerSec;
-        while (idx < dynamic.length && spanEnd(idx) <= ta) idx++;
-        let weighted = 0;
-        let covered = 0;
-        for (let j = idx; j < dynamic.length; j++) {
-          const t0 = dynamic[j].t;
-          const t1 = spanEnd(j);
-          if (t0 >= tb) break;
-          const overlap = Math.min(tb, t1) - Math.max(ta, t0);
-          if (overlap > 0) {
-            weighted += dynamic[j].d * overlap;
-            covered += overlap;
-          }
-        }
-        values.push(covered > 0 ? weighted / covered : 0);
-      }
-      return values;
-    };
-    drawTrack(computeDynamic(), colors.dyn, DYN_FLOOR);
-    drawTrack(computeMic(), colors.mic, 0);
-    drawTrack(computeApm(), colors.apm, 0);
+    const cached = heatRef.current;
+    const heat =
+      cached &&
+      cached.pxPerSec === pxPerSec &&
+      cached.duration === duration &&
+      cached.colPx === APM_COL_PX &&
+      cached.apmSrc === apm &&
+      cached.micSrc === mic &&
+      cached.dynSrc === dynamic
+        ? cached
+        : buildHeat(pxPerSec, duration, APM_COL_PX, apm, mic, dynamic);
+    heatRef.current = heat;
+    if (showDynamic) drawTrack(heat.dyn, heat.peakDyn, colors.dyn, DYN_FLOOR);
+    if (showMic) drawTrack(heat.mic, heat.peakMic, colors.mic, 0);
+    if (showApm) drawTrack(heat.apm, heat.peakApm, colors.apm, 0);
     for (const clip of clips) {
       const drag = dragRef.current;
       const shift = drag && drag.mode === "clip" && drag.id === clip.id ? drag.delta : 0;
@@ -364,6 +413,13 @@ export default function Timeline(props: Props) {
       pxPerSec,
     );
   }, [props.currentTime]);
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    const width = canvas?.clientWidth ?? 0;
+    const duration = props.duration;
+    if (width <= 0 || duration <= 0) return;
+    props.onViewChange(0, width / duration);
+  }, [props.duration]);
   useEffect(() => {
     const wrap = wrapRef.current;
     if (!wrap) return;
@@ -517,23 +573,20 @@ export default function Timeline(props: Props) {
     dragRef.current = { mode: "scrub" };
     p.onSeek(t);
   };
+  const updateCursor = (x: number, y: number) => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const p = propsRef.current;
+    const movable = hitClip(x, y) || hitMarker(x) || hitHighlight(x, y) !== null || hitEdge(x);
+    if (movable && !p.markersLocked) canvas.dataset.cursor = "grab";
+    else if (movable) canvas.dataset.cursor = "pointer";
+    else canvas.dataset.cursor = "crosshair";
+  };
   const onMouseMove = (e: React.MouseEvent) => {
     const drag = dragRef.current;
     const canvas = canvasRef.current;
     if (!drag) {
-      if (canvas) {
-        const x = mouseX(e);
-        const y = mouseY(e);
-        const p = propsRef.current;
-        const clip = hitClip(x, y);
-        const marker = hitMarker(x);
-        const hl = hitHighlight(x, y);
-        const edge = hitEdge(x);
-        const movable = clip || marker || hl !== null || edge;
-        if (movable && !p.markersLocked) canvas.dataset.cursor = "grab";
-        else if (movable) canvas.dataset.cursor = "pointer";
-        else canvas.dataset.cursor = "crosshair";
-      }
+      updateCursor(mouseX(e), mouseY(e));
       return;
     }
     if (canvas)
@@ -573,10 +626,9 @@ export default function Timeline(props: Props) {
       p.onSeek(Math.min(Math.max(0, p.viewStart + x / p.pxPerSec), p.duration));
     }
   };
-  const onMouseUp = () => {
+  const onMouseUp = (e: React.MouseEvent) => {
     const drag = dragRef.current;
     dragRef.current = null;
-    if (canvasRef.current) canvasRef.current.style.cursor = "crosshair";
     if (drag && drag.mode === "marker") {
       propsRef.current.onMarkerMove(drag.id, drag.t);
     }
@@ -590,6 +642,7 @@ export default function Timeline(props: Props) {
       propsRef.current.onClipMove(drag.id, drag.in + drag.delta, drag.out + drag.delta);
     }
     draw();
+    updateCursor(mouseX(e), mouseY(e));
   };
   const onBarPointerDown = (e: React.PointerEvent) => {
     const p = propsRef.current;

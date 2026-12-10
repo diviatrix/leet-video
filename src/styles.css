@@ -458,7 +458,7 @@ button.rec {
   flex-wrap: wrap;
   margin-bottom: var(--sp-3);
 }
-.form-row label {
+.inline-field {
   display: flex;
   gap: var(--sp-2);
   align-items: center;
@@ -923,9 +923,12 @@ button.rec {
   cursor: pointer;
 }
 
-.transcript-edit {
-  flex: 1;
-  min-width: 0;
+.transcript-text[data-editing] {
+  background: var(--panel-2);
+  border: var(--bw-1) solid var(--accent);
+  border-radius: var(--r-1);
+  padding: var(--sp-1) var(--sp-2);
+  cursor: text;
 }
 
 .transcript-tools {
@@ -1030,7 +1033,23 @@ button.rec {
 }
 
 .spoiler > summary {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
   cursor: pointer;
+  list-style: none;
+}
+.spoiler > summary::-webkit-details-marker {
+  display: none;
+}
+.spoiler > summary::after {
+  content: "▾";
+  margin-left: auto;
+  color: var(--dim);
+  transition: transform 0.15s;
+}
+.spoiler[open] > summary::after {
+  transform: rotate(180deg);
 }
 
 .video-wrap {

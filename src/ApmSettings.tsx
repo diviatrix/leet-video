@@ -25,77 +25,84 @@ export default function ApmSettings({ t, apm, onChange }: Props) {
   return (
     <section>
       <h3>{t("apm.title")}</h3>
-      <div className="form-row">
-        <label className="switch">
-          <input
-            type="checkbox"
-            checked={apm.keyboard}
-            onChange={(e) => onChange({ ...apm, keyboard: e.target.checked })}
-          />
-          <span className="switch-track" />
-          {t("apm.keyboard")}
-        </label>
-        <label className="switch">
-          <input
-            type="checkbox"
-            checked={apm.mouse}
-            onChange={(e) => onChange({ ...apm, mouse: e.target.checked })}
-          />
-          <span className="switch-track" />
-          {t("apm.mouse")}
-        </label>
+      <div className="form-col">
+        <div className="form-row">
+          <label className="switch">
+            <input
+              type="checkbox"
+              checked={apm.keyboard}
+              onChange={(e) => onChange({ ...apm, keyboard: e.target.checked })}
+            />
+            <span className="switch-track" />
+            {t("apm.keyboard")}
+          </label>
+          <label className="switch">
+            <input
+              type="checkbox"
+              checked={apm.mouse}
+              onChange={(e) => onChange({ ...apm, mouse: e.target.checked })}
+            />
+            <span className="switch-track" />
+            {t("apm.mouse")}
+          </label>
+        </div>
+        <div className="field">
+          <span className="field-label">{t("apm.excluded")}</span>
+          <span className="dim">{t("apm.excluded_hint")}</span>
+          <table className="app-table">
+            <tbody>
+              {apm.excluded_apps.map((app, i) => (
+                <tr key={`${app}-${i}`}>
+                  <td>{app}</td>
+                  <td className="cell-btn">
+                    <button
+                      type="button"
+                      className="icon-btn"
+                      title={t("apm.remove")}
+                      onClick={() =>
+                        onChange({ ...apm, excluded_apps: apm.excluded_apps.filter((_, j) => j !== i) })
+                      }
+                    >
+                      ✕
+                    </button>
+                  </td>
+                </tr>
+              ))}
+              {apm.excluded_apps.length === 0 && (
+                <tr>
+                  <td className="dim">{t("apm.empty_list")}</td>
+                  <td />
+                </tr>
+              )}
+            </tbody>
+          </table>
+          <div className="field-row">
+            <input
+              placeholder={t("app_placeholder")}
+              value={newApp}
+              onChange={(e) => setNewApp(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") addApp();
+              }}
+            />
+            <button type="button" onClick={addApp}>
+              {t("apm.add")}
+            </button>
+          </div>
+        </div>
+        <div className="field">
+          <span className="field-label">{t("apm.keys")}</span>
+          <div className="field-row">
+            <button type="button" onClick={() => setPickerOpen(true)}>
+              {t("apm.keys_button")}
+            </button>
+            <span className="dim">
+              {t("apm.keys_summary", t(PROFILE_NAME[apm.key_profile]), apm.keys.length)}
+            </span>
+          </div>
+          <span className="dim">{t("apm.mouse_hint")}</span>
+        </div>
       </div>
-      <h4>{t("apm.excluded")}</h4>
-      <p className="dim">{t("apm.excluded_hint")}</p>
-      <table className="app-table">
-        <tbody>
-          {apm.excluded_apps.map((app, i) => (
-            <tr key={`${app}-${i}`}>
-              <td>{app}</td>
-              <td className="cell-btn">
-                <button
-                  className="icon-btn"
-                  title={t("apm.remove")}
-                  onClick={() =>
-                    onChange({ ...apm, excluded_apps: apm.excluded_apps.filter((_, j) => j !== i) })
-                  }
-                >
-                  ✕
-                </button>
-              </td>
-            </tr>
-          ))}
-          {apm.excluded_apps.length === 0 && (
-            <tr>
-              <td className="dim">{t("apm.empty_list")}</td>
-              <td />
-            </tr>
-          )}
-        </tbody>
-      </table>
-      <div className="form-row">
-        <input
-          placeholder={t("app_placeholder")}
-          value={newApp}
-          onChange={(e) => setNewApp(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") addApp();
-          }}
-        />
-        <button type="button" onClick={addApp}>
-          {t("apm.add")}
-        </button>
-      </div>
-      <h4>{t("apm.keys")}</h4>
-      <div className="form-row">
-        <button type="button" onClick={() => setPickerOpen(true)}>
-          {t("apm.keys_button")}
-        </button>
-        <span className="dim">
-          {t("apm.keys_summary", t(PROFILE_NAME[apm.key_profile]), apm.keys.length)}
-        </span>
-      </div>
-      <p className="dim">{t("apm.mouse_hint")}</p>
       {pickerOpen && (
         <KeyboardPicker
           t={t}

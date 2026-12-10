@@ -191,7 +191,7 @@ export default function Settings({ t, config, initialTab, onClose, onSaved }: Pr
     <div className="modal-backdrop">
       <div className="modal" data-fill onClick={(e) => e.stopPropagation()}>
         <h2>{t("settings.title")}</h2>
-        <button className="modal-close" title={t("settings.close")} onClick={() => onClose()}>
+        <button type="button" className="modal-close" title={t("settings.close")} onClick={() => onClose()}>
           ✕
         </button>
         <Tabs
@@ -214,16 +214,16 @@ export default function Settings({ t, config, initialTab, onClose, onSaved }: Pr
           <>
             <section>
               <h3>{t("settings.obs")}</h3>
-              <div className="form-row">
-                <label>
-                  {t("settings.host")}
+              <div className="field-row">
+                <label className="field">
+                  <span className="field-label">{t("settings.host")}</span>
                   <input
                     value={draft.obs.host}
                     onChange={(e) => setDraft((d) => ({ ...d, obs: { ...d.obs, host: e.target.value } }))}
                   />
                 </label>
-                <label>
-                  {t("settings.port")}
+                <label className="field">
+                  <span className="field-label">{t("settings.port")}</span>
                   <input
                     type="number"
                     value={draft.obs.port}
@@ -232,8 +232,8 @@ export default function Settings({ t, config, initialTab, onClose, onSaved }: Pr
                     }
                   />
                 </label>
-                <label>
-                  {t("settings.password")}
+                <label className="field">
+                  <span className="field-label">{t("settings.password")}</span>
                   <input
                     type="password"
                     value={draft.obs.password}
@@ -244,31 +244,30 @@ export default function Settings({ t, config, initialTab, onClose, onSaved }: Pr
             </section>
             <section>
               <h3>{t("settings.window")}</h3>
-              <div className="form-row">
-                <label>
-                  {t("settings.close_behavior")}
-                  <select
-                    value={draft.window.close_behavior}
-                    onChange={(e) =>
-                      setDraft((d) => ({
-                        ...d,
-                        window: {
-                          ...d.window,
-                          close_behavior: e.target.value as CloseBehavior,
-                        },
-                      }))
-                    }
-                  >
-                    <option value="hide_to_tray">{t("settings.close_hide")}</option>
-                    <option value="close">{t("settings.close_quit")}</option>
-                  </select>
-                </label>
+              <label className="field">
+                <span className="field-label">{t("settings.close_behavior")}</span>
+                <select
+                  value={draft.window.close_behavior}
+                  onChange={(e) =>
+                    setDraft((d) => ({
+                      ...d,
+                      window: {
+                        ...d.window,
+                        close_behavior: e.target.value as CloseBehavior,
+                      },
+                    }))
+                  }
+                >
+                  <option value="hide_to_tray">{t("settings.close_hide")}</option>
+                  <option value="close">{t("settings.close_quit")}</option>
+                </select>
                 <span className="dim">{t("settings.close_hint")}</span>
-              </div>
+              </label>
             </section>
             <section>
               <h3>{t("settings.language")}</h3>
-              <div className="form-row">
+              <label className="field">
+                <span className="field-label">{t("settings.language")}</span>
                 <select
                   value={draft.ui.language}
                   onChange={(e) =>
@@ -278,13 +277,13 @@ export default function Settings({ t, config, initialTab, onClose, onSaved }: Pr
                   <option value="en">English</option>
                   <option value="ru">Русский</option>
                 </select>
-              </div>
+              </label>
             </section>
             <section>
               <h3>{t("data.title")}</h3>
-              <div className="form-row">
-                <label>
-                  {t("data.dir")}
+              <div className="form-col">
+                <div className="field">
+                  <span className="field-label">{t("data.dir")}</span>
                   <div className="field-row">
                     <input
                       value={draft.data.dir}
@@ -312,10 +311,8 @@ export default function Settings({ t, config, initialTab, onClose, onSaved }: Pr
                     </button>
                   </div>
                   <span className="dim">{t("data.dir_hint")}</span>
-                </label>
-              </div>
-              <div className="form-row">
-                <label>
+                </div>
+                <label className="checkbox-field">
                   <input
                     type="checkbox"
                     checked={draft.data.same_as_records}
@@ -326,9 +323,9 @@ export default function Settings({ t, config, initialTab, onClose, onSaved }: Pr
                       }))
                     }
                   />
-                  {t("data.same_as_records")}
+                  <span className="field-label">{t("data.same_as_records")}</span>
+                  <span className="dim">{t("data.same_as_records_hint")}</span>
                 </label>
-                <span className="dim">{t("data.same_as_records_hint")}</span>
               </div>
             </section>
             <section>
@@ -433,9 +430,9 @@ export default function Settings({ t, config, initialTab, onClose, onSaved }: Pr
         {tab === "ai" && (
           <section>
             <h3>{t("settings.ai")}</h3>
-            <div className="form-row">
-              <label>
-                {t("settings.ai_provider")}
+            <div className="form-col">
+              <label className="field">
+                <span className="field-label">{t("settings.ai_provider")}</span>
                 <select
                   value={draft.ai.provider}
                   onChange={(e) => {
@@ -457,47 +454,43 @@ export default function Settings({ t, config, initialTab, onClose, onSaved }: Pr
                   <option value="custom">{t("settings.ai_provider_custom")}</option>
                 </select>
               </label>
-            </div>
-            {showAiKey && (
-              <div className="form-row">
-                <label>
-                  {t("settings.ai_api_key")}
+              {showAiKey && (
+                <label className="field">
+                  <span className="field-label">{t("settings.ai_api_key")}</span>
                   <input
                     type="password"
                     value={draft.ai.api_key}
                     onChange={(e) => setDraft({ ...draft, ai: { ...draft.ai, api_key: e.target.value } })}
                   />
                 </label>
-              </div>
-            )}
-            {showAiBaseUrl && (
-              <div className="form-row">
-                <label>
-                  {t("settings.ai_base_url")}
+              )}
+              {showAiBaseUrl && (
+                <label className="field">
+                  <span className="field-label">{t("settings.ai_base_url")}</span>
                   <input
                     value={draft.ai.base_url}
                     placeholder={aiProvider === "ollama" ? "http://localhost:11434" : "https://"}
                     onChange={(e) => setDraft({ ...draft, ai: { ...draft.ai, base_url: e.target.value } })}
                   />
                 </label>
+              )}
+              <div className="field">
+                <span className="field-label">{t("settings.ai_model")}</span>
+                <div className="field-row">
+                  <ModelPicker
+                    t={t}
+                    value={draft.ai.model}
+                    models={aiModels}
+                    onChange={(model) => setDraft({ ...draft, ai: { ...draft.ai, model } })}
+                  />
+                  <button type="button" onClick={loadAiModels}>
+                    {t("settings.ai_load_models")}
+                  </button>
+                </div>
               </div>
-            )}
-            <div className="form-row">
-              <label>
-                {t("settings.ai_model")}
-                <ModelPicker
-                  t={t}
-                  value={draft.ai.model}
-                  models={aiModels}
-                  onChange={(model) => setDraft({ ...draft, ai: { ...draft.ai, model } })}
-                />
-              </label>
-              <button onClick={loadAiModels}>{t("settings.ai_load_models")}</button>
-            </div>
-            {showTranscribe && (
-              <div className="form-row">
-                <label>
-                  {t("settings.ai_transcribe_model")}
+              {showTranscribe && (
+                <div className="field">
+                  <span className="field-label">{t("settings.ai_transcribe_model")}</span>
                   <ModelPicker
                     t={t}
                     value={draft.ai.transcribe_model}
@@ -506,23 +499,36 @@ export default function Settings({ t, config, initialTab, onClose, onSaved }: Pr
                       setDraft({ ...draft, ai: { ...draft.ai, transcribe_model } })
                     }
                   />
-                </label>
+                </div>
+              )}
+              <div className="form-row">
+                <button type="button" onClick={checkAi}>
+                  {t("settings.ai_check")}
+                </button>
+                {aiResult && <span>{aiResult}</span>}
               </div>
-            )}
-            <div className="form-row">
-              <button onClick={checkAi}>{t("settings.ai_check")}</button>
-              {aiResult && <span>{aiResult}</span>}
+              {aiHint && (
+                <div className="form-row">
+                  <span className="dim">{aiHint}</span>
+                </div>
+              )}
             </div>
-            {aiHint && <div className="form-row">{aiHint}</div>}
           </section>
         )}
         {tab === "flags" && (
           <section>
-            <h3>
-              {t("settings.flags")} <button onClick={addFlag}>{t("settings.add_flag")}</button>{" "}
-              <button onClick={() => void importFlags()}>{t("settings.import_flags")}</button>{" "}
-              <button onClick={() => void exportFlags()}>{t("settings.export_flags")}</button>
-            </h3>
+            <h3>{t("settings.flags")}</h3>
+            <div className="form-row">
+              <button type="button" onClick={addFlag}>
+                {t("settings.add_flag")}
+              </button>
+              <button type="button" onClick={() => void importFlags()}>
+                {t("settings.import_flags")}
+              </button>
+              <button type="button" onClick={() => void exportFlags()}>
+                {t("settings.export_flags")}
+              </button>
+            </div>
             {draft.flags.map((f) => (
               <div className="form-row" key={f.id}>
                 <input
@@ -535,12 +541,14 @@ export default function Settings({ t, config, initialTab, onClose, onSaved }: Pr
                   onChange={(e) => patchFlag(f.id, { name: e.target.value })}
                 />
                 <button
+                  type="button"
                   className={capturing === f.id ? "recording" : ""}
                   onClick={() => setCapturing(capturing === f.id ? null : f.id)}
                 >
                   {capturing === f.id ? t("settings.capture_hotkey") : f.hotkey || t("settings.assign_hotkey")}
                 </button>
                 <button
+                  type="button"
                   className="icon-btn"
                   title={t("settings.delete_flag")}
                   onClick={() => setDraft((d) => ({ ...d, flags: d.flags.filter((x) => x.id !== f.id) }))}
@@ -677,8 +685,8 @@ export default function Settings({ t, config, initialTab, onClose, onSaved }: Pr
         {error && <div className="bad">{error}</div>}
         <div className="modal-actions">
           {!dirty && <span className="dim">{t("settings.saved")}</span>}
-          <button onClick={() => onClose()}>{t("settings.cancel")}</button>
-          <button className="primary" onClick={save}>
+          <button type="button" onClick={() => onClose()}>{t("settings.cancel")}</button>
+          <button type="button" className="primary" onClick={save}>
             {t("settings.save")}
           </button>
         </div>

@@ -93,8 +93,22 @@ export default function App() {
   projectRef.current = project;
   const configRef = useRef<Config | null>(null);
   configRef.current = config;
-  const stateRef = useRef({ currentTime, project, settingsOpen });
-  stateRef.current = { currentTime, project, settingsOpen };
+  const stateRef = useRef({ currentTime, project, settingsOpen, inPoint, outPoint });
+  stateRef.current = { currentTime, project, settingsOpen, inPoint, outPoint };
+  const toggleInPoint = useCallback(() => {
+    setInPoint((cur) => {
+      if (cur !== null) return null;
+      const { currentTime: t, outPoint: out } = stateRef.current;
+      return out !== null && t > out ? out : t;
+    });
+  }, []);
+  const toggleOutPoint = useCallback(() => {
+    setOutPoint((cur) => {
+      if (cur !== null) return null;
+      const { currentTime: t, inPoint: inP } = stateRef.current;
+      return inP !== null && t < inP ? inP : t;
+    });
+  }, []);
   const markers: Marker[] = project?.timeline?.markers ?? [];
   const clipsFile: ClipsFile = project?.clips ?? { version: 1, clips: [] };
   const t = useMemo(() => makeT(config?.ui.language ?? "en"), [config?.ui.language]);
@@ -538,12 +552,10 @@ export default function App() {
       if (stateRef.current.settingsOpen) return;
       switch (e.code) {
         case "KeyI":
-          if (stateRef.current.project)
-            setInPoint((cur) => (cur === null ? stateRef.current.currentTime : null));
+          if (stateRef.current.project) toggleInPoint();
           break;
         case "KeyO":
-          if (stateRef.current.project)
-            setOutPoint((cur) => (cur === null ? stateRef.current.currentTime : null));
+          if (stateRef.current.project) toggleOutPoint();
           break;
         case "Space":
           e.preventDefault();
@@ -553,7 +565,7 @@ export default function App() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [togglePlay]);
+  }, [togglePlay, toggleInPoint, toggleOutPoint]);
   const statusSegments = !config
     ? ["…"]
     : !status
@@ -716,7 +728,7 @@ export default function App() {
             <button
               className="icon-btn-lg"
               title={t("app.btn_in_tip")}
-              onClick={() => setInPoint(currentTime)}
+              onClick={toggleInPoint}
               disabled={!project}
             >
               <IconIn />
@@ -724,7 +736,7 @@ export default function App() {
             <button
               className="icon-btn-lg"
               title={t("app.btn_out_tip")}
-              onClick={() => setOutPoint(currentTime)}
+              onClick={toggleOutPoint}
               disabled={!project}
             >
               <IconOut />

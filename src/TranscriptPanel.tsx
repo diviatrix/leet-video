@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { api } from "./api";
 import type { TFn } from "./i18n";
@@ -49,6 +49,7 @@ export default function TranscriptPanel({
   const [selected, setSelected] = useState<Set<number>>(new Set());
   const [editing, setEditing] = useState<number | null>(null);
   const [editText, setEditText] = useState("");
+  const editActionRef = useRef<"save" | "cancel" | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
 
   const reload = () => {
@@ -62,7 +63,6 @@ export default function TranscriptPanel({
     setSelected(new Set());
     setEditing(null);
     setConfirmDelete(false);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [timelinePath]);
 
   useEffect(() => {
@@ -79,7 +79,6 @@ export default function TranscriptPanel({
     return () => {
       void un.then((f) => f());
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [timelinePath]);
 
   const run = (resume: boolean) => {
@@ -114,13 +113,27 @@ export default function TranscriptPanel({
     });
   };
 
-  const saveEdit = () => {
+  const startEdit = (start: number, text: string) => {
+    editActionRef.current = null;
+    setEditing(start);
+    setEditText(text);
+  };
+
+  const finishEdit = (save: boolean) => {
     if (editing === null) return;
-    api
-      .transcriptEdit(timelinePath, editing, editText)
-      .then(reload)
-      .catch((e) => setError(String(e)));
+    const start = editing;
+    const text = editText;
+    editActionRef.current = save ? "save" : "cancel";
     setEditing(null);
+    if (!save) return;
+    api.transcriptEdit(timelinePath, start, text).then(reload).catch((e) => setError(String(e)));
+  };
+
+  const onEditBlur = () => {
+    const action = editActionRef.current;
+    editActionRef.current = null;
+    if (action) return;
+    finishEdit(true);
   };
 
   const deleteSegment = (start: number) => {
@@ -165,16 +178,24 @@ export default function TranscriptPanel({
         <>
           <div className="form-row">
             {busy ? (
-              <button onClick={() => void api.transcribeCancel()}>{t("transcript.stop")}</button>
+              <button type="button" onClick={() => void api.transcribeCancel()}>
+                {t("transcript.stop")}
+              </button>
             ) : partial ? (
               <>
-                <button onClick={() => run(false)}>{t("transcript.start")}</button>
-                <button onClick={() => run(true)}>{t("transcript.proceed")}</button>
+                <button type="button" onClick={() => run(false)}>
+                  {t("transcript.start")}
+                </button>
+                <button type="button" onClick={() => run(true)}>
+                  {t("transcript.proceed")}
+                </button>
               </>
             ) : (
-              <button onClick={() => run(false)}>{t("transcript.transcribe")}</button>
+              <button type="button" onClick={() => run(false)}>
+                {t("transcript.transcribe")}
+              </button>
             )}
-            <label>
+            <label className="inline-field">
               {t("transcript.language")}
               <select value={language} onChange={(e) => setLanguage(e.target.value)}>
                 {LANGUAGES.map((l) => (
@@ -186,7 +207,7 @@ export default function TranscriptPanel({
             </label>
             {sttEngine === "local" &&
               (installed.length > 0 ? (
-                <label>
+                <label className="inline-field">
                   {t("transcript.model")}
                   <select value={defaultModel} onChange={(e) => onModelChange(e.target.value)}>
                     {installed.map((m) => (
@@ -215,17 +236,20 @@ export default function TranscriptPanel({
               onChange={(e) => setQuery(e.target.value)}
             />
             {confirmDelete ? (
-              <button className="bad" onClick={deleteTranscript}>
+              <button type="button" className="bad" onClick={deleteTranscript}>
                 {t("transcript.delete_confirm")}
               </button>
             ) : (
-              <button onClick={() => setConfirmDelete(true)}>{t("transcript.delete_transcript")}</button>
+              <button type="button" onClick={() => setConfirmDelete(true)}>
+                {t("transcript.delete_transcript")}
+              </button>
             )}
           </div>
           {selected.size > 0 && (
             <div className="form-row">
               <span className="dim">{t("transcript.selected", selected.size)}</span>
               <button
+                type="button"
                 onClick={() => {
                   onAddPhrases(selectedSegs);
                   setSelected(new Set());
@@ -234,6 +258,7 @@ export default function TranscriptPanel({
                 {t("transcript.add_clips")}
               </button>
               <button
+                type="button"
                 onClick={() => {
                   onDeletePhraseCrops(selectedSegs);
                   setSelected(new Set());
@@ -255,54 +280,51 @@ export default function TranscriptPanel({
                   checked={selected.has(s.start)}
                   onChange={() => toggle(s.start)}
                 />
+                <button
+                  type="button"
+                  className="transcript-time"
+                  onClick={() => onPickPhrase(s.start, s.end)}
+                >
+                  {fmtShort(s.start)}
+                </button>
                 {editing === s.start ? (
                   <input
-                    className="transcript-edit"
+                    className="transcript-text"
+                    data-editing=""
                     value={editText}
                     autoFocus
                     onChange={(e) => setEditText(e.target.value)}
-                    onBlur={saveEdit}
+                    onBlur={onEditBlur}
                     onKeyDown={(e) => {
-                      if (e.key === "Enter") saveEdit();
+                      if (e.key === "Enter") finishEdit(true);
+                      if (e.key === "Escape") finishEdit(false);
                     }}
                   />
                 ) : (
-                  <>
-                    <button
-                      type="button"
-                      className="transcript-time"
-                      onClick={() => onPickPhrase(s.start, s.end)}
-                    >
-                      {fmtShort(s.start)}
-                    </button>
-                    <button
-                      type="button"
-                      className="transcript-text"
-                      onClick={() => onPickPhrase(s.start, s.end)}
-                    >
-                      {s.text}
-                    </button>
-                    <span className="transcript-tools">
-                      <button
-                        type="button"
-                        title={t("transcript.edit")}
-                        onClick={() => {
-                          setEditing(s.start);
-                          setEditText(s.text);
-                        }}
-                      >
-                        ✎
-                      </button>
-                      <button
-                        type="button"
-                        title={t("transcript.delete")}
-                        onClick={() => deleteSegment(s.start)}
-                      >
-                        ✕
-                      </button>
-                    </span>
-                  </>
+                  <button
+                    type="button"
+                    className="transcript-text"
+                    onClick={() => onPickPhrase(s.start, s.end)}
+                  >
+                    {s.text}
+                  </button>
                 )}
+                <span className="transcript-tools">
+                  <button
+                    type="button"
+                    title={t("transcript.edit")}
+                    onClick={() => startEdit(s.start, s.text)}
+                  >
+                    ✎
+                  </button>
+                  <button
+                    type="button"
+                    title={t("transcript.delete")}
+                    onClick={() => deleteSegment(s.start)}
+                  >
+                    ✕
+                  </button>
+                </span>
               </div>
             ))}
           </div>

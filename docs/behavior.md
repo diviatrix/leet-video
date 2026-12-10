@@ -265,7 +265,8 @@ cancelled.
 ### Timeline
 
 - A video track with zoom (Ctrl+wheel — zoom to cursor, wheel — scroll the
-  timeline, drag with Shift/middle button — pan). At the bottom of the track —
+  timeline, drag with Shift/middle button — pan). Opening a video zooms the
+  timeline to fit the whole duration. At the bottom of the track —
   a scrollbar of the visible window (drag the thumb — pan, click the track —
   jump to position); during playback the view follows the playhead so it never
   leaves the zoom window.
@@ -278,16 +279,19 @@ cancelled.
   the timeline height, everything else scales against the peak — both height
   and brightness; no actions — nothing. Mic is a **separate heatmap lane**
   below the timeline (orange): bars grow from the bottom edge of the lane, the
-  louder the second — the higher the peak; levels scale against the loudest
-  second in view. Dyn is a third lane (violet) with the visual dynamics of
-  the video (see "Video Dynamic"): one bar per keyframe interval, scaled
-  against the most dynamic stretch in view; identical frames are not drawn.
+  louder the second — the higher the peak. Dyn is a third lane (violet) with
+  the visual dynamics of the video (see "Video Dynamic"): one bar per
+  keyframe interval; identical frames are not drawn. Every lane scales against
+  its highest sample at the current zoom level, so scrolling the timeline
+  never rebuilds and never rescales the heatmap.
   Every heatmap height follows the timeline height: the lane heights are a
   fifth of it each (min 16 px), and the APM peaks always reach the vertical
   center of the timeline.
 - Clip boundaries **In/Out** are shown on the timeline (IN/OUT verticals), the
-  range between them is highlighted. Crop is a separate clip setting in the
-  queue, unrelated to In/Out.
+  range between them is highlighted. In can never be set after Out (and Out
+  never before In) — a boundary that would cross the other one clamps to it.
+  The In/Out buttons and the `I`/`O` keys are toggles: pressing again removes
+  the point. Crop is a separate clip setting in the queue, unrelated to In/Out.
 - Markers: emoji + timecode; click = seek the player to `t`; dragging a marker =
   editing `t` (saved on release); Del = delete; double click = edit
   note/flag. The lock toggle (🔒, **on by default**) freezes markers on the
@@ -401,9 +405,9 @@ phrases; after a stop or a failure with saved progress the tab offers Start
 
 Editing by text: the transcript panel (right sidebar → Transcript) lists
 phrases with timestamps and a text filter. Clicking a phrase sets the in/out
-points to the phrase bounds and jumps the video to its start. Rows are
-editable (inline text) and deletable; the whole transcript can be deleted
-(two-step confirm). Rows are multi-selectable; the selection can be added to
+points to the phrase bounds and jumps the video to its start. The phrase box
+turns into an editor in place (Enter or blur saves, Escape cancels) and the
+rows are deletable; the whole transcript can be deleted (two-step confirm). Rows are multi-selectable; the selection can be added to
 the clip queue at once (Add clips) or have the matching clips removed from
 the timeline (Delete crop). The regular clip queue and export flow stay
 unchanged.

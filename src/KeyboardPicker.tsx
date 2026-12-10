@@ -53,7 +53,7 @@ export default function KeyboardPicker({ t, apm, onChange, onClose }: Props) {
       <div className="modal modal-kb" onClick={(e) => e.stopPropagation()}>
         <h2>{t("kb.title")}</h2>
         <div className="kb-toolbar">
-          <label>
+          <label className="inline-field">
             {t("kb.profile")}{" "}
             <select value={profile} onChange={(e) => onProfile(e.target.value as ApmKeyProfile)}>
               {(Object.keys(PROFILE_KEY) as ApmKeyProfile[]).map((p) => (
