@@ -60,7 +60,7 @@ fn whisper(
             continue;
         };
         let text = seg
-            .to_str()
+            .to_str_lossy()
             .map_err(|e| SttError::Engine(e.to_string()))?
             .trim()
             .to_string();
