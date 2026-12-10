@@ -3,7 +3,7 @@ ENV APPIMAGE_EXTRACT_AND_RUN=1 \
     HOME=/home/builder \
     PATH=/home/builder/.cargo/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 RUN pacman -Syu --noconfirm --needed \
-      nodejs npm git curl zstd \
+      nodejs npm git curl zstd cmake ninja \
       webkit2gtk-4.1 gtk3 libayatana-appindicator glib2 pkgconf openssl libpulse \
       gstreamer gst-plugins-base gst-plugins-good gst-plugins-bad gst-libav \
       clang lld github-cli fuse2 && \
@@ -22,6 +22,7 @@ RUN chmod +x /usr/local/bin/ci-entrypoint.sh
 USER builder
 RUN curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | \
       sh -s -- -y --profile minimal --default-toolchain stable && \
+    rustup component add rustfmt && \
     rustup target add x86_64-pc-windows-msvc && \
     cargo install cargo-xwin --locked
 USER root
