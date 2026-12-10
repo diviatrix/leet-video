@@ -118,6 +118,12 @@ pub const APM_PRESET_FPS: &[&str] = &[
     "Tab",
     "KeyE",
     "KeyF",
+    "Digit1",
+    "Digit2",
+    "Digit3",
+    "Digit4",
+    "Digit5",
+    "Digit6",
 ];
 pub const APM_PRESET_MOBA: &[&str] = &[
     "KeyQ",
@@ -135,6 +141,12 @@ pub const APM_PRESET_MOBA: &[&str] = &[
     "ControlRight",
     "Space",
     "Tab",
+    "Digit1",
+    "Digit2",
+    "Digit3",
+    "Digit4",
+    "Digit5",
+    "Digit6",
 ];
 impl ApmKeyProfile {
     pub fn keys(self) -> Option<&'static [&'static str]> {

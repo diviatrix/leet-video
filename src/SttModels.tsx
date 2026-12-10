@@ -66,28 +66,37 @@ export default function SttModels({ t }: Props) {
 
   return (
     <section>
-      <h3>{t("deps.models")}</h3>
-      <div className="stt-models">
-        {models.map((m) => (
-          <div className="stt-model" key={m.id} data-downloaded={m.downloaded || undefined}>
-            <span>{m.name}</span>
-            <span className="dim">{m.family}</span>
-            <span className="dim">≈ {m.size_mb} MB</span>
-            {m.id in progress ? (
-              <WorkProgress label={`${progress[m.id]}%`} value={progress[m.id]} />
-            ) : m.downloaded ? (
-              <button type="button" onClick={() => remove(m.id)}>
-                {t("voice.delete")}
-              </button>
-            ) : (
-              <button type="button" onClick={() => download(m.id)}>
-                {t("voice.download")}
-              </button>
-            )}
-          </div>
-        ))}
-      </div>
-      {error && <div className="bad">{error}</div>}
+      <details className="spoiler">
+        <summary>
+          <h3>{t("deps.models")}</h3>
+        </summary>
+        <div className="stt-models">
+          {models.map((m) => (
+            <div className="stt-model" key={m.id} data-downloaded={m.downloaded || undefined}>
+              <span className="stt-model-name">{m.name}</span>
+              <span className="stt-model-family dim">{m.family}</span>
+              <span className="stt-model-size dim">≈ {m.size_mb} MB</span>
+              <span className="stt-model-action">
+                {m.id in progress ? null : m.downloaded ? (
+                  <button type="button" onClick={() => remove(m.id)}>
+                    {t("voice.delete")}
+                  </button>
+                ) : (
+                  <button type="button" onClick={() => download(m.id)}>
+                    {t("voice.download")}
+                  </button>
+                )}
+              </span>
+              {m.id in progress && (
+                <div className="stt-model-progress">
+                  <WorkProgress label={`${progress[m.id]}%`} value={progress[m.id]} />
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
+        {error && <div className="bad">{error}</div>}
+      </details>
     </section>
   );
 }

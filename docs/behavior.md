@@ -218,6 +218,10 @@ panel). It runs the visual dynamics analysis of the video:
 
 Behavior:
 
+- **Cache reuse**: the working file is always reused — the heatmap shows the
+  saved data even when the analysis settings (or the video file) changed since
+  it was computed. The block then marks the data as outdated and offers
+  reprocessing; auto-processing refreshes it automatically.
 - **Auto-processing** (Settings → "auto-processing"): processing starts right
   when a video is opened; the block shows a **progress bar** with the number of
   processed keyframes and a Cancel button.
@@ -372,7 +376,9 @@ Local models: a catalog across four families — Whisper (tiny…large-v3,
 multilingual and English-only), Parakeet TDT 0.6B (English), Paraformer
 bilingual (Chinese/English), Qwen3-ASR 0.6B (multilingual) — downloadable into
 `models/` in the tracker dir with progress; the selected model runs fully
-offline afterwards. Recognition languages are model-defined: Whisper and
+offline afterwards. Only downloaded models are offered for selection in
+Settings → Voice; when none are downloaded, the app recommends Qwen3-ASR.
+Recognition languages are model-defined: Whisper and
 Qwen3-ASR are multilingual, Parakeet is English, Paraformer is
 Chinese/English.
 

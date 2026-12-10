@@ -70,6 +70,8 @@ export default function App() {
     () => localStorage.getItem("showDynamic") !== "0",
   );
   const [dynSamples, setDynSamples] = useState<DynSample[]>([]);
+  const [dynStale, setDynStale] = useState(false);
+  const [videoPlaying, setVideoPlaying] = useState(false);
   const [highlights, setHighlights] = useState<HighlightItem[]>([]);
   useEffect(() => {
     const video = project?.video_path;
@@ -169,6 +171,7 @@ export default function App() {
     try {
       const st = await api.dynamicProcess(videoPath);
       setDynSamples(st.samples);
+      setDynStale(false);
     } catch (e) {
       const msg = String(e);
       if (msg.includes("cancelled")) {
@@ -183,15 +186,20 @@ export default function App() {
   const refreshDynamic = useCallback(
     async (videoPath: string | null) => {
       setDynSamples([]);
+      setDynStale(false);
       setDynError(null);
       setDynCancelled(false);
       setDynProgress(null);
       if (!videoPath) return;
       try {
         const st = await api.dynamicStatus(videoPath);
-        if (st.processed) {
+        if (st.processed && !st.stale) {
           setDynSamples(st.samples);
           return;
+        }
+        if (st.processed) {
+          setDynSamples(st.samples);
+          setDynStale(true);
         }
         if (configRef.current?.dynamic.auto) {
           await runDynamic(videoPath);
@@ -626,22 +634,17 @@ export default function App() {
       )}
       <div className="main">
         <div className="left">
+          <div className="video-wrap" data-playing={videoPlaying || undefined}>
           <video
             ref={videoRef}
             src={videoSrc ?? undefined}
             preload="auto"
             onLoadedMetadata={(e) => {
-              const v = e.currentTarget;
-              setDuration(v.duration || 600);
+              setDuration(e.currentTarget.duration || 600);
               logMedia("loadedmetadata");
-              void v
-                .play()
-                .then(() => logMedia("playing"))
-                .catch((err) => {
-                  void api.logError(`play() rejected: ${String(err)}`);
-                  logMedia("play-rejected");
-                });
             }}
+            onPlay={() => setVideoPlaying(true)}
+            onPause={() => setVideoPlaying(false)}
             onCanPlay={() => logMedia("canplay")}
             onPlaying={() => logMedia("playing-event")}
             onStalled={() => logMedia("stalled")}
@@ -655,6 +658,23 @@ export default function App() {
             }}
             onClick={togglePlay}
           />
+          <button
+            type="button"
+            className="video-play-overlay"
+            title={videoPlaying ? t("app.pause") : t("app.play")}
+            onClick={togglePlay}
+          >
+            {videoPlaying ? (
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M6 5h4v14H6zM14 5h4v14h-4z" />
+              </svg>
+            ) : (
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M8 5v14l11-7z" />
+              </svg>
+            )}
+          </button>
+          </div>
           <div
             className="timeline-grip"
             title={t("app.grip_timeline")}
@@ -848,6 +868,7 @@ export default function App() {
                   progress={dynProgress}
                   error={dynError}
                   cancelled={dynCancelled}
+                  stale={dynStale}
                   onProcess={() => void runDynamic(project.video_path!)}
                   onCancel={() => void api.dynamicCancel()}
                 />

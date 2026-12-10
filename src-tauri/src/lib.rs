@@ -923,6 +923,7 @@ struct DynSampleDto {
 #[derive(Clone, Serialize)]
 struct DynamicStatusDto {
     processed: bool,
+    stale: bool,
     samples: Vec<DynSampleDto>,
 }
 #[derive(Clone, Serialize)]
@@ -946,17 +947,22 @@ fn dynamic_load(video_path: &str, opts: st_dynamic::AnalyzeOptions) -> DynamicSt
     let video = PathBuf::from(video_path);
     let cached = st_dynamic::read_vdyn(&st_dynamic::vdyn_path(&video))
         .ok()
-        .filter(|f| st_dynamic::is_fresh(f, &video, opts));
+        .filter(|f| !f.frames.is_empty());
     match cached {
-        Some(file) => DynamicStatusDto {
-            processed: true,
-            samples: st_dynamic::dyn_samples(&file)
-                .into_iter()
-                .map(|s| DynSampleDto { t: s.t, d: s.d })
-                .collect(),
-        },
+        Some(file) => {
+            let fresh = st_dynamic::is_fresh(&file, &video, opts);
+            DynamicStatusDto {
+                processed: true,
+                stale: !fresh,
+                samples: st_dynamic::dyn_samples(&file)
+                    .into_iter()
+                    .map(|s| DynSampleDto { t: s.t, d: s.d })
+                    .collect(),
+            }
+        }
         None => DynamicStatusDto {
             processed: false,
+            stale: false,
             samples: Vec::new(),
         },
     }
@@ -1206,7 +1212,7 @@ async fn dynamic_process_inner(
     }
     let opts = dynamic_opts(&state.config.lock().unwrap());
     let cached = dynamic_load(video_path, opts);
-    if cached.processed {
+    if cached.processed && !cached.stale {
         return Ok(cached);
     }
     if cfg!(windows) && (st_export::find_ffmpeg().is_err() || st_export::find_ffprobe().is_err()) {
@@ -1233,6 +1239,7 @@ async fn dynamic_process_inner(
     st_dynamic::write_vdyn(&st_dynamic::vdyn_path(&video), &file).map_err(err)?;
     Ok(DynamicStatusDto {
         processed: true,
+        stale: false,
         samples: st_dynamic::dyn_samples(&file)
             .into_iter()
             .map(|s| DynSampleDto { t: s.t, d: s.d })

@@ -934,10 +934,10 @@ button.rec {
 }
 
 .stt-model {
-  display: flex;
+  display: grid;
+  grid-template-columns: 1fr 9ch 10ch 10ch;
   align-items: center;
-  justify-content: space-between;
-  gap: var(--sp-3);
+  gap: var(--sp-1) var(--sp-3);
   padding: var(--sp-1) var(--sp-2);
   border: var(--bw-1) solid transparent;
   border-radius: var(--r-1);
@@ -948,9 +948,67 @@ button.rec {
 }
 
 .stt-model label {
+  grid-column: 1 / -1;
   display: flex;
   align-items: center;
   gap: var(--sp-2);
+}
+
+.stt-model-size {
+  text-align: right;
+}
+
+.stt-model-action {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.stt-model-action button {
+  min-width: 9ch;
+}
+
+.stt-model-progress {
+  grid-column: 1 / -1;
+}
+
+.stt-model-progress .work-progress {
+  width: 100%;
+}
+
+.spoiler > summary {
+  cursor: pointer;
+}
+
+.video-wrap {
+  position: relative;
+}
+
+.video-play-overlay {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: 3.5em;
+  height: 3.5em;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: var(--bg);
+  border: var(--bw-1) solid var(--border);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.video-play-overlay svg {
+  width: 1.5em;
+  height: 1.5em;
+  fill: var(--text);
+}
+
+.video-wrap:hover .video-play-overlay,
+.video-wrap:not([data-playing]) .video-play-overlay {
+  opacity: 1;
+  pointer-events: auto;
 }
 
 .work-progress {

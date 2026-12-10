@@ -48,6 +48,7 @@ export interface DynSample {
 }
 export interface DynamicStatus {
   processed: boolean;
+  stale: boolean;
   samples: DynSample[];
 }
 export interface DynamicProgress {

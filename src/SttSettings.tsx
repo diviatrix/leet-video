@@ -54,24 +54,25 @@ export default function SttSettings({ t, stt, onChange }: Props) {
       {stt.engine === "local" && (
         <>
           <div className="dim">{t("voice.local_hint")}</div>
-          <div className="dim">{t("voice.download_hint")}</div>
+          {models.every((m) => !m.downloaded) && <div className="dim">{t("voice.no_models")}</div>}
           <div className="stt-models">
-            {models.map((m) => (
-              <div className="stt-model" key={m.id} data-downloaded={m.downloaded || undefined}>
-                <label>
-                  <input
-                    type="radio"
-                    name="stt-model"
-                    checked={stt.model === m.id}
-                    disabled={!m.downloaded}
-                    onChange={() => onChange({ ...stt, model: m.id })}
-                  />
-                  <span>{m.name}</span>
-                  <span className="dim">{m.family}</span>
-                  <span className="dim">≈ {m.size_mb} MB</span>
-                </label>
-              </div>
-            ))}
+            {models
+              .filter((m) => m.downloaded)
+              .map((m) => (
+                <div className="stt-model" key={m.id} data-downloaded={m.downloaded || undefined}>
+                  <label>
+                    <input
+                      type="radio"
+                      name="stt-model"
+                      checked={stt.model === m.id}
+                      onChange={() => onChange({ ...stt, model: m.id })}
+                    />
+                    <span>{m.name}</span>
+                    <span className="dim">{m.family}</span>
+                    <span className="dim">≈ {m.size_mb} MB</span>
+                  </label>
+                </div>
+              ))}
           </div>
         </>
       )}

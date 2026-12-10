@@ -204,8 +204,8 @@ on-screen keyboard (Settings → APM → "Keys"). Switching a profile overwrites
 
 | Profile | Keys (`keys`) |
 |---|---|
-| `fps` | `KeyW KeyA KeyS KeyD ControlLeft ControlRight ShiftLeft ShiftRight Space Tab KeyE KeyF` |
-| `moba` | `KeyQ KeyW KeyE KeyR KeyT KeyA KeyS KeyF KeyG AltLeft AltRight ControlLeft ControlRight Space Tab` |
+| `fps` | `KeyW KeyA KeyS KeyD ControlLeft ControlRight ShiftLeft ShiftRight Space Tab KeyE KeyF Digit1..Digit6` |
+| `moba` | `KeyQ KeyW KeyE KeyR KeyT KeyA KeyS KeyF KeyG AltLeft AltRight ControlLeft ControlRight Space Tab Digit1..Digit6` |
 | `custom` | any user set |
 
 Semantics:

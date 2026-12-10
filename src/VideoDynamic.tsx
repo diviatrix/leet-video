@@ -8,6 +8,7 @@ interface Props {
   progress: DynamicProgress | null;
   error: string | null;
   cancelled: boolean;
+  stale: boolean;
   onProcess: () => void;
   onCancel: () => void;
 }
@@ -18,6 +19,7 @@ export default function VideoDynamic({
   progress,
   error,
   cancelled,
+  stale,
   onProcess,
   onCancel,
 }: Props) {
@@ -38,18 +40,23 @@ export default function VideoDynamic({
           </div>
         </>
       ) : (
-        <div className="form-row">
-          {samples.length > 0 ? (
+        <>
+          {stale && samples.length > 0 && (
+            <p className="dim">{t("dynamic.stale")}</p>
+          )}
+          <div className="form-row">
+            {samples.length > 0 ? (
             <span className="ok">{t("dynamic.ready", samples.length)}</span>
           ) : (
-            <span className="dim">
-              {cancelled ? t("dynamic.cancelled") : t("dynamic.not_processed")}
-            </span>
-          )}
-          <button type="button" className="primary" onClick={onProcess}>
-            {samples.length > 0 ? t("dynamic.reprocess") : t("dynamic.process")}
-          </button>
-        </div>
+              <span className="dim">
+                {cancelled ? t("dynamic.cancelled") : t("dynamic.not_processed")}
+              </span>
+            )}
+            <button type="button" className="primary" onClick={onProcess}>
+              {samples.length > 0 ? t("dynamic.reprocess") : t("dynamic.process")}
+            </button>
+          </div>
+        </>
       )}
       {error && <div className="bad">{t("dynamic.error", error)}</div>}
     </section>
