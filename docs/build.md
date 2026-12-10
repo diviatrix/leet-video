@@ -110,14 +110,15 @@ Launch parameters:
 
 | Parameter | Meaning |
 |---|---|
-| `tag` | release tag (default `v0.1`) |
+| `tag` | release tag (default: `v<version>` from `Cargo.toml`) |
 | `release_type` | **`full`** — a full release (marked as latest) or **`pre-release`** — a pre-release (marked in GitHub as pre-release, does not become latest) |
 
 ### Build environment (Docker)
 
 The runner only needs Docker: the workflow builds **one** build image
-(`packaging/ci/Dockerfile`; base — Arch: native makepkg, GStreamer plugin
-dependencies match the bundled plugins; NSIS comes from a Debian package) and
+(`packaging/ci/Dockerfile`; base — Arch: native makepkg, cmake/ninja for
+whisper.cpp, GStreamer plugin dependencies match the bundled plugins; NSIS
+comes from a Debian package) and
 works in **one** container `stream-tracker-builder` via `docker exec`. The
 container is **stopped, never removed** (`docker stop`) — and all download
 caches live in named volumes (`cargo` registry and git, `npm`, `cargo-xwin`

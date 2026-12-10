@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
-: "${TAG:?TAG is not set}"
+source scripts/build-lib.sh
+init_env
 : "${RELEASE_TYPE:?RELEASE_TYPE is not set (full | pre-release)}"
+TAG="${TAG:-v$ver}"
 command -v gh >/dev/null || { echo "'gh' not found" >&2; exit 1; }
 if [ "$RELEASE_TYPE" = "pre-release" ]; then
   flags=(--prerelease)

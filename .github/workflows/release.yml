@@ -3,10 +3,10 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Release tag (for example v0.1)"
+        description: "Release tag (default: v<version> from Cargo.toml)"
         type: string
-        default: "v0.1"
-        required: true
+        default: ""
+        required: false
       release_type:
         description: "Full release or pre-release"
         type: choice
