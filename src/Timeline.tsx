@@ -26,6 +26,8 @@ interface Props {
   onSeek: (t: number) => void;
   onMarkerMove: (id: string, t: number) => void;
   onClipMove: (id: string, inT: number, outT: number) => void;
+  onEdgeMove: (which: "in" | "out", t: number) => void;
+  onHighlightMove: (index: number, start: number, end: number) => void;
   heatStyle: HeatStyle;
   heatOpacity: number;
   colors: HeatColors;
@@ -45,6 +47,8 @@ type Drag =
   | { mode: "pan"; startX: number; startView: number }
   | { mode: "marker"; id: string; t: number }
   | { mode: "clip"; id: string; grabT: number; in: number; out: number; delta: number }
+  | { mode: "edge"; which: "in" | "out"; t: number }
+  | { mode: "hl"; index: number; grabT: number; start: number; end: number; delta: number }
   | { mode: "scrub" }
   | null;
 export type HeatStyle = "bars" | "curve" | "filled";
@@ -127,20 +131,23 @@ export default function Timeline(props: Props) {
       ctx.fillText(fmtShort(t), x + 4, 16);
     }
     const edgeBottom = h - CLIP_BAND - 2;
+    const drag = dragRef.current;
     if (inPoint !== null && outPoint !== null && outPoint > inPoint) {
       const x1 = timeToX(inPoint);
       const x2 = timeToX(outPoint);
       ctx.fillStyle = "rgba(56,189,248,0.16)";
-      ctx.fillRect(x1, RULER_H, x2 - x1, edgeBottom - RULER_H);
+      ctx.fillRect(x1, RULER_H, x2 - x1, h - RULER_H);
     }
-    for (const hl of highlights) {
-      const hx1 = timeToX(hl.start);
-      const hx2 = timeToX(hl.end);
+    for (const [i, hl] of highlights.entries()) {
+      const shift = drag && drag.mode === "hl" && drag.index === i ? drag.delta : 0;
+      const hx1 = timeToX(hl.start + shift);
+      const hx2 = timeToX(hl.end + shift);
       if (hx2 < 0 || hx1 > w) continue;
-      ctx.fillStyle = "rgba(251,191,36,0.10)";
-      ctx.fillRect(hx1, RULER_H, Math.max(2 * u, hx2 - hx1), edgeBottom - RULER_H);
-      ctx.fillStyle = "rgba(251,191,36,0.55)";
-      ctx.fillRect(hx1, RULER_H, Math.max(2 * u, hx2 - hx1), u);
+      ctx.fillStyle = "rgba(251,191,36,0.25)";
+      ctx.fillRect(hx1, edgeBottom, Math.max(2 * u, hx2 - hx1), CLIP_BAND);
+      ctx.strokeStyle = "rgba(251,191,36,0.85)";
+      ctx.lineWidth = u;
+      ctx.strokeRect(hx1, edgeBottom, Math.max(2 * u, hx2 - hx1), CLIP_BAND);
     }
     const drawEdge = (t: number | null, color: string, label: string) => {
       if (t === null) return;
@@ -150,15 +157,23 @@ export default function Timeline(props: Props) {
       ctx.lineWidth = 2;
       ctx.beginPath();
       ctx.moveTo(x, RULER_H);
-      ctx.lineTo(x, edgeBottom);
+      ctx.lineTo(x, h);
       ctx.stroke();
       ctx.lineWidth = u;
       ctx.fillStyle = color;
       ctx.font = `bold ${(10 * u).toFixed(2)}px sans-serif`;
       ctx.fillText(label, x + 3 * u, RULER_H + 11 * u);
     };
-    drawEdge(inPoint, "#38bdf8", "IN");
-    drawEdge(outPoint, "#fbbf24", "OUT");
+    drawEdge(
+      drag && drag.mode === "edge" && drag.which === "in" ? drag.t : inPoint,
+      "#38bdf8",
+      "IN",
+    );
+    drawEdge(
+      drag && drag.mode === "edge" && drag.which === "out" ? drag.t : outPoint,
+      "#fbbf24",
+      "OUT",
+    );
     const clipTop = h - CLIP_BAND - 2;
     const drawTrack = (values: number[], color: string, floor: number) => {
       let peak = 0;
@@ -414,6 +429,31 @@ export default function Timeline(props: Props) {
     }
     return null;
   };
+  const hitHighlight = (x: number, y: number): number | null => {
+    const canvas = canvasRef.current;
+    const wrap = wrapRef.current;
+    if (!canvas || !wrap) return null;
+    const h = wrap.clientHeight;
+    const u = rootUnit();
+    const bandTop = h - 32 * u - 2 * u;
+    if (y < bandTop) return null;
+    const { highlights, viewStart, pxPerSec } = propsRef.current;
+    for (let i = highlights.length - 1; i >= 0; i--) {
+      const hl = highlights[i];
+      const x1 = (hl.start - viewStart) * pxPerSec;
+      const x2 = (hl.end - viewStart) * pxPerSec;
+      if (x >= x1 && x <= x2) return i;
+    }
+    return null;
+  };
+  const hitEdge = (x: number): "in" | "out" | null => {
+    const { inPoint, outPoint, viewStart, pxPerSec } = propsRef.current;
+    const near = (t: number | null) =>
+      t !== null && Math.abs((t - viewStart) * pxPerSec - x) < 6;
+    if (near(inPoint)) return "in";
+    if (near(outPoint)) return "out";
+    return null;
+  };
   const mouseX = (e: React.MouseEvent): number => {
     const rect = canvasRef.current!.getBoundingClientRect();
     return e.clientX - rect.left;
@@ -427,6 +467,26 @@ export default function Timeline(props: Props) {
     const x = mouseX(e);
     const y = mouseY(e);
     const t = Math.min(Math.max(0, p.viewStart + x / p.pxPerSec), p.duration);
+    const edge = hitEdge(x);
+    if (edge && !e.shiftKey && e.button === 0 && !p.markersLocked) {
+      dragRef.current = { mode: "edge", which: edge, t };
+      draw();
+      return;
+    }
+    const hlIndex = hitHighlight(x, y);
+    if (hlIndex !== null && !e.shiftKey && e.button === 0 && !p.markersLocked) {
+      const hl = p.highlights[hlIndex];
+      dragRef.current = {
+        mode: "hl",
+        index: hlIndex,
+        grabT: t,
+        start: hl.start,
+        end: hl.end,
+        delta: 0,
+      };
+      draw();
+      return;
+    }
     const clip = hitClip(x, y);
     if (clip && !e.shiftKey && e.button === 0 && !p.markersLocked) {
       dragRef.current = {
@@ -467,13 +527,23 @@ export default function Timeline(props: Props) {
         const p = propsRef.current;
         const clip = hitClip(x, y);
         const marker = hitMarker(x);
-        if ((clip || marker) && !p.markersLocked) canvas.dataset.cursor = "grab";
-        else if (clip || marker) canvas.dataset.cursor = "pointer";
+        const hl = hitHighlight(x, y);
+        const edge = hitEdge(x);
+        const movable = clip || marker || hl !== null || edge;
+        if (movable && !p.markersLocked) canvas.dataset.cursor = "grab";
+        else if (movable) canvas.dataset.cursor = "pointer";
         else canvas.dataset.cursor = "crosshair";
       }
       return;
     }
-    if (canvas) canvas.dataset.cursor = drag.mode === "clip" || drag.mode === "marker" ? "grabbing" : "crosshair";
+    if (canvas)
+      canvas.dataset.cursor =
+        drag.mode === "clip" ||
+        drag.mode === "marker" ||
+        drag.mode === "hl" ||
+        drag.mode === "edge"
+          ? "grabbing"
+          : "crosshair";
     const p = propsRef.current;
     const x = mouseX(e);
     if (drag.mode === "marker") {
@@ -484,6 +554,16 @@ export default function Timeline(props: Props) {
       let delta = t - drag.grabT;
       delta = Math.max(delta, -drag.in);
       delta = Math.min(delta, Math.max(0, p.duration - drag.out));
+      drag.delta = delta;
+      draw();
+    } else if (drag.mode === "edge") {
+      drag.t = Math.min(Math.max(0, p.viewStart + x / p.pxPerSec), p.duration);
+      draw();
+    } else if (drag.mode === "hl") {
+      const t = p.viewStart + x / p.pxPerSec;
+      let delta = t - drag.grabT;
+      delta = Math.max(delta, -drag.start);
+      delta = Math.min(delta, Math.max(0, p.duration - drag.end));
       drag.delta = delta;
       draw();
     } else if (drag.mode === "pan") {
@@ -499,6 +579,12 @@ export default function Timeline(props: Props) {
     if (canvasRef.current) canvasRef.current.style.cursor = "crosshair";
     if (drag && drag.mode === "marker") {
       propsRef.current.onMarkerMove(drag.id, drag.t);
+    }
+    if (drag && drag.mode === "edge") {
+      propsRef.current.onEdgeMove(drag.which, drag.t);
+    }
+    if (drag && drag.mode === "hl" && drag.delta !== 0) {
+      propsRef.current.onHighlightMove(drag.index, drag.start + drag.delta, drag.end + drag.delta);
     }
     if (drag && drag.mode === "clip" && drag.delta !== 0) {
       propsRef.current.onClipMove(drag.id, drag.in + drag.delta, drag.out + drag.delta);

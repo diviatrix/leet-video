@@ -485,7 +485,7 @@ fn stt_delete(id: String) -> Result<(), String> {
 async fn pick_file(kind: String) -> Result<Option<String>, String> {
     let mut dialog = rfd::AsyncFileDialog::new().set_title("Open");
     if kind == "video" {
-        dialog = dialog.add_filter("Video", &["mp4", "mkv", "mov", "webm", "avi", "m4v"]);
+        dialog = dialog.add_filter("Video", &["mp4", "mkv", "mov", "webm", "avi", "m4v", "flv"]);
     } else if kind == "json" {
         dialog = dialog.add_filter("Stream Tracker timeline", &["json"]);
     }
@@ -1164,6 +1164,39 @@ fn transcript_delete(timeline: String) -> Result<(), String> {
     Ok(())
 }
 #[tauri::command]
+fn highlights_delete(video: String, start: f64) -> Result<(), String> {
+    let video_path = PathBuf::from(&video);
+    let dir = video_path
+        .parent()
+        .ok_or_else(|| format!("bad video path: {video}"))?;
+    let stem = st_core::video_stem(&video_path);
+    let path = st_core::highlights_path(dir, &stem);
+    let mut file = st_core::load_highlights(&path)
+        .map_err(err)?
+        .ok_or_else(|| "no highlights".to_string())?;
+    file.items.retain(|i| (i.start - start).abs() >= 0.001);
+    st_core::save_highlights(&path, &file).map_err(err)
+}
+#[tauri::command]
+fn highlights_move(video: String, start: f64, delta: f64) -> Result<(), String> {
+    let video_path = PathBuf::from(&video);
+    let dir = video_path
+        .parent()
+        .ok_or_else(|| format!("bad video path: {video}"))?;
+    let stem = st_core::video_stem(&video_path);
+    let path = st_core::highlights_path(dir, &stem);
+    let mut file = st_core::load_highlights(&path)
+        .map_err(err)?
+        .ok_or_else(|| "no highlights".to_string())?;
+    for item in &mut file.items {
+        if (item.start - start).abs() < 0.001 {
+            item.start = (item.start + delta).max(0.0);
+            item.end = (item.end + delta).max(item.start);
+        }
+    }
+    st_core::save_highlights(&path, &file).map_err(err)
+}
+#[tauri::command]
 fn load_highlights(video: String) -> Result<HighlightsDto, String> {
     let video_path = PathBuf::from(&video);
     let dir = video_path
@@ -1440,6 +1473,8 @@ pub fn run() {
                 transcript_edit,
                 transcript_delete_segment,
                 transcript_delete,
+                highlights_delete,
+                highlights_move,
                 stt_models,
                 stt_download,
                 stt_delete,

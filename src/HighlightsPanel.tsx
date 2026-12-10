@@ -113,6 +113,20 @@ export default function HighlightsPanel({
                 >
                   🚩
                 </button>
+                <button
+                  type="button"
+                  title={t("highlights.delete")}
+                  onClick={() => {
+                    if (!videoPath) return;
+                    void api.highlightsDelete(videoPath, h.start).then(() => {
+                      const next = items.filter((x) => x.start !== h.start);
+                      setItems(next);
+                      onChanged(next);
+                    });
+                  }}
+                >
+                  🗑
+                </button>
               </div>
             ))}
           </div>

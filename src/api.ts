@@ -33,6 +33,10 @@ export const api = {
   transcriptDeleteSegment: (timeline: string, start: number) =>
     invoke<void>("transcript_delete_segment", { timeline, start }),
   transcriptDelete: (timeline: string) => invoke<void>("transcript_delete", { timeline }),
+  highlightsDelete: (video: string, start: number) =>
+    invoke<void>("highlights_delete", { video, start }),
+  highlightsMove: (video: string, start: number, delta: number) =>
+    invoke<void>("highlights_move", { video, start, delta }),
   loadTranscript: (timeline: string) =>
     invoke<TranscriptFile | null>("load_transcript", { timeline }),
   sttModels: () => invoke<SttModelStatus[]>("stt_models"),

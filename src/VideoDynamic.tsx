@@ -1,5 +1,6 @@
 import type { TFn } from "./i18n";
-import type { DynSample, DynamicProgress } from "./types";
+import type { DynSample, DynamicConfig, DynamicProgress } from "./types";
+import DynamicSettings from "./DynamicSettings";
 import WorkProgress from "./WorkProgress";
 interface Props {
   t: TFn;
@@ -9,6 +10,8 @@ interface Props {
   error: string | null;
   cancelled: boolean;
   stale: boolean;
+  dynamic: DynamicConfig;
+  onDynamicChange: (value: DynamicConfig) => void;
   onProcess: () => void;
   onCancel: () => void;
 }
@@ -20,6 +23,8 @@ export default function VideoDynamic({
   error,
   cancelled,
   stale,
+  dynamic,
+  onDynamicChange,
   onProcess,
   onCancel,
 }: Props) {
@@ -44,6 +49,7 @@ export default function VideoDynamic({
           {stale && samples.length > 0 && (
             <p className="dim">{t("dynamic.stale")}</p>
           )}
+          <DynamicSettings t={t} value={dynamic} onChange={onDynamicChange} />
           <div className="form-row">
             {samples.length > 0 ? (
             <span className="ok">{t("dynamic.ready", samples.length)}</span>

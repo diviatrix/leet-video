@@ -564,7 +564,6 @@ fn begin_recording(app: &AppHandle, video_path: &str) -> Session {
     }
     update_status(app, |s| {
         s.recording = true;
-        s.streaming = false;
         s.session_stem = Some(stem.clone());
     });
     let _ = app.emit("timeline-updated", TimelineUpdated { stem: stem.clone() });
@@ -596,7 +595,6 @@ async fn begin_provisional_recording(app: &AppHandle, client: &ObsClient) -> Ses
     }
     update_status(app, |s| {
         s.recording = true;
-        s.streaming = false;
         s.session_stem = Some(stem.clone());
     });
     let _ = app.emit("timeline-updated", TimelineUpdated { stem });
@@ -659,7 +657,6 @@ fn begin_stream(app: &AppHandle) -> Session {
     }
     update_status(app, |s| {
         s.streaming = true;
-        s.recording = false;
         s.session_stem = Some(stem.clone());
     });
     let _ = app.emit("timeline-updated", TimelineUpdated { stem: stem.clone() });

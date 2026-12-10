@@ -4,6 +4,7 @@ import ModelPicker from "./ModelPicker";
 import ApmSettings from "./ApmSettings";
 import MicSettings from "./MicSettings";
 import SttSettings from "./SttSettings";
+import DynamicSettings from "./DynamicSettings";
 import Tabs from "./Tabs";
 import DepsPanel from "./DepsPanel";
 import HelpPanel from "./HelpPanel";
@@ -575,91 +576,11 @@ export default function Settings({ t, config, initialTab, onClose, onSaved }: Pr
           <>
             <section>
               <h3>{t("dynamic.analysis")}</h3>
-              <div className="form-col">
-                <label className="field checkbox-field">
-                  <input
-                    type="checkbox"
-                    checked={draft.dynamic.auto}
-                    onChange={(e) =>
-                      setDraft((d) => ({ ...d, dynamic: { ...d.dynamic, auto: e.target.checked } }))
-                    }
-                  />
-                  <span className="field-label">{t("dynamic.auto")}</span>
-                  <span className="dim">{t("dynamic.auto_hint")}</span>
-                </label>
-                <div className="field">
-                  <span className="field-label">{t("dynamic.mode")}</span>
-                  <div className="field-row">
-                    <label className="radio-field">
-                      <input
-                        type="radio"
-                        name="dynamic-mode"
-                        checked={draft.dynamic.mode === "keyframes"}
-                        onChange={() =>
-                          setDraft((d) => ({ ...d, dynamic: { ...d.dynamic, mode: "keyframes" } }))
-                        }
-                      />
-                      {t("dynamic.mode_keyframes")}
-                    </label>
-                    <label className="radio-field">
-                      <input
-                        type="radio"
-                        name="dynamic-mode"
-                        checked={draft.dynamic.mode === "every_nth"}
-                        onChange={() =>
-                          setDraft((d) => ({ ...d, dynamic: { ...d.dynamic, mode: "every_nth" } }))
-                        }
-                      />
-                      {t("dynamic.mode_every_nth")}
-                    </label>
-                    {draft.dynamic.mode === "every_nth" && (
-                      <label className="radio-field">
-                        <input
-                          type="number"
-                          className="number-input"
-                          min={1}
-                          max={600}
-                          value={draft.dynamic.stride}
-                          onChange={(e) =>
-                            setDraft((d) => ({
-                              ...d,
-                              dynamic: {
-                                ...d.dynamic,
-                                stride: Math.min(600, Math.max(1, Number(e.target.value) || 1)),
-                              },
-                            }))
-                          }
-                        />
-                        {t("dynamic.stride_suffix")}
-                      </label>
-                    )}
-                  </div>
-                  <span className="dim">
-                    {draft.dynamic.mode === "keyframes"
-                      ? t("dynamic.mode_keyframes_hint")
-                      : t("dynamic.mode_every_nth_hint")}
-                  </span>
-                </div>
-                <label className="field">
-                  <span className="field-label">
-                    {t("dynamic.matrix_size", draft.dynamic.matrix_size)}
-                  </span>
-                  <input
-                    type="range"
-                    min={8}
-                    max={128}
-                    step={8}
-                    value={draft.dynamic.matrix_size}
-                    onChange={(e) =>
-                      setDraft((d) => ({
-                        ...d,
-                        dynamic: { ...d.dynamic, matrix_size: Number(e.target.value) },
-                      }))
-                    }
-                  />
-                  <span className="dim">{t("dynamic.matrix_size_hint")}</span>
-                </label>
-              </div>
+              <DynamicSettings
+                t={t}
+                value={draft.dynamic}
+                onChange={(dynamic) => setDraft((d) => ({ ...d, dynamic }))}
+              />
             </section>
           </>
         )}

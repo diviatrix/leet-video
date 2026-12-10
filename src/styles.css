@@ -975,7 +975,8 @@ button.rec {
 }
 
 .sidebar-tabs-body > .video-dynamic,
-.sidebar-tabs-body > .transcript {
+.sidebar-tabs-body > .transcript,
+.sidebar-tabs-body > .panel {
   padding: var(--sp-3) var(--sp-4);
 }
 

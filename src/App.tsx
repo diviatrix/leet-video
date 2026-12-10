@@ -438,6 +438,10 @@ export default function App() {
       setNotice(t("notice.out_before_in"));
       return;
     }
+    if (outT - inT < 1) {
+      setNotice(t("notice.min_crop"));
+      return;
+    }
     const clip: Clip = {
       id: crypto.randomUUID(),
       name: `clip_${clips.length + 1}`,
@@ -510,6 +514,7 @@ export default function App() {
     axis: "x" | "y",
     onDelta: (delta: number) => void,
   ) => {
+    e.preventDefault();
     const el = e.currentTarget;
     el.setPointerCapture(e.pointerId);
     const startPos = axis === "x" ? e.clientX : e.clientY;
@@ -533,10 +538,12 @@ export default function App() {
       if (stateRef.current.settingsOpen) return;
       switch (e.code) {
         case "KeyI":
-          if (stateRef.current.project) setInPoint(stateRef.current.currentTime);
+          if (stateRef.current.project)
+            setInPoint((cur) => (cur === null ? stateRef.current.currentTime : null));
           break;
         case "KeyO":
-          if (stateRef.current.project) setOutPoint(stateRef.current.currentTime);
+          if (stateRef.current.project)
+            setOutPoint((cur) => (cur === null ? stateRef.current.currentTime : null));
           break;
         case "Space":
           e.preventDefault();
@@ -680,7 +687,9 @@ export default function App() {
             title={t("app.grip_timeline")}
             onPointerDown={(e) => {
               const startH = timelineHeight;
-              startGripDrag(e, "y", (d) => setTimelineHeight(Math.min(500, Math.max(80, startH - d))));
+              startGripDrag(e, "y", (d) =>
+                setTimelineHeight(Math.max(80, Math.min(startH - d, window.innerHeight * 0.5))),
+              );
             }}
           >
             <span className="grip-bar" />
@@ -822,6 +831,19 @@ export default function App() {
             onSeek={seek}
             onMarkerMove={moveMarker}
             onClipMove={moveClip}
+            onEdgeMove={(which, tt) => {
+              if (which === "in") setInPoint(outPoint !== null && tt > outPoint ? outPoint : tt);
+              else setOutPoint(inPoint !== null && tt < inPoint ? inPoint : tt);
+            }}
+            onHighlightMove={(index, start, end) => {
+              const old = highlights[index];
+              if (!old) return;
+              const delta = start - old.start;
+              setHighlights(highlights.map((h, i) => (i === index ? { ...h, start, end } : h)));
+              if (project?.video_path) {
+                void api.highlightsMove(project.video_path, old.start, delta).catch(() => {});
+              }
+            }}
             heatStyle={config.timeline.style}
             heatOpacity={Math.max(0, Math.min(100, config.timeline.opacity)) / 100}
             colors={{
@@ -869,6 +891,12 @@ export default function App() {
                   error={dynError}
                   cancelled={dynCancelled}
                   stale={dynStale}
+                  dynamic={config.dynamic}
+                  onDynamicChange={(dynamic) => {
+                    const next: Config = { ...config, dynamic };
+                    setConfig(next);
+                    void api.saveConfig(next).catch(() => {});
+                  }}
                   onProcess={() => void runDynamic(project.video_path!)}
                   onCancel={() => void api.dynamicCancel()}
                 />
