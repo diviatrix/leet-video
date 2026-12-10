@@ -64,12 +64,23 @@ export default function SttModels({ t }: Props) {
       .catch((e) => setError(String(e)));
   };
 
+  const openModelsDir = () => {
+    setError(null);
+    api
+      .sttModelsDir()
+      .then((p) => api.openFolder(p))
+      .catch((e) => setError(String(e)));
+  };
+
   return (
     <section>
-      <details className="spoiler">
-        <summary>
-          <h3>{t("deps.models")}</h3>
-        </summary>
+      <details className="spoiler" open>
+        <summary>{t("deps.models")}</summary>
+        <div className="form-row">
+          <button type="button" onClick={openModelsDir}>
+            {t("deps.open_models_dir")}
+          </button>
+        </div>
         <div className="stt-models">
           {models.map((m) => (
             <div className="stt-model" key={m.id} data-downloaded={m.downloaded || undefined}>

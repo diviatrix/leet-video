@@ -221,7 +221,7 @@ async fn transcribe(
     let settings = app.state::<AppState>().config.lock().unwrap().clone();
     let engine = settings.stt.engine;
     if engine == st_core::SttEngine::None {
-        return Err("select a speech recognition engine in Settings → Voice".into());
+        return Err("select a speech recognition engine in Settings → AI".into());
     }
     let ai_client = match engine {
         st_core::SttEngine::Ai => Some(st_ai::AiClient::new(settings.ai.clone()).map_err(err)?),
@@ -234,7 +234,7 @@ async fn transcribe(
             let dir = st_core::models_dir().map_err(err)?;
             if !st_stt::catalog::is_installed(&dir, model) {
                 return Err(format!(
-                    "model not downloaded: {} (Settings → Voice)",
+                    "model not downloaded: {} (Settings → AI)",
                     model.name
                 ));
             }
@@ -429,6 +429,12 @@ fn stt_models() -> Result<Vec<SttModelStatus>, String> {
             downloaded: st_stt::catalog::is_installed(&dir, m),
         })
         .collect())
+}
+
+#[tauri::command]
+fn stt_models_dir() -> Result<String, String> {
+    let dir = st_core::models_dir().map_err(err)?;
+    Ok(dir.to_string_lossy().into_owned())
 }
 
 #[derive(Serialize, Clone)]
@@ -1541,6 +1547,7 @@ pub fn run() {
                 highlights_delete,
                 highlights_move,
                 stt_models,
+                stt_models_dir,
                 stt_download,
                 stt_delete,
                 pick_file,

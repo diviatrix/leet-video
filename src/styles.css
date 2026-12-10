@@ -358,6 +358,17 @@ button {
   border-radius: var(--r-2);
   padding: var(--sp-2) var(--sp-3);
   font: inherit;
+  line-height: 1.4;
+}
+select {
+  appearance: none;
+  -webkit-appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='m1 1 4 4 4-4' fill='none' stroke='%238b98ad' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right var(--sp-2) center;
+  background-size: 0.625rem;
+  padding-right: var(--sp-5);
+  cursor: pointer;
 }
 input:focus,
 select:focus,
@@ -367,7 +378,7 @@ button:focus {
 button {
   cursor: pointer;
 }
-button:hover:not(:disabled) {
+button:hover:not(:disabled):not(.tab) {
   border-color: var(--accent);
 }
 button:disabled {
@@ -487,10 +498,17 @@ button.rec {
   display: flex;
   gap: var(--sp-5);
   flex-wrap: wrap;
+  align-items: center;
 }
 .field-row > .field {
   flex: 1;
   min-width: 10rem;
+  align-self: stretch;
+}
+.field-row > input,
+.field-row > select {
+  flex: 1 1 12rem;
+  min-width: 0;
 }
 .radio-field {
   display: inline-flex;
@@ -597,19 +615,23 @@ button.rec {
   flex-wrap: wrap;
   gap: var(--sp-2);
   margin: 0 0 var(--sp-3);
-  border-bottom: var(--bw-1) solid var(--border);
 }
 .tab {
-  background: none;
-  border: none;
-  border-bottom: var(--bw-2) solid transparent;
+  background: var(--panel-2);
+  border: var(--bw-1) solid var(--border);
+  border-radius: var(--r-2);
   color: var(--dim);
   padding: var(--sp-2) var(--sp-4);
   cursor: pointer;
 }
-.tab[data-active] {
+.tab:hover {
+  background: var(--panel-3);
   color: var(--text);
-  border-bottom-color: var(--accent);
+}
+.tab[data-active] {
+  background: var(--panel-4);
+  border-color: var(--accent);
+  color: var(--text);
 }
 .modal h4 {
   margin: var(--sp-3) 0 var(--sp-2);
@@ -1039,11 +1061,19 @@ button.rec {
 }
 
 .spoiler > summary {
-  display: flex;
+  display: inline-flex;
   align-items: center;
   gap: var(--sp-3);
   cursor: pointer;
   list-style: none;
+  background: var(--panel-2);
+  color: var(--text);
+  border: var(--bw-1) solid var(--border);
+  border-radius: var(--r-2);
+  padding: var(--sp-2) var(--sp-3);
+}
+.spoiler > summary:hover {
+  border-color: var(--accent);
 }
 .spoiler > summary::-webkit-details-marker {
   display: none;

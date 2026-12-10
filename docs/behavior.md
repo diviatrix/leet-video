@@ -132,7 +132,7 @@ Microphone activity (audio level) is written into the same timeline file
 - **Device** (`config.mic.device_id`): one microphone from the system device
   list (PulseAudio/PipeWire sources on Linux, WASAPI inputs on Windows; output
   monitors are not listed). Empty — the system default input. The list is in
-  Settings → Voice ("Refresh list"); changing the device restarts the
+  Settings → Audio ("Refresh list"); changing the device restarts the
   capture immediately.
 - **Level**: the peak amplitude per second, 0.0..=1.0; every closed second one
   final sample is appended (same bucket/flush mechanics as APM). The louder the
@@ -140,7 +140,7 @@ Microphone activity (audio level) is written into the same timeline file
 - **Recording timestamps**: like APM — active recording time from OBS or time
   from the stream start; samples outside a session and during a recording
   pause are not written.
-- **Meter**: a live level bar in Settings → Voice shows the current input
+- **Meter**: a live level bar in Settings → Audio shows the current input
   level (works whenever the microphone is on) — convenient for choosing the
   right device.
 
@@ -148,10 +148,12 @@ Microphone activity (audio level) is written into the same timeline file
 
 ### Settings
 
-Settings is a modal window with tabs: **General** (obs-websocket, flags,
-export, language) and **APM**, **Microphone**. The **interface language**
-(English/Russian, default English) is set in the General tab and applies
-immediately.
+Settings is a modal window with tabs: **General** (obs-websocket, window,
+interface language, session data, clips export), **Flags**, **APM**, **Audio**
+(microphone), **Video** (clip export encoding, Video Dynamic analysis),
+**Timeline**, **AI** (inference and speech recognition), **Dependencies** and
+**Help**. The **interface language** (English/Russian, default English) is set
+in the General tab and applies immediately.
 
 The **APM** tab:
 
@@ -166,7 +168,7 @@ The **APM** tab:
   profile overwrites the key set; any manual key edit switches the profile to
   `custom`.
 
-The **Microphone** tab:
+The **Audio** tab:
 
 - **"Track microphone activity"** toggle — off = the microphone is never
   opened/listened.
@@ -190,9 +192,10 @@ Dependency management lives in **Settings → Dependencies**; help info lives in
       config), but downloading stays available in Settings → Dependencies;
     - Debian/Ubuntu → a copyable command `sudo apt install ffmpeg`;
     - Arch-based → a copyable command `sudo pacman -S ffmpeg`.
-  - **Speech models** — the local recognition catalog (see "Text Timeline"):
-    download with progress and delete. Model selection stays in Settings →
-    Voice.
+  - **Speech models** — the local recognition catalog (see "Text Timeline"): a
+    button-like toggle expanded by default, download with progress, delete and
+    an "Open models folder" button for adding custom models. Model selection
+    stays in Settings → AI.
 - **Help** — app version, the update channel (Release/Beta, see "Updates") and
   the reminder that OBS Studio 28+ is required for tracking.
 
@@ -332,7 +335,7 @@ cancelled.
 - **"Render"** → `st-export` runs the queue through ffmpeg: frame-accurate
   boundaries (re-encode) or fast_copy (on request). Re-encode quality — from
   1000 kbps up to the source video bitrate ("encode quality" slider in
-  Settings → General; default — the source bitrate). If FFmpeg is missing, the
+  Settings → Video; default — the source bitrate). If FFmpeg is missing, the
   app downloads and installs it automatically before rendering.
 - Output file names and collision behavior — see schema.md → "Render".
 - The clips save folder is configured in Settings → General (folder dialog;
@@ -384,13 +387,14 @@ an already running stream resumes its session.
 ## Text Timeline
 
 Speech recognition builds a text transcript of the session so clips can be cut
-by text. Two recognition paths, chosen in Settings → Voice ("Speech
+by text. Two recognition paths, chosen in Settings → AI ("Speech
 recognition"): **Local (on-device)** — speech recognition inside the app, CPU
 inference with a downloaded model from the catalog (downloads in Settings → Dependencies,
-selection in Settings → Voice):
+selection in Settings → AI):
 whisper.cpp for the Whisper family, sherpa-onnx for the Parakeet, Paraformer
-and Qwen3-ASR families; **AI backend** — the configured AI inference backend
-with a transcription model (Settings → AI; `openai` or `custom` providers).
+and Qwen3-ASR families; **AI Provider** — the configured AI inference provider
+with a separately selected transcription model (Settings → AI; the
+transcription API is OpenAI-compatible).
 Off by default.
 
 Local models: a catalog across four families — Whisper (tiny…large-v3,
@@ -398,13 +402,13 @@ multilingual and English-only), Parakeet TDT 0.6B (English), Paraformer
 bilingual (Chinese/English), Qwen3-ASR 0.6B (multilingual) — downloadable into
 `models/` in the tracker dir with progress; the selected model runs fully
 offline afterwards. Only downloaded models are offered for selection in
-Settings → Voice; when none are downloaded, the app recommends Qwen3-ASR.
+Settings → AI; when none are downloaded, the app recommends Qwen3-ASR.
 Recognition languages are model-defined: Whisper and
 Qwen3-ASR are multilingual, Parakeet is English, Paraformer is
 Chinese/English.
 
 The transcription language is chosen per run in the Transcript tab (default
-from Settings → Voice); `auto` detects it. With the local engine the model is
+from Settings → AI); `auto` detects it. With the local engine the model is
 chosen in the same tab — downloaded models only; when none are downloaded the
 tab points to Settings → Dependencies. Progress is reported per stage:
 engine load, audio extraction, phrase recognition — "phrase N / M".
