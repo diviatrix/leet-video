@@ -23,7 +23,8 @@ async fn main() {
         }
     };
     let client = session.client.clone();
-    let mut events = session.events;
+    let mut session = session;
+    let events = &mut session.events;
 
     match command {
         "status" => {

@@ -102,6 +102,12 @@ impl ObsClient {
 pub struct ObsSession {
     pub events: mpsc::UnboundedReceiver<ObsEvent>,
     pub client: ObsClient,
+    task: tokio::task::JoinHandle<()>,
+}
+impl Drop for ObsSession {
+    fn drop(&mut self) {
+        self.task.abort();
+    }
 }
 type WsStream = WebSocketStream<MaybeTlsStream<TcpStream>>;
 pub async fn connect(cfg: &ObsConfig) -> Result<ObsSession> {
@@ -159,10 +165,11 @@ pub async fn connect(cfg: &ObsConfig) -> Result<ObsSession> {
     }
     let (event_tx, event_rx) = mpsc::unbounded_channel();
     let (req_tx, req_rx) = mpsc::unbounded_channel();
-    tokio::spawn(run_loop(ws, req_rx, event_tx));
+    let task = tokio::spawn(run_loop(ws, req_rx, event_tx));
     Ok(ObsSession {
         events: event_rx,
         client: ObsClient { requests: req_tx },
+        task,
     })
 }
 fn build_auth(password: &str, authentication: &Value) -> Value {
@@ -219,7 +226,10 @@ async fn run_loop(
                     _ => {}
                 }
             }
-            Some(req) = requests.recv() => {
+            req = requests.recv() => {
+                let Some(req) = req else {
+                    break;
+                };
                 let request_id = format!("st-{}", counter.fetch_add(1, Ordering::Relaxed));
                 let body = json!({
                     "op": 6,
