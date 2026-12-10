@@ -28,6 +28,11 @@ export const api = {
   transcribe: (video: string, timeline: string, language: string, resume: boolean) =>
     invoke<string>("transcribe", { video, timeline, language, resume }),
   transcribeCancel: () => invoke<void>("transcribe_cancel"),
+  transcriptEdit: (timeline: string, start: number, text: string) =>
+    invoke<void>("transcript_edit", { timeline, start, text }),
+  transcriptDeleteSegment: (timeline: string, start: number) =>
+    invoke<void>("transcript_delete_segment", { timeline, start }),
+  transcriptDelete: (timeline: string) => invoke<void>("transcript_delete", { timeline }),
   loadTranscript: (timeline: string) =>
     invoke<TranscriptFile | null>("load_transcript", { timeline }),
   sttModels: () => invoke<SttModelStatus[]>("stt_models"),

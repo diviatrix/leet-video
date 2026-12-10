@@ -50,6 +50,17 @@ export default function SttSettings({ t, stt, onChange }: Props) {
             ))}
           </select>
         </label>
+        <label>
+          {t("voice.pause")}
+          <input
+            type="number"
+            min="0.2"
+            max="10"
+            step="0.1"
+            value={stt.pause_secs ?? 1.2}
+            onChange={(e) => onChange({ ...stt, pause_secs: Number(e.target.value) || 1.2 })}
+          />
+        </label>
       </div>
       {stt.engine === "local" && (
         <>

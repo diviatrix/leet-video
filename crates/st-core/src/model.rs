@@ -346,6 +346,8 @@ pub struct SttConfig {
     pub model: String,
     #[serde(default = "default_stt_language")]
     pub language: String,
+    #[serde(default = "default_pause_secs")]
+    pub pause_secs: f64,
 }
 
 impl Default for SttConfig {
@@ -354,12 +356,17 @@ impl Default for SttConfig {
             engine: SttEngine::None,
             model: "base".into(),
             language: default_stt_language(),
+            pause_secs: default_pause_secs(),
         }
     }
 }
 
 fn default_stt_language() -> String {
     "auto".into()
+}
+
+fn default_pause_secs() -> f64 {
+    1.2
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -1059,6 +1066,7 @@ mod tests {
                 engine: SttEngine::Local,
                 model: "small.en".into(),
                 language: "ru".into(),
+                pause_secs: 2.5,
             },
             ..Config::default()
         };

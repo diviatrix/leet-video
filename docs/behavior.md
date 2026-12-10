@@ -386,19 +386,24 @@ The transcription language is chosen per run in the Transcript tab (default
 from Settings → Voice); `auto` detects it. With the local engine the model is
 chosen in the same tab — downloaded models only; when none are downloaded the
 tab points to Settings → Dependencies. Progress is reported per stage:
-engine load, audio extraction, chunk transcription — with the part size shown
-("part N / M · 10 min" for Whisper, "· 30 s" for the sherpa families).
+engine load, audio extraction, phrase recognition — "phrase N / M".
 
 Flow: Transcribe (editor → Transcript) extracts session audio with FFmpeg
-(16 kHz mono), splits it into model-aware chunks (10 minutes for Whisper,
-30 seconds for the sherpa families), sends each chunk to the transcription
-model, and writes `<stem>.transcript.json` next to the timeline after every
-chunk (schema.md → section 4), so the transcript fills batch by batch during
-the run and the app stays responsive. Stop ends the run and keeps the
-processed batches; after a stop or a failure with saved progress the tab
-offers Start (from scratch) and Proceed (resume from the saved batch).
+(16 kHz mono), detects speech phrases by loudness before recognition —
+silences divide phrases (phrase pause, `stt.pause_secs`, default 1.2 s;
+phrases run about 5 s–1 min, continuous speech is capped at 60 s) — and
+sends every phrase as one recognition request to the transcription model,
+writing `<stem>.transcript.json` next to the timeline after every phrase
+(schema.md → section 4), so the transcript fills phrase by phrase during the
+run and the app stays responsive. Stop ends the run and keeps the processed
+phrases; after a stop or a failure with saved progress the tab offers Start
+(from scratch) and Proceed (resume from the saved phrase).
 
-Editing by text: the transcript panel (right sidebar → Transcript) lists segments with timestamps and a text
-filter. Clicking a phrase sets the in/out points to the segment bounds and
-jumps the video to its start; the regular clip queue and export flow stay
+Editing by text: the transcript panel (right sidebar → Transcript) lists
+phrases with timestamps and a text filter. Clicking a phrase sets the in/out
+points to the phrase bounds and jumps the video to its start. Rows are
+editable (inline text) and deletable; the whole transcript can be deleted
+(two-step confirm). Rows are multi-selectable; the selection can be added to
+the clip queue at once (Add clips) or have the matching clips removed from
+the timeline (Delete crop). The regular clip queue and export flow stay
 unchanged.

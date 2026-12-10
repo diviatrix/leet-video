@@ -96,6 +96,7 @@ export interface SttConfig {
   engine: SttEngine;
   model: string;
   language: string;
+  pause_secs: number;
 }
 
 export interface SttModelStatus {

@@ -891,6 +891,30 @@ export default function App() {
                     void api.saveConfig(next).catch(() => {});
                   }}
                   onPickPhrase={pickPhrase}
+                  onAddPhrases={(phrases) => {
+                    const clips = projectRef.current?.clips?.clips ?? [];
+                    const added = phrases.map((p, i) => ({
+                      id: crypto.randomUUID(),
+                      name: `phrase_${clips.length + i + 1}`,
+                      in: p.start,
+                      out: p.end,
+                      crop: null,
+                      flag: null,
+                      enabled: true,
+                    }));
+                    persistClips([...clips, ...added]);
+                  }}
+                  onDeletePhraseCrops={(phrases) => {
+                    const clips = projectRef.current?.clips?.clips ?? [];
+                    persistClips(
+                      clips.filter(
+                        (c) =>
+                          !phrases.some(
+                            (p) => Math.abs(c.in - p.start) < 0.5 && Math.abs(c.out - p.end) < 0.5,
+                          ),
+                      ),
+                    );
+                  }}
                 />
               ) : (
                 <div className="dim pad">{t("sidebar.open_video")}</div>

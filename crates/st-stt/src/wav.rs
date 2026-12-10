@@ -4,6 +4,30 @@ use std::path::Path;
 
 const EXPECTED_RATE: u32 = 16000;
 
+pub const RATE: u32 = EXPECTED_RATE;
+
+pub fn write_pcm16_mono_16k(path: &Path, samples: &[f32]) -> Result<(), SttError> {
+    let mut data: Vec<u8> = Vec::with_capacity(44 + samples.len() * 2);
+    data.extend_from_slice(b"RIFF");
+    data.extend_from_slice(&(36 + samples.len() as u32 * 2).to_le_bytes());
+    data.extend_from_slice(b"WAVE");
+    data.extend_from_slice(b"fmt ");
+    data.extend_from_slice(&16u32.to_le_bytes());
+    data.extend_from_slice(&1u16.to_le_bytes());
+    data.extend_from_slice(&1u16.to_le_bytes());
+    data.extend_from_slice(&EXPECTED_RATE.to_le_bytes());
+    data.extend_from_slice(&(EXPECTED_RATE * 2).to_le_bytes());
+    data.extend_from_slice(&2u16.to_le_bytes());
+    data.extend_from_slice(&16u16.to_le_bytes());
+    data.extend_from_slice(b"data");
+    data.extend_from_slice(&(samples.len() as u32 * 2).to_le_bytes());
+    for s in samples {
+        data.extend_from_slice(&((s.clamp(-1.0, 1.0) * 32767.0) as i16).to_le_bytes());
+    }
+    fs::write(path, data)?;
+    Ok(())
+}
+
 pub fn pcm16_mono_16k(path: &Path) -> Result<Vec<f32>, SttError> {
     let data = fs::read(path)?;
     parse_wav(&data)

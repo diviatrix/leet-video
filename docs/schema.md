@@ -124,6 +124,7 @@ Windows — `%APPDATA%\stream-tracker\config.json`.
 | `stt.engine` | string | speech recognition engine: `none` (default) \| `local` — on-device (whisper.cpp / sherpa-onnx) \| `ai` — the AI backend |
 | `stt.model` | string | local model catalog id (see section 4 → "Local speech models") |
 | `stt.language` | string | default transcription language code or `auto` (default) |
+| `stt.pause_secs` | float | pause in seconds that divides speech phrases (default **1.2**) |
 | `data.dir` | string | session data directory; empty (default) = `<Documents>/stream-tracker` |
 | `data.same_as_records` | bool | keep session JSON next to recordings (default `true`); stream sessions always use `data.dir` |
 | `timeline.style` | string | heatmap drawing style: `bars` (default) \| `curve` \| `filled` |
@@ -417,9 +418,9 @@ editor's stale copy**, samples missing from disk are kept.
 Speech recognition result for a session (see behavior.md → "Text Timeline").
 Produced by the Transcribe job from the session video — via the local engines
 (whisper.cpp / sherpa-onnx) or the AI inference backend; consumed by the
-transcript panel in the editor. Segment sources: `segments[]` from the recognition engine
-with chunk offsets applied (10-minute chunks for the Whisper family, 30-second
-chunks for the sherpa-onnx families).
+transcript panel in the editor. Segment sources: `segments[]` from the recognition engine,
+one recognition request per speech phrase (phrases detected by loudness before
+recognition; pauses divide phrases, see `stt.pause_secs`), with phrase offsets applied.
 
 ```json
 {

@@ -5,14 +5,13 @@ import type { TFn } from "./i18n";
 import { LANGUAGES } from "./languages";
 import WorkProgress from "./WorkProgress";
 import { fmtShort } from "./time";
-import type { SttModelStatus, TranscriptFile } from "./types";
+import type { SttModelStatus, TranscriptFile, TranscriptSegment } from "./types";
 
 interface Stage {
   stage: string;
   done: number;
   total: number;
   percent: number;
-  part_secs: number;
 }
 
 interface Props {
@@ -24,6 +23,8 @@ interface Props {
   defaultModel: string;
   onModelChange: (id: string) => void;
   onPickPhrase: (start: number, end: number) => void;
+  onAddPhrases: (phrases: TranscriptSegment[]) => void;
+  onDeletePhraseCrops: (phrases: TranscriptSegment[]) => void;
 }
 
 export default function TranscriptPanel({
@@ -35,6 +36,8 @@ export default function TranscriptPanel({
   defaultModel,
   onModelChange,
   onPickPhrase,
+  onAddPhrases,
+  onDeletePhraseCrops,
 }: Props) {
   const [transcript, setTranscript] = useState<TranscriptFile | null>(null);
   const [query, setQuery] = useState("");
@@ -43,11 +46,23 @@ export default function TranscriptPanel({
   const [stage, setStage] = useState<Stage | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [models, setModels] = useState<SttModelStatus[]>([]);
+  const [selected, setSelected] = useState<Set<number>>(new Set());
+  const [editing, setEditing] = useState<number | null>(null);
+  const [editText, setEditText] = useState("");
+  const [confirmDelete, setConfirmDelete] = useState(false);
+
+  const reload = () => {
+    api.loadTranscript(timelinePath).then(setTranscript).catch(() => setTranscript(null));
+  };
 
   useEffect(() => {
-    api.loadTranscript(timelinePath).then(setTranscript).catch(() => setTranscript(null));
+    reload();
     setStage(null);
     setBusy(false);
+    setSelected(new Set());
+    setEditing(null);
+    setConfirmDelete(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [timelinePath]);
 
   useEffect(() => {
@@ -58,19 +73,20 @@ export default function TranscriptPanel({
     const un = listen<Stage>("transcribe-progress", (e) => {
       setStage(e.payload);
       if (e.payload.stage === "transcribe" && e.payload.done > 0) {
-        api.loadTranscript(timelinePath).then(setTranscript).catch(() => {});
+        reload();
       }
     });
     return () => {
       void un.then((f) => f());
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [timelinePath]);
 
   const run = (resume: boolean) => {
     if (!videoPath) return;
     setBusy(true);
     setError(null);
-    setStage({ stage: "load", done: 0, total: 1, percent: 0, part_secs: 0 });
+    setStage({ stage: "load", done: 0, total: 1, percent: 0 });
     api
       .transcribe(videoPath, timelinePath, language, resume)
       .then(() => api.loadTranscript(timelinePath))
@@ -86,20 +102,60 @@ export default function TranscriptPanel({
       });
   };
 
+  const toggle = (start: number) => {
+    setSelected((cur) => {
+      const next = new Set(cur);
+      if (next.has(start)) {
+        next.delete(start);
+      } else {
+        next.add(start);
+      }
+      return next;
+    });
+  };
+
+  const saveEdit = () => {
+    if (editing === null) return;
+    api
+      .transcriptEdit(timelinePath, editing, editText)
+      .then(reload)
+      .catch((e) => setError(String(e)));
+    setEditing(null);
+  };
+
+  const deleteSegment = (start: number) => {
+    api
+      .transcriptDeleteSegment(timelinePath, start)
+      .then(reload)
+      .catch((e) => setError(String(e)));
+    setSelected((cur) => {
+      const next = new Set(cur);
+      next.delete(start);
+      return next;
+    });
+  };
+
+  const deleteTranscript = () => {
+    api
+      .transcriptDelete(timelinePath)
+      .then(() => {
+        setTranscript(null);
+        setSelected(new Set());
+        setConfirmDelete(false);
+      })
+      .catch((e) => setError(String(e)));
+  };
+
   const installed = models.filter((m) => m.downloaded);
   const partial = !!transcript && !transcript.finished && transcript.transcribed_secs > 0;
+  const selectedSegs = (transcript?.segments ?? []).filter((s) => selected.has(s.start));
 
   const q = query.trim().toLowerCase();
   const segments = (transcript?.segments ?? []).filter((s) => !q || s.text.toLowerCase().includes(q));
   const stageLabel = stage
-    ? (stage.stage === "transcribe" || stage.stage === "stopped"
-        ? `${t(`transcript.stage_${stage.stage}`)} ${stage.done} / ${stage.total}`
-        : t(`transcript.stage_${stage.stage}`)) +
-      (stage.stage === "transcribe"
-        ? ` · ${stage.part_secs >= 60 ? stage.part_secs / 60 : stage.part_secs} ${
-            stage.part_secs >= 60 ? t("transcript.parts_unit") : t("transcript.unit_s")
-          }`
-        : "")
+    ? stage.stage === "transcribe" || stage.stage === "stopped"
+      ? `${t(`transcript.stage_${stage.stage}`)} ${stage.done} / ${stage.total}`
+      : t(`transcript.stage_${stage.stage}`)
     : null;
 
   return (
@@ -158,18 +214,96 @@ export default function TranscriptPanel({
               placeholder={t("transcript.search")}
               onChange={(e) => setQuery(e.target.value)}
             />
+            {confirmDelete ? (
+              <button className="bad" onClick={deleteTranscript}>
+                {t("transcript.delete_confirm")}
+              </button>
+            ) : (
+              <button onClick={() => setConfirmDelete(true)}>{t("transcript.delete_transcript")}</button>
+            )}
           </div>
+          {selected.size > 0 && (
+            <div className="form-row">
+              <span className="dim">{t("transcript.selected", selected.size)}</span>
+              <button
+                onClick={() => {
+                  onAddPhrases(selectedSegs);
+                  setSelected(new Set());
+                }}
+              >
+                {t("transcript.add_clips")}
+              </button>
+              <button
+                onClick={() => {
+                  onDeletePhraseCrops(selectedSegs);
+                  setSelected(new Set());
+                }}
+              >
+                {t("transcript.delete_crop")}
+              </button>
+            </div>
+          )}
           <div className="transcript-list">
             {segments.map((s, i) => (
-              <button
-                type="button"
+              <div
                 key={`${s.start}-${i}`}
                 className="transcript-row"
-                onClick={() => onPickPhrase(s.start, s.end)}
+                data-selected={selected.has(s.start) || undefined}
               >
-                <span className="transcript-time">{fmtShort(s.start)}</span>
-                <span>{s.text}</span>
-              </button>
+                <input
+                  type="checkbox"
+                  checked={selected.has(s.start)}
+                  onChange={() => toggle(s.start)}
+                />
+                {editing === s.start ? (
+                  <input
+                    className="transcript-edit"
+                    value={editText}
+                    autoFocus
+                    onChange={(e) => setEditText(e.target.value)}
+                    onBlur={saveEdit}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") saveEdit();
+                    }}
+                  />
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      className="transcript-time"
+                      onClick={() => onPickPhrase(s.start, s.end)}
+                    >
+                      {fmtShort(s.start)}
+                    </button>
+                    <button
+                      type="button"
+                      className="transcript-text"
+                      onClick={() => onPickPhrase(s.start, s.end)}
+                    >
+                      {s.text}
+                    </button>
+                    <span className="transcript-tools">
+                      <button
+                        type="button"
+                        title={t("transcript.edit")}
+                        onClick={() => {
+                          setEditing(s.start);
+                          setEditText(s.text);
+                        }}
+                      >
+                        ✎
+                      </button>
+                      <button
+                        type="button"
+                        title={t("transcript.delete")}
+                        onClick={() => deleteSegment(s.start)}
+                      >
+                        ✕
+                      </button>
+                    </span>
+                  </>
+                )}
+              </div>
             ))}
           </div>
         </>

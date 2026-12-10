@@ -3,6 +3,43 @@ use crate::{wav, SttError};
 use st_core::TranscriptSegment;
 use std::path::Path;
 
+pub enum Transcriber {
+    Whisper(whisper_rs::WhisperContext, i32),
+    #[cfg(feature = "sherpa")]
+    Sherpa(sherpa_onnx::OfflineRecognizer),
+}
+
+impl Transcriber {
+    pub fn load(model: &SttModel, models_dir: &Path, threads: i32) -> Result<Self, SttError> {
+        match model.family {
+            Family::Whisper => Ok(Self::Whisper(
+                whisper_ctx(model, models_dir)?,
+                threads.max(1),
+            )),
+            #[cfg(feature = "sherpa")]
+            Family::Parakeet | Family::Paraformer | Family::Qwen3 => {
+                Ok(Self::Sherpa(sherpa_recognizer(model, models_dir, threads)?))
+            }
+            #[cfg(not(feature = "sherpa"))]
+            Family::Parakeet | Family::Paraformer | Family::Qwen3 => {
+                Err(SttError::Model("built without sherpa support".into()))
+            }
+        }
+    }
+
+    pub fn transcribe(
+        &self,
+        samples: &[f32],
+        language: &str,
+    ) -> Result<Vec<TranscriptSegment>, SttError> {
+        match self {
+            Self::Whisper(ctx, threads) => whisper_run(ctx, *threads, samples, language),
+            #[cfg(feature = "sherpa")]
+            Self::Sherpa(recognizer) => sherpa_run(recognizer, samples),
+        }
+    }
+}
+
 pub fn transcribe(
     model: &SttModel,
     models_dir: &Path,
@@ -11,30 +48,30 @@ pub fn transcribe(
     language: &str,
 ) -> Result<Vec<TranscriptSegment>, SttError> {
     let samples = wav::pcm16_mono_16k(wav_path)?;
-    match model.family {
-        Family::Whisper => whisper(model, models_dir, &samples, threads, language),
-        Family::Parakeet | Family::Paraformer | Family::Qwen3 => {
-            sherpa(model, models_dir, &samples, threads)
-        }
-    }
+    Transcriber::load(model, models_dir, threads)?.transcribe(&samples, language)
 }
 
-fn whisper(
+fn whisper_ctx(
     model: &SttModel,
     models_dir: &Path,
-    samples: &[f32],
-    threads: i32,
-    language: &str,
-) -> Result<Vec<TranscriptSegment>, SttError> {
+) -> Result<whisper_rs::WhisperContext, SttError> {
     let model_path = crate::catalog::file_path(models_dir, model, &model.files[0]);
     let path = model_path
         .to_str()
         .ok_or_else(|| SttError::Model("non-utf8 model path".into()))?;
-    let ctx = whisper_rs::WhisperContext::new_with_params(
+    whisper_rs::WhisperContext::new_with_params(
         path,
         whisper_rs::WhisperContextParameters::default(),
     )
-    .map_err(|e| SttError::Engine(e.to_string()))?;
+    .map_err(|e| SttError::Engine(e.to_string()))
+}
+
+fn whisper_run(
+    ctx: &whisper_rs::WhisperContext,
+    threads: i32,
+    samples: &[f32],
+    language: &str,
+) -> Result<Vec<TranscriptSegment>, SttError> {
     let mut state = ctx
         .create_state()
         .map_err(|e| SttError::Engine(e.to_string()))?;
@@ -77,12 +114,11 @@ fn whisper(
 }
 
 #[cfg(feature = "sherpa")]
-fn sherpa(
+fn sherpa_recognizer(
     model: &SttModel,
     models_dir: &Path,
-    samples: &[f32],
     threads: i32,
-) -> Result<Vec<TranscriptSegment>, SttError> {
+) -> Result<sherpa_onnx::OfflineRecognizer, SttError> {
     use sherpa_onnx as so;
     let dir = models_dir.join(model.id);
     let s = |name: &str| dir.join(name).to_string_lossy().into_owned();
@@ -119,8 +155,15 @@ fn sherpa(
         Family::Whisper => {}
     }
     config.model_config.num_threads = threads.max(1);
-    let recognizer = so::OfflineRecognizer::create(&config)
-        .ok_or_else(|| SttError::Engine("failed to create sherpa-onnx recognizer".into()))?;
+    so::OfflineRecognizer::create(&config)
+        .ok_or_else(|| SttError::Engine("failed to create sherpa-onnx recognizer".into()))
+}
+
+#[cfg(feature = "sherpa")]
+fn sherpa_run(
+    recognizer: &sherpa_onnx::OfflineRecognizer,
+    samples: &[f32],
+) -> Result<Vec<TranscriptSegment>, SttError> {
     let stream = recognizer.create_stream();
     stream.accept_waveform(16_000, samples);
     recognizer.decode(&stream);
@@ -134,16 +177,6 @@ fn sherpa(
         ),
         None => Vec::new(),
     })
-}
-
-#[cfg(not(feature = "sherpa"))]
-fn sherpa(
-    _model: &SttModel,
-    _models_dir: &Path,
-    _samples: &[f32],
-    _threads: i32,
-) -> Result<Vec<TranscriptSegment>, SttError> {
-    Err(SttError::Model("built without sherpa support".into()))
 }
 
 fn push_segment(out: &mut Vec<TranscriptSegment>, start: f64, end: f64, text: &mut String) {

@@ -1,6 +1,9 @@
 pub mod catalog;
 mod engine;
-mod wav;
+pub mod phrases;
+pub mod wav;
+
+pub use engine::Transcriber;
 
 use st_core::TranscriptSegment;
 use std::path::Path;
@@ -33,22 +36,13 @@ pub fn default_threads() -> i32 {
         .unwrap_or(4)
 }
 
-pub fn chunk_secs(model: &catalog::SttModel) -> f64 {
-    match model.family {
-        catalog::Family::Whisper => 600.0,
-        _ => 30.0,
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
-    fn chunk_secs_is_family_aware() {
-        let whisper = catalog::model_by_id("medium").unwrap();
-        assert_eq!(chunk_secs(whisper), 600.0);
-        let qwen3 = catalog::model_by_id("qwen3-asr-0.6b").unwrap();
-        assert_eq!(chunk_secs(qwen3), 30.0);
+    fn default_threads_leave_headroom() {
+        assert!(default_threads() >= 2);
+        assert!(default_threads() <= 16);
     }
 }

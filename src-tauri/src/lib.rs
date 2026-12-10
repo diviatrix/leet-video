@@ -79,7 +79,18 @@ struct TranscribeProgress {
     done: u32,
     total: u32,
     percent: u32,
-    part_secs: f64,
+}
+
+fn emit_progress(app: &AppHandle, stage: &str, done: u32, total: u32, percent: u32) {
+    let _ = app.emit(
+        "transcribe-progress",
+        TranscribeProgress {
+            stage: stage.to_string(),
+            done,
+            total,
+            percent,
+        },
+    );
 }
 
 struct TmpDir(PathBuf);
@@ -202,19 +213,7 @@ async fn transcribe(
     language: String,
     resume: bool,
 ) -> Result<String, String> {
-    let emit_stage = |stage: &str, done: u32, total: u32, percent: u32, part_secs: f64| {
-        let _ = app.emit(
-            "transcribe-progress",
-            TranscribeProgress {
-                stage: stage.to_string(),
-                done,
-                total,
-                percent,
-                part_secs,
-            },
-        );
-    };
-    emit_stage("load", 0, 1, 0, 0.0);
+    emit_progress(&app, "load", 0, 1, 0);
     app.state::<AppState>()
         .transcribe_cancel
         .store(false, Ordering::SeqCst);
@@ -255,7 +254,7 @@ async fn transcribe(
     if !probe_has_audio(&ffprobe, &video).await.unwrap_or(true) {
         return Err("video has no audio stream".into());
     }
-    emit_stage("extract", 0, 1, 5, 0.0);
+    emit_progress(&app, "extract", 0, 1, 5);
     run_cmd(
         &ffmpeg,
         &[
@@ -278,11 +277,12 @@ async fn transcribe(
         return Err("could not read audio duration".into());
     }
 
-    let chunk = local_model
-        .as_ref()
-        .map(|(m, _)| st_stt::chunk_secs(m))
-        .unwrap_or(600.0);
-    let chunks = (duration / chunk).ceil().max(1.0) as usize;
+    let pause = settings.stt.pause_secs;
+    let samples = st_stt::wav::pcm16_mono_16k(&wav).map_err(err)?;
+    let phrases = st_stt::phrases::detect_phrases(&samples, pause);
+    if phrases.is_empty() {
+        return Err("no speech detected in the audio".into());
+    }
     let out_path = transcript_for(&timeline);
     let mut transcript = if resume {
         st_core::load_transcript(&out_path)
@@ -292,82 +292,104 @@ async fn transcribe(
     } else {
         st_core::TranscriptFile::new(language.clone())
     };
-    let start_chunk = if resume {
-        ((transcript.transcribed_secs / chunk).floor() as usize).min(chunks)
+    let start_idx = if resume {
+        phrases
+            .iter()
+            .position(|(_, e)| *e > transcript.transcribed_secs + 0.01)
+            .unwrap_or(phrases.len())
     } else {
         0
     };
-    emit_stage("transcribe", start_chunk as u32, chunks as u32, 10, chunk);
-    for i in start_chunk..chunks {
+    emit_progress(
+        &app,
+        "transcribe",
+        start_idx as u32,
+        phrases.len() as u32,
+        10,
+    );
+    let rate = st_stt::wav::RATE as f64;
+    if let Some((model, models_dir)) = local_model {
+        let app2 = app.clone();
+        let cancel = app.state::<AppState>().transcribe_cancel.clone();
+        let out2 = out_path.clone();
+        let language2 = language.clone();
+        tauri::async_runtime::spawn_blocking(move || -> Result<(), String> {
+            let transcriber =
+                st_stt::Transcriber::load(model, &models_dir, st_stt::default_threads())
+                    .map_err(err)?;
+            for (i, (start, end)) in phrases.iter().enumerate().skip(start_idx) {
+                if cancel.load(Ordering::SeqCst) {
+                    emit_progress(
+                        &app2,
+                        "stopped",
+                        i as u32,
+                        phrases.len() as u32,
+                        10 + (90 * i as u32 / phrases.len() as u32),
+                    );
+                    st_core::save_transcript(&out2, &transcript).map_err(err)?;
+                    return Ok(());
+                }
+                let s = (*start * rate) as usize;
+                let e = (*end * rate) as usize;
+                let segs = transcriber
+                    .transcribe(&samples[s..e.min(samples.len())], &language2)
+                    .map_err(err)?;
+                transcript.push_chunk(*start, segs);
+                transcript.transcribed_secs = *end;
+                st_core::save_transcript(&out2, &transcript).map_err(err)?;
+                emit_progress(
+                    &app2,
+                    "transcribe",
+                    (i + 1) as u32,
+                    phrases.len() as u32,
+                    10 + (90 * (i + 1) as u32 / phrases.len() as u32),
+                );
+            }
+            transcript.transcribed_secs = duration;
+            transcript.finish();
+            st_core::save_transcript(&out2, &transcript).map_err(err)?;
+            Ok(())
+        })
+        .await
+        .map_err(|e| e.to_string())??;
+        return Ok(out_path.to_string_lossy().into_owned());
+    }
+    let client = ai_client.unwrap();
+    for (i, (start, end)) in phrases.iter().enumerate().skip(start_idx) {
         if app
             .state::<AppState>()
             .transcribe_cancel
             .load(Ordering::SeqCst)
         {
-            emit_stage(
+            emit_progress(
+                &app,
                 "stopped",
                 i as u32,
-                chunks as u32,
-                10 + (90 * i as u32 / chunks as u32),
-                chunk,
+                phrases.len() as u32,
+                10 + (90 * i as u32 / phrases.len() as u32),
             );
             st_core::save_transcript(&out_path, &transcript).map_err(err)?;
             return Ok(out_path.to_string_lossy().into_owned());
         }
-        let off = i as f64 * chunk;
-        let chunk_wav = tmp.0.join(format!("chunk-{i}.wav"));
-        run_cmd(
-            &ffmpeg,
-            &[
-                "-y",
-                "-ss",
-                &off.to_string(),
-                "-t",
-                &chunk.to_string(),
-                "-i",
-                wav.to_str().unwrap_or_default(),
-                "-ac",
-                "1",
-                "-ar",
-                "16000",
-                "-f",
-                "wav",
-                chunk_wav.to_str().unwrap_or_default(),
-            ],
-        )
-        .await?;
-        let out_segments = if let Some(client) = &ai_client {
-            client
-                .transcribe(&chunk_wav, &language)
-                .await
-                .map_err(err)?
-                .segments
-        } else {
-            let (model, models_dir) = local_model.clone().unwrap();
-            let chunk_path = chunk_wav.clone();
-            let language = language.clone();
-            tauri::async_runtime::spawn_blocking(move || {
-                st_stt::transcribe(
-                    model,
-                    &models_dir,
-                    &chunk_path,
-                    st_stt::default_threads(),
-                    &language,
-                )
-            })
+        let s = (*start * rate) as usize;
+        let e = (*end * rate) as usize;
+        let slice_wav = tmp.0.join(format!("phrase-{i}.wav"));
+        st_stt::wav::write_pcm16_mono_16k(&slice_wav, &samples[s..e.min(samples.len())])
+            .map_err(err)?;
+        let segs = client
+            .transcribe(&slice_wav, &language)
             .await
-            .map_err(|e| e.to_string())?
             .map_err(err)?
-        };
-        transcript.push_chunk(off, out_segments);
-        transcript.transcribed_secs = ((i + 1) as f64 * chunk).min(duration);
+            .segments;
+        transcript.push_chunk(*start, segs);
+        transcript.transcribed_secs = *end;
         st_core::save_transcript(&out_path, &transcript).map_err(err)?;
-        emit_stage(
+        emit_progress(
+            &app,
             "transcribe",
             (i + 1) as u32,
-            chunks as u32,
-            10 + (90 * (i + 1) as u32 / chunks as u32),
-            chunk,
+            phrases.len() as u32,
+            10 + (90 * (i + 1) as u32 / phrases.len() as u32),
         );
     }
     transcript.transcribed_secs = duration;
@@ -1107,6 +1129,41 @@ fn transcribe_cancel(state: State<'_, AppState>) {
     state.transcribe_cancel.store(true, Ordering::SeqCst);
 }
 #[tauri::command]
+fn transcript_edit(timeline: String, start: f64, text: String) -> Result<(), String> {
+    let path = transcript_for(&timeline);
+    let mut file = st_core::load_transcript(&path)
+        .map_err(err)?
+        .ok_or_else(|| "no transcript".to_string())?;
+    let text = text.trim().to_string();
+    if text.is_empty() {
+        return Err("segment text is empty".into());
+    }
+    let seg = file
+        .segments
+        .iter_mut()
+        .find(|s| (s.start - start).abs() < 0.001)
+        .ok_or_else(|| "segment not found".to_string())?;
+    seg.text = text;
+    st_core::save_transcript(&path, &file).map_err(err)
+}
+#[tauri::command]
+fn transcript_delete_segment(timeline: String, start: f64) -> Result<(), String> {
+    let path = transcript_for(&timeline);
+    let mut file = st_core::load_transcript(&path)
+        .map_err(err)?
+        .ok_or_else(|| "no transcript".to_string())?;
+    file.segments.retain(|s| (s.start - start).abs() >= 0.001);
+    st_core::save_transcript(&path, &file).map_err(err)
+}
+#[tauri::command]
+fn transcript_delete(timeline: String) -> Result<(), String> {
+    let path = transcript_for(&timeline);
+    if path.exists() {
+        std::fs::remove_file(&path).map_err(err)?;
+    }
+    Ok(())
+}
+#[tauri::command]
 fn load_highlights(video: String) -> Result<HighlightsDto, String> {
     let video_path = PathBuf::from(&video);
     let dir = video_path
@@ -1380,6 +1437,9 @@ pub fn run() {
                 highlights_generate,
                 highlights_cancel,
                 transcribe_cancel,
+                transcript_edit,
+                transcript_delete_segment,
+                transcript_delete,
                 stt_models,
                 stt_download,
                 stt_delete,
