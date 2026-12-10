@@ -311,10 +311,10 @@ cancelled.
 - **"Render"** → `st-export` runs the queue through ffmpeg: frame-accurate
   boundaries (re-encode) or fast_copy (on request). Re-encode quality — from
   1000 kbps up to the source video bitrate ("encode quality" slider in
-  Settings → Video; default — the source bitrate). If FFmpeg is missing, the
+  Settings → General; default — the source bitrate). If FFmpeg is missing, the
   app downloads and installs it automatically before rendering.
 - Output file names and collision behavior — see schema.md → "Render".
-- The clips save folder is configured in Settings → Video (folder dialog;
+- The clips save folder is configured in Settings → General (folder dialog;
   empty = next to the video in `/clips`).
 - The render report contains "Open folder" with the result (on Windows the
   folder opens with the file selected).
