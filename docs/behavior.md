@@ -132,7 +132,7 @@ Microphone activity (audio level) is written into the same timeline file
 - **Device** (`config.mic.device_id`): one microphone from the system device
   list (PulseAudio/PipeWire sources on Linux, WASAPI inputs on Windows; output
   monitors are not listed). Empty — the system default input. The list is in
-  Settings → Microphone ("Refresh list"); changing the device restarts the
+  Settings → Voice ("Refresh list"); changing the device restarts the
   capture immediately.
 - **Level**: the peak amplitude per second, 0.0..=1.0; every closed second one
   final sample is appended (same bucket/flush mechanics as APM). The louder the
@@ -140,7 +140,7 @@ Microphone activity (audio level) is written into the same timeline file
 - **Recording timestamps**: like APM — active recording time from OBS or time
   from the stream start; samples outside a session and during a recording
   pause are not written.
-- **Meter**: a live level bar in Settings → Microphone shows the current input
+- **Meter**: a live level bar in Settings → Voice shows the current input
   level (works whenever the microphone is on) — convenient for choosing the
   right device.
 
@@ -307,10 +307,10 @@ cancelled.
 - **"Render"** → `st-export` runs the queue through ffmpeg: frame-accurate
   boundaries (re-encode) or fast_copy (on request). Re-encode quality — from
   1000 kbps up to the source video bitrate ("encode quality" slider in
-  Settings → Export; default — the source bitrate). If FFmpeg is missing, the
+  Settings → Video; default — the source bitrate). If FFmpeg is missing, the
   app downloads and installs it automatically before rendering.
 - Output file names and collision behavior — see schema.md → "Render".
-- The clips save folder is configured in Settings → Export (folder dialog;
+- The clips save folder is configured in Settings → Video (folder dialog;
   empty = next to the video in `/clips`).
 - The render report contains "Open folder" with the result (on Windows the
   folder opens with the file selected).

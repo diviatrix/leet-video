@@ -58,7 +58,7 @@ type TabId =
   | "flags"
   | "apm"
   | "voice"
-  | "dynamic"
+  | "video"
   | "timeline"
   | "ai"
   | "deps"
@@ -199,7 +199,7 @@ export default function Settings({ t, config, initialTab, onClose, onSaved }: Pr
             { id: "flags", label: t("settings.tab_flags") },
             { id: "apm", label: t("settings.tab_apm") },
             { id: "voice", label: t("settings.tab_voice") },
-            { id: "dynamic", label: t("settings.tab_dynamic") },
+            { id: "video", label: t("settings.tab_video") },
             { id: "timeline", label: t("settings.tab_timeline") },
             { id: "ai", label: t("settings.tab_ai") },
             { id: "deps", label: t("deps.title") },
@@ -238,101 +238,6 @@ export default function Settings({ t, config, initialTab, onClose, onSaved }: Pr
                     value={draft.obs.password}
                     onChange={(e) => setDraft((d) => ({ ...d, obs: { ...d.obs, password: e.target.value } }))}
                   />
-                </label>
-              </div>
-            </section>
-            <section>
-              <h3>{t("settings.export")}</h3>
-              <div className="form-col">
-                <label className="field">
-                  <span className="field-label">{t("settings.export_dir")}</span>
-                  <div className="row">
-                    <input
-                      value={draft.export.dir}
-                      placeholder={t("settings.export_dir_placeholder")}
-                      onChange={(e) => setDraft((d) => ({ ...d, export: { ...d.export, dir: e.target.value } }))}
-                    />
-                    <button
-                      type="button"
-                      onClick={() =>
-                        void api.pickFolder().then((p) => {
-                          if (p) setDraft((d) => ({ ...d, export: { ...d.export, dir: p } }));
-                        })
-                      }
-                    >
-                      {t("settings.choose")}
-                    </button>
-                    <button
-                      type="button"
-                      disabled={!draft.export.dir}
-                      onClick={() => setDraft((d) => ({ ...d, export: { ...d.export, dir: "" } }))}
-                    >
-                      {t("settings.reset")}
-                    </button>
-                  </div>
-                  <span className="dim">{t("settings.export_dir_hint")}</span>
-                </label>
-                <div className="field-row">
-                  <label className="field">
-                    <span className="field-label">{t("settings.container")}</span>
-                    <select
-                      value={draft.export.container}
-                      onChange={(e) =>
-                        setDraft((d) => ({
-                          ...d,
-                          export: { ...d.export, container: e.target.value as "mp4" | "mkv" },
-                        }))
-                      }
-                    >
-                      <option value="mp4">mp4</option>
-                      <option value="mkv">mkv</option>
-                    </select>
-                    <span className="dim">{t("settings.container_hint")}</span>
-                  </label>
-                  <label className="field">
-                    <span className="field-label">{t("settings.codec")}</span>
-                    <select
-                      value={draft.export.codec}
-                      disabled={draft.export.fast_copy}
-                      onChange={(e) =>
-                        setDraft((d) => ({ ...d, export: { ...d.export, codec: e.target.value as "h264" | "h265" } }))
-                      }
-                    >
-                      <option value="h264">h264</option>
-                      <option value="h265">h265</option>
-                    </select>
-                    <span className="dim">{t("settings.codec_hint")}</span>
-                  </label>
-                </div>
-                <label className="field">
-                  <span className="field-label">{t("settings.quality", draft.export.quality)}</span>
-                  <input
-                    type="range"
-                    min={0}
-                    max={100}
-                    value={draft.export.quality}
-                    disabled={draft.export.fast_copy}
-                    onChange={(e) =>
-                      setDraft((d) => ({
-                        ...d,
-                        export: { ...d.export, quality: Number(e.target.value) },
-                      }))
-                    }
-                  />
-                  <span className="dim">
-                    {draft.export.fast_copy ? t("settings.quality_unused") : t("settings.quality_hint")}
-                  </span>
-                </label>
-                <label className="field checkbox-field">
-                  <input
-                    type="checkbox"
-                    checked={draft.export.fast_copy}
-                    onChange={(e) =>
-                      setDraft((d) => ({ ...d, export: { ...d.export, fast_copy: e.target.checked } }))
-                    }
-                  />
-                  <span className="field-label">{t("settings.fast_copy")}</span>
-                  <span className="dim">{t("settings.fast_copy_hint")}</span>
                 </label>
               </div>
             </section>
@@ -571,8 +476,103 @@ export default function Settings({ t, config, initialTab, onClose, onSaved }: Pr
             />
           </>
         )}
-        {tab === "dynamic" && (
+        {tab === "video" && (
           <>
+            <section>
+              <h3>{t("settings.export")}</h3>
+              <div className="form-col">
+                <label className="field">
+                  <span className="field-label">{t("settings.export_dir")}</span>
+                  <div className="row">
+                    <input
+                      value={draft.export.dir}
+                      placeholder={t("settings.export_dir_placeholder")}
+                      onChange={(e) => setDraft((d) => ({ ...d, export: { ...d.export, dir: e.target.value } }))}
+                    />
+                    <button
+                      type="button"
+                      onClick={() =>
+                        void api.pickFolder().then((p) => {
+                          if (p) setDraft((d) => ({ ...d, export: { ...d.export, dir: p } }));
+                        })
+                      }
+                    >
+                      {t("settings.choose")}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={!draft.export.dir}
+                      onClick={() => setDraft((d) => ({ ...d, export: { ...d.export, dir: "" } }))}
+                    >
+                      {t("settings.reset")}
+                    </button>
+                  </div>
+                  <span className="dim">{t("settings.export_dir_hint")}</span>
+                </label>
+                <div className="field-row">
+                  <label className="field">
+                    <span className="field-label">{t("settings.container")}</span>
+                    <select
+                      value={draft.export.container}
+                      onChange={(e) =>
+                        setDraft((d) => ({
+                          ...d,
+                          export: { ...d.export, container: e.target.value as "mp4" | "mkv" },
+                        }))
+                      }
+                    >
+                      <option value="mp4">mp4</option>
+                      <option value="mkv">mkv</option>
+                    </select>
+                    <span className="dim">{t("settings.container_hint")}</span>
+                  </label>
+                  <label className="field">
+                    <span className="field-label">{t("settings.codec")}</span>
+                    <select
+                      value={draft.export.codec}
+                      disabled={draft.export.fast_copy}
+                      onChange={(e) =>
+                        setDraft((d) => ({ ...d, export: { ...d.export, codec: e.target.value as "h264" | "h265" } }))
+                      }
+                    >
+                      <option value="h264">h264</option>
+                      <option value="h265">h265</option>
+                    </select>
+                    <span className="dim">{t("settings.codec_hint")}</span>
+                  </label>
+                </div>
+                <label className="field">
+                  <span className="field-label">{t("settings.quality", draft.export.quality)}</span>
+                  <input
+                    type="range"
+                    min={0}
+                    max={100}
+                    value={draft.export.quality}
+                    disabled={draft.export.fast_copy}
+                    onChange={(e) =>
+                      setDraft((d) => ({
+                        ...d,
+                        export: { ...d.export, quality: Number(e.target.value) },
+                      }))
+                    }
+                  />
+                  <span className="dim">
+                    {draft.export.fast_copy ? t("settings.quality_unused") : t("settings.quality_hint")}
+                  </span>
+                </label>
+                <label className="field checkbox-field">
+                  <input
+                    type="checkbox"
+                    checked={draft.export.fast_copy}
+                    onChange={(e) =>
+                      setDraft((d) => ({ ...d, export: { ...d.export, fast_copy: e.target.checked } }))
+                    }
+                  />
+                  <span className="field-label">{t("settings.fast_copy")}</span>
+                  <span className="dim">{t("settings.fast_copy_hint")}</span>
+                </label>
+              </div>
+            </section>
             <section>
               <h3>{t("dynamic.analysis")}</h3>
               <div className="form-col">
