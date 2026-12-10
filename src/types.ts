@@ -128,6 +128,7 @@ export interface Config {
   ai: AiConfig;
   stt: SttConfig;
   data: DataConfig;
+  update: { channel: UpdateChannel };
 }
 export interface TranscriptSegment {
   start: number;
@@ -251,4 +252,13 @@ export interface HighlightProgress {
   done: number;
   total: number;
   percent: number;
+}
+export type UpdateChannel = "release" | "beta";
+export interface UpdateInfo {
+  version: string;
+  tag: string;
+  url: string;
+  notes: string;
+  published_at: string;
+  prerelease: boolean;
 }

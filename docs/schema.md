@@ -95,6 +95,9 @@ Windows — `%APPDATA%\stream-tracker\config.json`.
     "api_key": "",
     "model": "",
     "transcribe_model": ""
+  },
+  "update": {
+    "channel": "release"
   }
 }
 ```
@@ -133,6 +136,7 @@ Windows — `%APPDATA%\stream-tracker\config.json`.
 | `timeline.color_apm` | string | APM heatmap color (default `#38bdf8`) |
 | `timeline.color_mic` | string | mic heatmap color (default `#fb923c`) |
 | `timeline.color_dyn` | string | Video Dynamic heatmap color (default `#a78bfa`) |
+| `update.channel` | string | update channel: `release` (default) — stable releases only; `beta` — also pre-releases |
 
 ### Flag
 

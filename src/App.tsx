@@ -25,6 +25,7 @@ import type {
   Timeline as TimelineFile,
   TrackerStatus,
   HighlightItem,
+  UpdateInfo,
 } from "./types";
 import { basename, fmtHms, stem } from "./time";
 export default function App() {
@@ -89,6 +90,7 @@ export default function App() {
   const [dynError, setDynError] = useState<string | null>(null);
   const [dynCancelled, setDynCancelled] = useState(false);
   const [ffmpegPrompt, setFfmpegPrompt] = useState(false);
+  const [updateInfo, setUpdateInfo] = useState<UpdateInfo | null>(null);
   const projectRef = useRef<ProjectDto | null>(null);
   projectRef.current = project;
   const configRef = useRef<Config | null>(null);
@@ -303,6 +305,9 @@ export default function App() {
     } catch (e) {
       setNotice(String(e));
     }
+  }, []);
+  useEffect(() => {
+    api.updateCheck().then(setUpdateInfo).catch(() => {});
   }, []);
   useEffect(() => {
     api
@@ -650,6 +655,18 @@ export default function App() {
         <div className="notice" onClick={() => setNotice(null)}>
           {notice}
         </div>
+      )}
+      {updateInfo && (
+        <button
+          type="button"
+          className="notice"
+          onClick={() => {
+            setSettingsTab("help");
+            setSettingsOpen(true);
+          }}
+        >
+          {t("notice.update_available", updateInfo.version)}
+        </button>
       )}
       <div className="main">
         <div className="left">

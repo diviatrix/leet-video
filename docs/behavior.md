@@ -193,10 +193,22 @@ Dependency management lives in **Settings → Dependencies**; help info lives in
   - **Speech models** — the local recognition catalog (see "Text Timeline"):
     download with progress and delete. Model selection stays in Settings →
     Voice.
-- **Help** — app version and the reminder that OBS Studio 28+ is required for
-  tracking.
+- **Help** — app version, the update channel (Release/Beta, see "Updates") and
+  the reminder that OBS Studio 28+ is required for tracking.
 
 Without FFmpeg the dependency notice also appears when rendering is attempted.
+
+### Updates
+
+On startup the app checks GitHub Releases for a newer build of the configured
+channel. When one exists, a toast at the top of the editor offers the update;
+clicking it opens Settings → Help. The Help tab shows the current and the
+available versions, the update channel (**Release** — stable releases only,
+default; **Beta** — also pre-releases) and the **Update** button, which
+downloads and installs the matching artifact into the current installation
+automatically: AppImage — replaced in place and the app restarts; Windows —
+the NSIS installer runs (silent) and the app quits; deb/pacman — the package
+is installed with privileges and the app quits. Nothing opens in the browser.
 
 ### Video Dynamic
 

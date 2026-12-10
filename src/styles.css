@@ -93,6 +93,12 @@ body {
   color: var(--notice-fg);
   cursor: pointer;
 }
+button.notice {
+  border: none;
+  width: 100%;
+  text-align: center;
+  font: inherit;
+}
 .modal-close {
   position: absolute;
   top: var(--sp-4);

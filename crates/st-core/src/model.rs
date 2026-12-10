@@ -386,6 +386,18 @@ impl Default for DataConfig {
     }
 }
 
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum UpdateChannel {
+    #[default]
+    Release,
+    Beta,
+}
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub struct UpdateConfig {
+    #[serde(default)]
+    pub channel: UpdateChannel,
+}
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Config {
     pub version: u32,
@@ -412,6 +424,8 @@ pub struct Config {
     pub stt: SttConfig,
     #[serde(default)]
     pub data: DataConfig,
+    #[serde(default)]
+    pub update: UpdateConfig,
 }
 impl Default for Config {
     fn default() -> Self {
@@ -430,6 +444,7 @@ impl Default for Config {
             ai: AiConfig::default(),
             stt: SttConfig::default(),
             data: DataConfig::default(),
+            update: UpdateConfig::default(),
         }
     }
 }
@@ -1112,5 +1127,34 @@ mod tests {
         assert_eq!(ApmKeyProfile::Fps.keys().unwrap(), APM_PRESET_FPS);
         assert_eq!(ApmKeyProfile::Moba.keys().unwrap(), APM_PRESET_MOBA);
         assert!(ApmKeyProfile::Custom.keys().is_none());
+    }
+    #[test]
+    fn update_config_defaults_and_roundtrip() {
+        let json = r#"{
+          "version": 1,
+          "obs": { "host": "localhost", "port": 4455, "password": "" },
+          "flags": [],
+          "export": { "dir": "", "codec": "h264", "quality": 100, "container": "mp4", "fast_copy": false }
+        }"#;
+        let cfg: Config = serde_json::from_str(json).unwrap();
+        assert_eq!(cfg.update, UpdateConfig::default());
+        assert_eq!(cfg.update.channel, UpdateChannel::Release);
+        let mut cfg = cfg;
+        cfg.update.channel = UpdateChannel::Beta;
+        let text = serde_json::to_string(&cfg).unwrap();
+        let back: Config = serde_json::from_str(&text).unwrap();
+        assert_eq!(back.update.channel, UpdateChannel::Beta);
+    }
+    #[test]
+    fn update_channel_parses_lowercase() {
+        assert_eq!(
+            serde_json::from_str::<UpdateChannel>(r#""beta""#).unwrap(),
+            UpdateChannel::Beta
+        );
+        assert_eq!(
+            serde_json::from_str::<UpdateChannel>(r#""release""#).unwrap(),
+            UpdateChannel::Release
+        );
+        assert!(serde_json::from_str::<UpdateChannel>(r#""gamma""#).is_err());
     }
 }

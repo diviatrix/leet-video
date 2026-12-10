@@ -29,6 +29,8 @@ st-dynamic.workspace = true
 st-stt.workspace = true
 st-highlight.workspace = true
 reqwest = { version = "0.13", default-features = false, features = ["native-tls"] }
+tar = "0.4"
+flate2 = "1"
 
 [lib]
 name = "stream_tracker_app_lib"

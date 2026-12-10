@@ -18,6 +18,8 @@ import type {
   TranscriptFile,
   SttModelStatus,
   Highlights,
+  UpdateInfo,
+  UpdateChannel,
 } from "./types";
 export const api = {
   getConfig: () => invoke<Config>("get_config"),
@@ -73,6 +75,10 @@ export const api = {
     invoke<void>("obs_control", { action }),
   showNotification: (title: string, body: string) =>
     invoke<void>("show_notification", { title, body }),
+  updateCheck: () => invoke<UpdateInfo | null>("update_check"),
+  updateSetChannel: (channel: UpdateChannel) =>
+    invoke<void>("update_set_channel", { channel }),
+  updateInstall: (version: string) => invoke<void>("update_install", { version }),
 };
 export { convertFileSrc };
 export type { RenderProgress };

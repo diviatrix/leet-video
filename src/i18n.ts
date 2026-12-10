@@ -39,6 +39,7 @@ const en: Record<string, string> = {
   "notice.video_not_found": "Video not found — only the timeline was opened",
   "notice.render_no_video": "No video — rendering is not possible",
   "notice.queue_empty": "Queue is empty",
+  "notice.update_available": "Update {0} is available — click to install",
   "notice.video_open_failed": "Could not open video: format is not supported by the player",
   "notice.out_before_in": "out must be later than in",
   "notice.render_errors": "Render errors: {0}",
@@ -297,6 +298,15 @@ const en: Record<string, string> = {
   "help.copied": "Copied!",
   "help.obs_hint": "Tracking requires OBS Studio 28+ (obs-websocket is built into OBS).",
   "help.close": "Close",
+  "help.channel": "Update channel",
+  "help.channel_release": "Release",
+  "help.channel_beta": "Beta (pre-releases)",
+  "help.channel_hint": "Release tracks stable releases only; Beta also tracks pre-releases.",
+  "help.update_checking": "Checking for updates…",
+  "help.update_available": "Update available: {0}",
+  "help.up_to_date": "You are up to date",
+  "help.update_button": "Update",
+  "help.updating": "Installing… {0}%",
 };
 const ru: Record<string, string> = {
   "app.open_video": "Открыть видео",
@@ -334,6 +344,7 @@ const ru: Record<string, string> = {
   "notice.video_not_found": "Видео не найдено — открыт только таймлайн",
   "notice.render_no_video": "Нет видео — рендер невозможен",
   "notice.queue_empty": "Очередь пуста",
+  "notice.update_available": "Доступно обновление {0} — нажмите для установки",
   "notice.video_open_failed": "Не удалось открыть видео: формат не поддерживается плеером",
   "notice.out_before_in": "out должен быть позже in",
   "notice.render_errors": "Ошибки рендера: {0}",
@@ -592,6 +603,15 @@ const ru: Record<string, string> = {
   "help.copied": "Скопировано!",
   "help.obs_hint": "Для трекинга нужен OBS Studio 28+ (obs-websocket встроен в OBS).",
   "help.close": "Закрыть",
+  "help.channel": "Канал обновлений",
+  "help.channel_release": "Релиз",
+  "help.channel_beta": "Бета (пре-релизы)",
+  "help.channel_hint": "Релиз — только стабильные выпуски; Бета — также пре-релизы.",
+  "help.update_checking": "Проверка обновлений…",
+  "help.update_available": "Доступно обновление: {0}",
+  "help.up_to_date": "У вас последняя версия",
+  "help.update_button": "Обновить",
+  "help.updating": "Установка… {0}%",
 };
 const dictionaries: Record<Lang, Record<string, string>> = { en, ru };
 export function translate(lang: Lang, key: string, ...args: (string | number)[]): string {

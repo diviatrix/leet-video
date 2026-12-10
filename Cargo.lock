@@ -4823,6 +4823,7 @@ name = "stream-tracker-app"
 version = "0.4.1"
 dependencies = [
  "chrono",
+ "flate2",
  "image",
  "reqwest",
  "rfd",
@@ -4837,6 +4838,7 @@ dependencies = [
  "st-hotkeys",
  "st-obs",
  "st-stt",
+ "tar",
  "tauri",
  "tauri-build",
  "tauri-plugin-notification",

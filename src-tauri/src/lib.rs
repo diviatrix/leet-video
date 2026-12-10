@@ -1,5 +1,6 @@
 mod downloader;
 mod tracker;
+mod updater;
 use serde::Serialize;
 use st_core::{
     self, config_path, load_or_create_config, resolve_project_files, save_json,
@@ -505,6 +506,33 @@ async fn pick_folder() -> Result<Option<String>, String> {
 #[tauri::command]
 fn app_version() -> String {
     env!("CARGO_PKG_VERSION").to_string()
+}
+#[tauri::command]
+async fn update_check(state: State<'_, AppState>) -> Result<Option<updater::UpdateInfo>, String> {
+    let channel = state.config.lock().unwrap().update.channel;
+    updater::check(channel, env!("CARGO_PKG_VERSION")).await
+}
+#[tauri::command]
+fn update_set_channel(state: State<'_, AppState>, channel: String) -> Result<(), String> {
+    let ch = match channel.as_str() {
+        "release" => st_core::UpdateChannel::Release,
+        "beta" => st_core::UpdateChannel::Beta,
+        other => return Err(format!("unknown update channel: {other}")),
+    };
+    let path = config_path().map_err(err)?;
+    let mut cfg = state.config.lock().unwrap();
+    cfg.update.channel = ch;
+    save_json(&path, &*cfg).map_err(err)
+}
+#[tauri::command]
+async fn update_install(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    version: String,
+) -> Result<(), String> {
+    let channel = state.config.lock().unwrap().update.channel;
+    let packaging = updater::packaging()?;
+    updater::install(app, channel, env!("CARGO_PKG_VERSION"), &version, packaging).await
 }
 #[tauri::command]
 async fn import_flags() -> Result<Option<FlagSetFile>, String> {
@@ -1496,6 +1524,9 @@ pub fn run() {
                 get_config,
                 save_config,
                 app_version,
+                update_check,
+                update_set_channel,
+                update_install,
                 ai_check,
                 ai_models,
                 transcribe,
