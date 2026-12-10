@@ -1254,11 +1254,30 @@ async fn highlights_generate(
         .flatten()
         .map(|tl| tl.markers.into_iter().map(|m| m.t).collect())
         .unwrap_or_default();
+    let apm: Vec<st_highlight::DynSample> = st_core::load_timeline(Path::new(&timeline))
+        .ok()
+        .flatten()
+        .map(|tl| {
+            tl.apm
+                .into_iter()
+                .map(|s| st_highlight::DynSample {
+                    t: s.t,
+                    d: s.n as f32,
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    let duration = samples
+        .iter()
+        .chain(apm.iter())
+        .map(|s| s.t)
+        .fold(0.0, f64::max);
     let candidates = st_highlight::build_candidates(
         &samples,
+        &apm,
         &cues,
         &markers,
-        &st_highlight::Options::default(),
+        &st_highlight::Options::for_duration(duration),
     );
     let total = candidates.len() + 1;
     emit_highlight_progress(&app, "signals", 1, total);
@@ -1309,7 +1328,22 @@ async fn highlights_generate(
         });
         emit_highlight_progress(&app, "vision", i + 2, total);
     }
-    let file = st_core::HighlightsFile::new(items, ai_used);
+    const AI_MIN_SCORE: f32 = 0.5;
+    let mut kept: Vec<st_core::HighlightItem> = Vec::new();
+    let mut rejected: Vec<st_core::HighlightItem> = Vec::new();
+    for item in items {
+        let verified = item.sources.iter().any(|s| s.as_str() == "ai");
+        if verified && item.score < AI_MIN_SCORE {
+            rejected.push(item);
+        } else {
+            kept.push(item);
+        }
+    }
+    if kept.is_empty() {
+        rejected.sort_by(|a, b| b.score.total_cmp(&a.score));
+        kept = rejected.into_iter().take(3).collect();
+    }
+    let file = st_core::HighlightsFile::new(kept, ai_used);
     let dir = video_path
         .parent()
         .ok_or_else(|| format!("bad video path: {video}"))?;

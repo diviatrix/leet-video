@@ -506,7 +506,7 @@ pub(crate) mod ollama {
 }
 pub fn highlight_prompt(start: f64, end: f64) -> String {
     format!(
-        "Rate a moment of a recorded live stream as a highlight clip candidate. The attached frames come from the segment {:.1}s to {:.1}s. Score from 0.0 (skip) to 1.0 (great standalone clip). Reply only with JSON: {{\"score\": <float 0..1>, \"reason\": \"<max 5 words>\"}}",
+        "Rate a gameplay moment from a recorded live stream as a highlight clip candidate. The attached frames come from the segment {:.1}s to {:.1}s. Score by gameplay action: 0.9-1.0 — boss fights, clutch kills, narrow escapes, epic or hilarious moments; 0.7-0.8 — fights, deaths, intense action; 0.4-0.6 — small skirmishes or tense scenes; 0.0-0.2 — exploration, walking, menus, loading screens, shops, quiet or static scenes (these are not highlights). Reply only with JSON: {{\"score\": <float 0..1>, \"reason\": \"<max 5 words>\"}}",
         start, end
     )
 }

@@ -27,7 +27,7 @@ async fn smoke_highlight_candidates_real_video() {
         .map(|s| st_highlight::DynSample { t: s.t, d: s.d })
         .collect();
     let candidates =
-        st_highlight::build_candidates(&samples, &[], &[], &st_highlight::Options::default());
+        st_highlight::build_candidates(&samples, &[], &[], &[], &st_highlight::Options::default());
     println!("candidates: {candidates:?}");
     assert!(!candidates.is_empty());
     let items: Vec<st_core::HighlightItem> = candidates

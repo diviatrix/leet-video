@@ -237,13 +237,18 @@ Behavior:
 The **Highlights** tab (right sidebar) finds the best moments of an opened
 video automatically:
 
-1. **Signal candidates** (always): dynamics peaks from `<stem>.vdyn`, speech
-   density and exclamation cues from the transcript (when it exists), and user
-   markers produce ranked candidate windows (offline, instant).
+1. **Signal candidates** (always): sustained activity windows (±12 s) ranked
+   across three channels — video dynamics from `<stem>.vdyn`, input intensity
+   (APM) from the tracker timeline and speech density/exclamation cues from the
+   transcript (when it exists) — plus user markers, which always get a window.
+   Candidates are spaced apart and their number scales with the video length
+   (about one per 4 minutes). Offline and instant.
 2. **AI verification** (when an AI backend is configured): three frames per
-   candidate are sent to the configured model, which scores the moment and
-   gives a short reason. Failures degrade to signal ranking — the run never
-   fails because of AI.
+   candidate are sent to the configured model, which scores gameplay action —
+   fights, boss encounters, kills and deaths score high; exploration, menus and
+   quiet scenes are rejected. Rejected moments are dropped from the list; when
+   everything is rejected, the best three are kept. Failures degrade to signal
+   ranking — the run never fails because of AI.
 
 The result is saved to `<stem>.highlights.json` (schema.md → section 6).
 Click a highlight row to seek and set In/Out; the flag button adds a marker at

@@ -43,6 +43,7 @@ export default function TranscriptPanel({
   const [query, setQuery] = useState("");
   const [language, setLanguage] = useState(defaultLanguage || "auto");
   const [busy, setBusy] = useState(false);
+  const [stopping, setStopping] = useState(false);
   const [stage, setStage] = useState<Stage | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [models, setModels] = useState<SttModelStatus[]>([]);
@@ -60,6 +61,7 @@ export default function TranscriptPanel({
     reload();
     setStage(null);
     setBusy(false);
+    setStopping(false);
     setSelected(new Set());
     setEditing(null);
     setConfirmDelete(false);
@@ -84,6 +86,7 @@ export default function TranscriptPanel({
   const run = (resume: boolean) => {
     if (!videoPath) return;
     setBusy(true);
+    setStopping(false);
     setError(null);
     setStage({ stage: "load", done: 0, total: 1, percent: 0 });
     api
@@ -92,13 +95,20 @@ export default function TranscriptPanel({
       .then((file) => {
         setTranscript(file);
         setBusy(false);
+        setStopping(false);
         setStage(null);
       })
       .catch((e) => {
         setError(String(e));
         setBusy(false);
+        setStopping(false);
         setStage(null);
       });
+  };
+
+  const stop = () => {
+    setStopping(true);
+    api.transcribeCancel().catch(() => setStopping(false));
   };
 
   const toggle = (start: number) => {
@@ -178,8 +188,8 @@ export default function TranscriptPanel({
         <>
           <div className="form-row">
             {busy ? (
-              <button type="button" onClick={() => void api.transcribeCancel()}>
-                {t("transcript.stop")}
+              <button type="button" disabled={stopping} onClick={stop}>
+                {stopping ? t("transcript.stopping") : t("transcript.stop")}
               </button>
             ) : partial ? (
               <>
