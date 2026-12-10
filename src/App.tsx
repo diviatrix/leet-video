@@ -8,7 +8,6 @@ import HighlightsPanel from "./HighlightsPanel";
 import MarkerList from "./MarkerList";
 import ClipQueue from "./ClipQueue";
 import Settings from "./Settings";
-import HelpDeps from "./HelpDeps";
 import FfmpegPrompt from "./FfmpegPrompt";
 import VideoDynamic from "./VideoDynamic";
 import { makeT } from "./i18n";
@@ -43,7 +42,7 @@ export default function App() {
   const [currentFlag, setCurrentFlag] = useState<string>("");
   const [status, setStatus] = useState<TrackerStatus | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [helpOpen, setHelpOpen] = useState(false);
+  const [settingsTab, setSettingsTab] = useState<string | undefined>(undefined);
   const [rendering, setRendering] = useState(false);
   const [renderProgress, setRenderProgress] = useState<RenderProgress | null>(null);
   const [renderReport, setRenderReport] = useState<RenderReport | null>(null);
@@ -92,8 +91,8 @@ export default function App() {
   projectRef.current = project;
   const configRef = useRef<Config | null>(null);
   configRef.current = config;
-  const stateRef = useRef({ currentTime, project, settingsOpen, helpOpen });
-  stateRef.current = { currentTime, project, settingsOpen, helpOpen };
+  const stateRef = useRef({ currentTime, project, settingsOpen });
+  stateRef.current = { currentTime, project, settingsOpen };
   const markers: Marker[] = project?.timeline?.markers ?? [];
   const clipsFile: ClipsFile = project?.clips ?? { version: 1, clips: [] };
   const t = useMemo(() => makeT(config?.ui.language ?? "en"), [config?.ui.language]);
@@ -457,7 +456,8 @@ export default function App() {
     }
     const deps = await api.depsStatus().catch(() => null);
     if (deps && !deps.ffmpeg) {
-      setHelpOpen(true);
+      setSettingsTab("deps");
+      setSettingsOpen(true);
       setNotice(t("help.ffmpeg_missing"));
       return;
     }
@@ -522,7 +522,7 @@ export default function App() {
     const onKey = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement | null)?.tagName;
       if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
-      if (stateRef.current.settingsOpen || stateRef.current.helpOpen) return;
+      if (stateRef.current.settingsOpen) return;
       switch (e.code) {
         case "KeyI":
           if (stateRef.current.project) setInPoint(stateRef.current.currentTime);
@@ -578,14 +578,20 @@ export default function App() {
     <div className={tracking ? "app tracking" : "app"}>
       <header className="topbar">
         <button onClick={openVideo}>{t("app.open_video")}</button>
-        <button onClick={() => setSettingsOpen(true)}>{t("app.settings")}</button>
         <button onClick={() => void api.pickFile("json").then((p) => { if (p) void openProject(p); })}>
-          {t("app.open_json")}
+          {t("app.open_data")}
         </button>
         <button onClick={clearAll} title={t("app.clear_tip")} disabled={!project && !videoSrc}>
           {t("app.clear")}
         </button>
-        <button onClick={() => setHelpOpen(true)}>{t("app.help")}</button>
+        <button
+          onClick={() => {
+            setSettingsTab(undefined);
+            setSettingsOpen(true);
+          }}
+        >
+          {t("app.settings")}
+        </button>
         <span className="spacer" />
         <button
           className={status?.recording ? "rec" : ""}
@@ -895,6 +901,7 @@ export default function App() {
         <Settings
           t={t}
           config={config}
+          initialTab={settingsTab}
           onClose={() => setSettingsOpen(false)}
           onSaved={(saved) => {
             setConfig(saved);
@@ -904,7 +911,6 @@ export default function App() {
           }}
         />
       )}
-      {helpOpen && <HelpDeps t={t} onClose={() => setHelpOpen(false)} />}
       {ffmpegPrompt && (
         <FfmpegPrompt
           t={t}

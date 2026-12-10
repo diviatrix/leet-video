@@ -174,25 +174,29 @@ The **Microphone** tab:
   default), a button to refresh the list.
 - **Level** bar — the live input level of the selected microphone.
 
-### Help (dependencies)
+### Help and Dependencies
 
-The **Help** window shows what the app is missing on this system and how to
-install it:
+Dependency management lives in **Settings → Dependencies**; help info lives in
+**Settings → Help** — both are tabs of the Settings window:
 
-- **FFmpeg** (needed for clip export and Video Dynamic):
-  - found → the resolved path is shown;
-  - AppImage build → FFmpeg is already included, nothing to install;
-  - **missing → the app asks at startup**: "Clip export and Video Dynamic
-    depend on FFmpeg — download and install it automatically?" Yes — the app
-    downloads a static build (two mirrors, retries) into its data directory;
-    No — the question is not shown again (`deps.ffmpeg_prompt` in the config),
-    but downloading stays available in **Settings → Dependencies** and in Help;
-  - Debian/Ubuntu → a copyable command `sudo apt install ffmpeg`;
-  - Arch-based → a copyable command `sudo pacman -S ffmpeg`.
-- It also reminds that OBS Studio 28+ is required for tracking.
+- **Dependencies** — everything the app can download on demand:
+  - **FFmpeg** (needed for clip export and Video Dynamic):
+    - found → the resolved path is shown;
+    - AppImage build → FFmpeg is already included, nothing to install;
+    - **missing → the app asks at startup**: "Clip export and Video Dynamic
+      depend on FFmpeg — download and install it automatically?" Yes — the app
+      downloads a static build (two mirrors, retries) into its data directory;
+      No — the question is not shown again (`deps.ffmpeg_prompt` in the
+      config), but downloading stays available in Settings → Dependencies;
+    - Debian/Ubuntu → a copyable command `sudo apt install ffmpeg`;
+    - Arch-based → a copyable command `sudo pacman -S ffmpeg`.
+  - **Speech models** — the local recognition catalog (see "Text Timeline"):
+    download with progress and delete. Model selection stays in Settings →
+    Voice.
+- **Help** — app version and the reminder that OBS Studio 28+ is required for
+  tracking.
 
-The Help window opens from the top bar and automatically when rendering is
-attempted without FFmpeg.
+Without FFmpeg the dependency notice also appears when rendering is attempted.
 
 ### Video Dynamic
 
@@ -357,7 +361,8 @@ an already running stream resumes its session.
 Speech recognition builds a text transcript of the session so clips can be cut
 by text. Two recognition paths, chosen in Settings → Voice ("Speech
 recognition"): **Local (on-device)** — speech recognition inside the app, CPU
-inference with a downloaded model from the catalog (Settings → Voice):
+inference with a downloaded model from the catalog (downloads in Settings → Dependencies,
+selection in Settings → Voice):
 whisper.cpp for the Whisper family, sherpa-onnx for the Parakeet, Paraformer
 and Qwen3-ASR families; **AI backend** — the configured AI inference backend
 with a transcription model (Settings → AI; `openai` or `custom` providers).

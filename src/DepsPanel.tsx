@@ -2,25 +2,24 @@ import { useEffect, useState } from "react";
 import { api } from "./api";
 import type { TFn } from "./i18n";
 import type { DepsStatus } from "./types";
-interface Props {
-  t: TFn;
-  onClose: () => void;
-}
+import SttModels from "./SttModels";
+
 const DEBIAN_FAMILY = ["debian", "ubuntu", "linuxmint", "pop", "elementary", "kali"];
 const ARCH_FAMILY = ["arch", "cachyos", "manjaro", "endeavouros", "garuda", "artix"];
 const APT_CMD = "sudo apt install ffmpeg";
 const PACMAN_CMD = "sudo pacman -S ffmpeg";
-export default function HelpDeps({ t, onClose }: Props) {
+
+export default function DepsPanel({ t }: { t: TFn }) {
   const [deps, setDeps] = useState<DepsStatus | null>(null);
   const [installing, setInstalling] = useState(false);
   const [installed, setInstalled] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState<string | null>(null);
-  const [version, setVersion] = useState<string>("");
+
   useEffect(() => {
     api.depsStatus().then(setDeps).catch((e) => setError(String(e)));
-    api.appVersion().then(setVersion).catch(() => {});
   }, []);
+
   const install = async () => {
     setInstalling(true);
     setError(null);
@@ -30,17 +29,19 @@ export default function HelpDeps({ t, onClose }: Props) {
       const fresh = await api.depsStatus().catch(() => null);
       if (fresh) setDeps(fresh);
     } catch (e) {
-      setError(t("help.install_failed", String(e)));
+      setError(String(e));
     } finally {
       setInstalling(false);
     }
   };
+
   const copy = (cmd: string) => {
     void navigator.clipboard.writeText(cmd).then(() => {
       setCopied(cmd);
       setTimeout(() => setCopied(null), 1500);
     });
   };
+
   const cmdRow = (cmd: string) => (
     <div className="cmd-row">
       <code>{cmd}</code>
@@ -49,14 +50,14 @@ export default function HelpDeps({ t, onClose }: Props) {
       </button>
     </div>
   );
+
   const isDebian = deps !== null && DEBIAN_FAMILY.includes(deps.distro);
   const isArch = deps !== null && ARCH_FAMILY.includes(deps.distro);
+
   return (
-    <div className="modal-backdrop" onClick={onClose}>
-      <div className="modal" onClick={(e) => e.stopPropagation()}>
-        <h2>{t("help.title")}</h2>
-        {version && <p>{t("help.version", version)}</p>}
-        <h3>{t("help.deps")}</h3>
+    <>
+      <section>
+        <h3>{t("deps.title")}</h3>
         {deps?.ffmpeg && <p className="ok">{t("help.ffmpeg_found", deps.ffmpeg_path ?? "")}</p>}
         {deps && !deps.ffmpeg && (
           <>
@@ -90,13 +91,8 @@ export default function HelpDeps({ t, onClose }: Props) {
           </>
         )}
         {error && <div className="bad">{error}</div>}
-        <p className="dim">{t("help.obs_hint")}</p>
-        <div className="modal-actions">
-          <button className="primary" onClick={onClose}>
-            {t("help.close")}
-          </button>
-        </div>
-      </div>
-    </div>
+      </section>
+      <SttModels t={t} />
+    </>
   );
 }

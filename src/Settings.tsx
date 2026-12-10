@@ -5,6 +5,8 @@ import ApmSettings from "./ApmSettings";
 import MicSettings from "./MicSettings";
 import SttSettings from "./SttSettings";
 import Tabs from "./Tabs";
+import DepsPanel from "./DepsPanel";
+import HelpPanel from "./HelpPanel";
 import type { TFn } from "./i18n";
 import type {
   AiConfig,
@@ -12,7 +14,6 @@ import type {
   ApmConfig,
   CloseBehavior,
   Config,
-  DepsStatus,
   FlagDef,
   Language,
   MicConfig,
@@ -52,19 +53,26 @@ export function comboFromEvent(e: KeyboardEvent): string | null {
   parts.push(base);
   return parts.join("+");
 }
+type TabId =
+  | "general"
+  | "flags"
+  | "apm"
+  | "voice"
+  | "dynamic"
+  | "timeline"
+  | "ai"
+  | "deps"
+  | "help";
 interface Props {
   t: TFn;
   config: Config;
+  initialTab?: string;
   onClose: () => void;
   onSaved: (saved: Config) => void;
 }
-export default function Settings({ t, config, onClose, onSaved }: Props) {
+export default function Settings({ t, config, initialTab, onClose, onSaved }: Props) {
   const [draft, setDraft] = useState<Config>(() => JSON.parse(JSON.stringify(config)));
-  const [tab, setTab] = useState<"general" | "flags" | "apm" | "voice" | "dynamic" | "timeline" | "ai">("general");
-  const [deps, setDeps] = useState<DepsStatus | null>(null);
-  const [depsBusy, setDepsBusy] = useState(false);
-  const [depsInstalled, setDepsInstalled] = useState<string | null>(null);
-  const [depsError, setDepsError] = useState<string | null>(null);
+  const [tab, setTab] = useState<TabId>((initialTab as TabId) ?? "general");
   const [capturing, setCapturing] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [aiResult, setAiResult] = useState<string | null>(null);
@@ -119,23 +127,6 @@ export default function Settings({ t, config, onClose, onSaved }: Props) {
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
   }, [capturing]);
-  useEffect(() => {
-    api.depsStatus().then(setDeps).catch(() => {});
-  }, []);
-  const installDeps = async () => {
-    setDepsBusy(true);
-    setDepsError(null);
-    try {
-      const path = await api.installFfmpeg();
-      setDepsInstalled(path);
-      const fresh = await api.depsStatus().catch(() => null);
-      if (fresh) setDeps(fresh);
-    } catch (e) {
-      setDepsError(String(e));
-    } finally {
-      setDepsBusy(false);
-    }
-  };
   const patchFlag = (id: string, update: Partial<FlagDef>) =>
     setDraft((d) => ({
       ...d,
@@ -211,6 +202,8 @@ export default function Settings({ t, config, onClose, onSaved }: Props) {
             { id: "dynamic", label: t("settings.tab_dynamic") },
             { id: "timeline", label: t("settings.tab_timeline") },
             { id: "ai", label: t("settings.tab_ai") },
+            { id: "deps", label: t("deps.title") },
+            { id: "help", label: t("help.title") },
           ]}
           active={tab}
           onSelect={(id) => setTab(id as typeof tab)}
@@ -432,27 +425,10 @@ export default function Settings({ t, config, onClose, onSaved }: Props) {
                 <span className="dim">{t("data.same_as_records_hint")}</span>
               </div>
             </section>
-            <section>
-              <h3>{t("deps.title")}</h3>
-              <div className="form-row">
-                {deps?.ffmpeg ? (
-                  <span className="ok">{t("help.ffmpeg_found", deps.ffmpeg_path ?? "")}</span>
-                ) : (
-                  <>
-                    <span className="bad">{t("help.ffmpeg_missing")}</span>
-                    <button type="button" disabled={depsBusy} onClick={() => void installDeps()}>
-                      {depsBusy ? t("help.installing") : t("deps.install_ffmpeg")}
-                    </button>
-                    {depsInstalled && (
-                      <span className="ok">{t("help.installed", depsInstalled)}</span>
-                    )}
-                  </>
-                )}
-              </div>
-              {depsError && <div className="bad">{t("help.install_failed", depsError)}</div>}
-            </section>
           </>
         )}
+        {tab === "deps" && <DepsPanel t={t} />}
+        {tab === "help" && <HelpPanel t={t} />}
         {tab === "ai" && (
           <section>
             <h3>{t("settings.ai")}</h3>
