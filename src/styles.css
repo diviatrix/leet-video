@@ -1146,3 +1146,38 @@ button.rec {
   flex-direction: column;
   gap: var(--sp-1);
 }
+
+.preview-overlay {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  container-type: size;
+}
+
+.preview-item {
+  position: absolute;
+  left: var(--it-x);
+  top: var(--it-y);
+  width: var(--it-w);
+  max-width: 100%;
+  opacity: var(--it-op);
+}
+
+.preview-text {
+  width: auto;
+  color: var(--it-color);
+  font-size: var(--it-size);
+  font-weight: 700;
+  line-height: 1.15;
+  white-space: pre-wrap;
+  text-shadow: 0 0.125rem 0.25rem rgb(0 0 0 / 0.6);
+}
+
+.item-editor {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  border-top: 1px solid var(--border);
+  padding-top: var(--sp-1);
+}

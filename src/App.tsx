@@ -28,6 +28,7 @@ import type {
   Timeline as TimelineFile,
   TrackerStatus,
   HighlightItem,
+  TrackItem,
   TrackSample,
   TrackStatus,
   TranscriptSegment,
@@ -35,6 +36,15 @@ import type {
   WatermarkJob,
 } from "./types";
 import { basename, fmtHms, stem } from "./time";
+const itemVars = (el: HTMLElement | null, item: TrackItem) => {
+  if (!el) return;
+  el.style.setProperty("--it-x", `${(item.x * 100).toFixed(3)}%`);
+  el.style.setProperty("--it-y", `${(item.y * 100).toFixed(3)}%`);
+  el.style.setProperty("--it-w", `${(item.w * 100).toFixed(3)}%`);
+  el.style.setProperty("--it-op", String(item.opacity));
+  el.style.setProperty("--it-size", `${(item.size * 100).toFixed(3)}cqh`);
+  el.style.setProperty("--it-color", item.color);
+};
 export default function App() {
   const videoRef = useRef<HTMLVideoElement>(null);
   const [config, setConfig] = useState<Config | null>(null);
@@ -45,6 +55,53 @@ export default function App() {
   const [viewStart, setViewStart] = useState(0);
   const [pxPerSec, setPxPerSec] = useState(5);
   const [selectedMarkerId, setSelectedMarkerId] = useState<string | null>(null);
+  const [selectedItem, setSelectedItem] = useState<{ trackId: string; itemId: string } | null>(
+    null,
+  );
+  const addOverlayItem = useCallback(
+    (trackId: string, kind: "image" | "text", source: string, text: string, start: number) => {
+      const p = projectRef.current;
+      if (!p) return;
+      void api
+        .addOverlayItem(p.project_dir, trackId, kind, source, text, start, start + 5)
+        .then((tracks) => {
+          setProject((cur) => (cur ? { ...cur, tracks } : cur));
+          const track = tracks.tracks.find((tr) => tr.id === trackId);
+          const last = track ? track.items[track.items.length - 1] : null;
+          if (last) setSelectedItem({ trackId, itemId: last.id });
+        })
+        .catch((e) => setNotice(String(e)));
+    },
+    [],
+  );
+  const changeOverlayItem = useCallback((trackId: string, item: TrackItem) => {
+    const p = projectRef.current;
+    if (!p) return;
+    void api
+      .updateOverlayItem(p.project_dir, trackId, item)
+      .then((tracks) => setProject((cur) => (cur ? { ...cur, tracks } : cur)))
+      .catch((e) => setNotice(String(e)));
+  }, []);
+  const deleteOverlayItem = useCallback((trackId: string, itemId: string) => {
+    const p = projectRef.current;
+    if (!p) return;
+    void api
+      .deleteOverlayItem(p.project_dir, trackId, itemId)
+      .then((tracks) => {
+        setProject((cur) => (cur ? { ...cur, tracks } : cur));
+        setSelectedItem(null);
+      })
+      .catch((e) => setNotice(String(e)));
+  }, []);
+  const previewItems = useMemo(() => {
+    const out: TrackItem[] = [];
+    for (const track of project?.tracks.tracks ?? []) {
+      for (const item of track.items ?? []) {
+        if (currentTime >= item.start && currentTime < item.end) out.push(item);
+      }
+    }
+    return out;
+  }, [project, currentTime]);
   const [inPoint, setInPoint] = useState<number | null>(null);
   const [outPoint, setOutPoint] = useState<number | null>(null);
   const [currentFlag, setCurrentFlag] = useState<string>("");
@@ -863,6 +920,29 @@ export default function App() {
               </svg>
             )}
           </button>
+          <div className="preview-overlay">
+            {previewItems.map((item) =>
+              item.kind === "text" ? (
+                <div
+                  key={item.id}
+                  className="preview-item preview-text"
+                  ref={(el) => itemVars(el, item)}
+                >
+                  {item.text}
+                </div>
+              ) : (
+                <img
+                  key={item.id}
+                  className="preview-item"
+                  alt=""
+                  ref={(el) => itemVars(el, item)}
+                  src={
+                    project ? convertFileSrc(`${project.project_dir}/${item.source}`) : undefined
+                  }
+                />
+              ),
+            )}
+          </div>
           </div>
           <div
             className="timeline-grip"
@@ -1064,6 +1144,14 @@ export default function App() {
               mic: config.timeline.color_mic,
               dyn: config.timeline.color_dyn,
             }}
+            selectedItemId={selectedItem?.itemId ?? null}
+            onSelectItem={(trackId, itemId) => setSelectedItem(itemId ? { trackId, itemId } : null)}
+            onAssetDrop={(trackId, name, at) =>
+              addOverlayItem(trackId, "image", `assets/${name}`, "", at)
+            }
+            onAddTextItem={(trackId, at) =>
+              addOverlayItem(trackId, "text", "", t("overlay.default_text"), at)
+            }
             onSelectMarker={setSelectedMarkerId}
           />
         </div>
@@ -1131,6 +1219,9 @@ export default function App() {
                     setTrackProgress(null);
                     setTrackStatuses((cur) => ({ ...cur, [trackId]: status }));
                   }}
+                  selectedItem={selectedItem}
+                  onItemChange={changeOverlayItem}
+                  onItemDelete={deleteOverlayItem}
                 />
               ) : (
                 <div className="dim pad">{t("sidebar.open_video")}</div>

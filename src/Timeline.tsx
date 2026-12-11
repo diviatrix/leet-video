@@ -7,6 +7,7 @@ import type {
   Marker,
   MicSample,
   Track,
+  TrackItem,
   TrackSample,
   TranscriptSegment,
 } from "./types";
@@ -48,6 +49,10 @@ interface Props {
   heatOpacity: number;
   colors: HeatColors;
   onSelectMarker: (id: string | null) => void;
+  selectedItemId: string | null;
+  onSelectItem: (trackId: string, itemId: string | null) => void;
+  onAssetDrop: (trackId: string, name: string, t: number) => void;
+  onAddTextItem: (trackId: string, t: number) => void;
 }
 const TICK_STEPS = [0.1, 0.2, 0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 1800, 3600];
 const rootUnit = () =>
@@ -260,7 +265,7 @@ export default function Timeline(props: Props) {
     if (!canvas || !wrap) return;
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
-    const { currentTime, viewStart, pxPerSec, markers, clips, flags, selectedMarkerId } =
+    const { currentTime, viewStart, pxPerSec, markers, clips, flags, selectedMarkerId, selectedItemId } =
       propsRef.current;
     const {
       inPoint,
@@ -450,6 +455,37 @@ export default function Timeline(props: Props) {
       ctx.font = `${(11 * u).toFixed(2)}px sans-serif`;
       ctx.fillText(track.name, 4 * u, laneTop(i + 1) + 13 * u);
     });
+    const drawItemSpans = (track: Track, laneIdx: number) => {
+      const top = laneTop(laneIdx);
+      const bottom = laneBottom(laneIdx);
+      for (const item of track.items ?? []) {
+        const x1 = (item.start - viewStart) * pxPerSec;
+        const x2 = (item.end - viewStart) * pxPerSec;
+        if (x2 < 0 || x1 > w) continue;
+        const sel = item.id === selectedItemId;
+        const bw = Math.max(2 * u, x2 - x1);
+        const by = top + 3 * u;
+        const bh = Math.max(2 * u, bottom - top - 6 * u);
+        ctx.fillStyle = sel
+          ? "rgba(56,189,248,0.45)"
+          : item.kind === "text"
+            ? "rgba(148,163,184,0.3)"
+            : "rgba(45,212,191,0.3)";
+        ctx.fillRect(x1, by, bw, bh);
+        ctx.strokeStyle = sel ? "#38bdf8" : "rgba(148,163,184,0.55)";
+        ctx.lineWidth = 1 * u;
+        ctx.strokeRect(x1, by, bw, bh);
+        if (bw > 24 * u) {
+          ctx.fillStyle = "rgba(226,232,240,0.9)";
+          ctx.font = `${(10 * u).toFixed(2)}px sans-serif`;
+          const label =
+            item.kind === "text" ? item.text : (item.source.split("/").pop() ?? "");
+          ctx.fillText(label, x1 + 4 * u, by + 12 * u);
+        }
+      }
+    };
+    if (tracks[0]) drawItemSpans(tracks[0], 0);
+    laneTracks.forEach((track, i) => drawItemSpans(track, i + 1));
     if (showTranscript && transcript.length > 0) {
       const bandTop = lay.subsTop;
       const bandH = Math.max(0, lay.subsBottom - bandTop);
@@ -706,6 +742,22 @@ export default function Timeline(props: Props) {
     }
     return null;
   };
+  const hitItem = (x: number, y: number): { trackId: string; item: TrackItem } | null => {
+    const wrap = wrapRef.current;
+    if (!wrap) return null;
+    const { tracks, viewStart, pxPerSec } = propsRef.current;
+    const u = rootUnit();
+    const lay = timelineLayout(wrap.clientHeight, u, tracks.length);
+    const lane = Math.floor((y - lay.mid) / lay.laneH);
+    if (lane < 0 || lane >= tracks.length) return null;
+    const track = tracks[lane];
+    for (const item of track.items ?? []) {
+      const x1 = (item.start - viewStart) * pxPerSec;
+      const x2 = (item.end - viewStart) * pxPerSec;
+      if (x >= x1 && x <= x2) return { trackId: track.id, item };
+    }
+    return null;
+  };
   const hitEdge = (x: number): "in" | "out" | null => {
     const { inPoint, outPoint, viewStart, pxPerSec } = propsRef.current;
     const near = (t: number | null) =>
@@ -764,6 +816,12 @@ export default function Timeline(props: Props) {
     if (marker && !e.shiftKey && e.button === 0 && !p.markersLocked) {
       dragRef.current = { mode: "marker", id: marker.id, t: marker.t };
       p.onSelectMarker(marker.id);
+      draw();
+      return;
+    }
+    const itemHit = hitItem(x, y);
+    if (itemHit && !e.shiftKey && e.button === 0) {
+      p.onSelectItem(itemHit.trackId, itemHit.item.id);
       draw();
       return;
     }
@@ -879,6 +937,46 @@ export default function Timeline(props: Props) {
   const onBarPointerUp = () => {
     barDragRef.current = null;
   };
+  const onDoubleClick = (e: React.MouseEvent) => {
+    const p = propsRef.current;
+    const x = mouseX(e);
+    const y = mouseY(e);
+    const t = Math.min(Math.max(0, p.viewStart + x / p.pxPerSec), p.duration);
+    const wrap = wrapRef.current;
+    if (!wrap) return;
+    const u = rootUnit();
+    const lay = timelineLayout(wrap.clientHeight, u, p.tracks.length);
+    const lane = Math.floor((y - lay.mid) / lay.laneH);
+    if (lane < 0 || lane >= p.tracks.length) return;
+    p.onAddTextItem(p.tracks[lane].id, t);
+  };
+  const onDragOver = (e: React.DragEvent) => {
+    if (e.dataTransfer.types.includes("application/x-leet-asset")) {
+      e.preventDefault();
+      e.dataTransfer.dropEffect = "copy";
+    }
+  };
+  const onDrop = (e: React.DragEvent) => {
+    const raw = e.dataTransfer.getData("application/x-leet-asset");
+    if (!raw) return;
+    e.preventDefault();
+    let payload: { name: string; kind: string } | null = null;
+    try {
+      payload = JSON.parse(raw);
+    } catch {
+      return;
+    }
+    if (!payload || payload.kind !== "image") return;
+    const p = propsRef.current;
+    const x = e.clientX - e.currentTarget.getBoundingClientRect().left;
+    const y = e.clientY - e.currentTarget.getBoundingClientRect().top;
+    const t = Math.min(Math.max(0, p.viewStart + x / p.pxPerSec), p.duration);
+    const u = rootUnit();
+    const lay = timelineLayout(e.currentTarget.clientHeight, u, p.tracks.length);
+    const lane = Math.floor((y - lay.mid) / lay.laneH);
+    if (lane < 0 || lane >= p.tracks.length) return;
+    p.onAssetDrop(p.tracks[lane].id, payload.name, t);
+  };
   return (
     <>
       <div className="timeline-wrap" ref={wrapRef}>
@@ -888,6 +986,9 @@ export default function Timeline(props: Props) {
           onMouseMove={onMouseMove}
           onMouseUp={onMouseUp}
           onMouseLeave={onMouseUp}
+          onDoubleClick={onDoubleClick}
+          onDragOver={onDragOver}
+          onDrop={onDrop}
         />
       </div>
       <div

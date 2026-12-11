@@ -248,6 +248,21 @@ export interface ClipsFile {
   clips: Clip[];
 }
 export type TrackKind = "video" | "audio";
+export type OverlayKind = "image" | "text";
+export interface TrackItem {
+  id: string;
+  kind: OverlayKind;
+  source: string;
+  text: string;
+  start: number;
+  end: number;
+  x: number;
+  y: number;
+  w: number;
+  opacity: number;
+  size: number;
+  color: string;
+}
 export interface Track {
   id: string;
   name: string;
@@ -255,6 +270,7 @@ export interface Track {
   file: string;
   muted: boolean;
   crop: Crop | null;
+  items: TrackItem[];
 }
 export interface TracksFile {
   version: number;

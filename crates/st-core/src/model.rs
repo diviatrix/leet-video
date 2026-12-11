@@ -713,6 +713,111 @@ pub struct Track {
     pub muted: bool,
     #[serde(default)]
     pub crop: Option<Crop>,
+    #[serde(default)]
+    pub items: Vec<TrackItem>,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum OverlayKind {
+    #[default]
+    Image,
+    Text,
+}
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct TrackItem {
+    #[serde(default = "Uuid::new_v4")]
+    pub id: Uuid,
+    #[serde(default)]
+    pub kind: OverlayKind,
+    #[serde(default)]
+    pub source: String,
+    #[serde(default)]
+    pub text: String,
+    pub start: f64,
+    pub end: f64,
+    #[serde(default = "default_item_x")]
+    pub x: f64,
+    #[serde(default = "default_item_y")]
+    pub y: f64,
+    #[serde(default = "default_item_w")]
+    pub w: f64,
+    #[serde(default = "default_item_opacity")]
+    pub opacity: f64,
+    #[serde(default = "default_item_size")]
+    pub size: f64,
+    #[serde(default = "default_item_color")]
+    pub color: String,
+}
+fn default_item_x() -> f64 {
+    0.05
+}
+fn default_item_y() -> f64 {
+    0.05
+}
+fn default_item_w() -> f64 {
+    0.3
+}
+fn default_item_opacity() -> f64 {
+    1.0
+}
+fn default_item_size() -> f64 {
+    0.08
+}
+fn default_item_color() -> String {
+    "#ffffff".into()
+}
+impl TrackItem {
+    pub fn new(
+        kind: OverlayKind,
+        source: impl Into<String>,
+        text: impl Into<String>,
+        start: f64,
+        end: f64,
+    ) -> Self {
+        Self {
+            id: Uuid::new_v4(),
+            kind,
+            source: source.into(),
+            text: text.into(),
+            start,
+            end,
+            x: default_item_x(),
+            y: default_item_y(),
+            w: default_item_w(),
+            opacity: default_item_opacity(),
+            size: default_item_size(),
+            color: default_item_color(),
+        }
+    }
+    pub fn validate(&self) -> Result<(), String> {
+        if self.end <= self.start {
+            return Err("overlay item: end must be greater than start".into());
+        }
+        if self.start < 0.0 {
+            return Err("overlay item: start must be >= 0".into());
+        }
+        for (name, v, min, max) in [
+            ("x", self.x, 0.0, 1.0),
+            ("y", self.y, 0.0, 1.0),
+            ("w", self.w, 0.0, 1.0),
+            ("opacity", self.opacity, 0.0, 1.0),
+            ("size", self.size, 0.0, 1.0),
+        ] {
+            if !(min..=max).contains(&v) {
+                return Err(format!("overlay item: {name} must be in {min}..={max}"));
+            }
+        }
+        match self.kind {
+            OverlayKind::Image if self.source.trim().is_empty() => {
+                return Err("overlay item: image source is empty".into());
+            }
+            OverlayKind::Text if self.text.trim().is_empty() => {
+                return Err("overlay item: text is empty".into());
+            }
+            _ => {}
+        }
+        Ok(())
+    }
 }
 impl Track {
     pub fn new(name: impl Into<String>, kind: TrackKind, file: impl Into<String>) -> Self {
@@ -723,6 +828,7 @@ impl Track {
             file: file.into(),
             muted: false,
             crop: None,
+            items: Vec::new(),
         }
     }
 }
@@ -758,6 +864,12 @@ impl TracksFile {
         for track in &self.tracks {
             if !seen.insert(track.id) {
                 return Err("tracks: duplicate track id".into());
+            }
+            for item in &track.items {
+                item.validate()?;
+                if track.kind != TrackKind::Video {
+                    return Err("tracks: overlay items are only allowed on video tracks".into());
+                }
             }
         }
         Ok(())
@@ -1426,6 +1538,31 @@ mod tests {
         let json = serde_json::to_string(&cfg).unwrap();
         let back: TimelineConfig = serde_json::from_str(&json).unwrap();
         assert_eq!(back, cfg);
+    }
+    #[test]
+    fn track_items_serde_defaults_and_validate() {
+        let old = r#"{"id":"4b2b46b8-1c60-4b01-9a15-9c5319b2ac13","name":"v","kind":"video","file":"a.mp4","muted":false,"crop":null}"#;
+        let track: Track = serde_json::from_str(old).unwrap();
+        assert!(track.items.is_empty());
+        let json = r#"{"kind":"image","source":"assets/logo.png","start":1.0,"end":3.0}"#;
+        let item: TrackItem = serde_json::from_str(json).unwrap();
+        assert_eq!(item.kind, OverlayKind::Image);
+        assert!((item.w - 0.3).abs() < f64::EPSILON);
+        assert!((item.opacity - 1.0).abs() < f64::EPSILON);
+        assert_eq!(item.color, "#ffffff");
+        item.validate().unwrap();
+        let bad = TrackItem {
+            end: 1.0,
+            ..item.clone()
+        };
+        assert!(bad.validate().is_err());
+        let empty_text = TrackItem {
+            kind: OverlayKind::Text,
+            source: String::new(),
+            text: " ".into(),
+            ..item.clone()
+        };
+        assert!(empty_text.validate().is_err());
     }
     #[test]
     fn clip_audio_serde_defaults() {

@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { api } from "./api";
 import type { TFn } from "./i18n";
-import type { Track, TrackKind, TrackStatus, TracksFile } from "./types";
+import type { Track, TrackItem, TrackKind, TrackStatus, TracksFile } from "./types";
 
 interface Props {
   t: TFn;
@@ -11,6 +11,9 @@ interface Props {
   progress: { id: string; percent: number; stage: string } | null;
   onTracksChange: (tracks: TracksFile) => void;
   onStatusChange: (trackId: string, status: TrackStatus) => void;
+  selectedItem: { trackId: string; itemId: string } | null;
+  onItemChange: (trackId: string, item: TrackItem) => void;
+  onItemDelete: (trackId: string, itemId: string) => void;
 }
 
 const fileName = (path: string): string => {
@@ -27,7 +30,17 @@ export default function TracksPanel({
   progress,
   onTracksChange,
   onStatusChange,
+  selectedItem,
+  onItemChange,
+  onItemDelete,
 }: Props) {
+  const selectedTrack = selectedItem
+    ? (tracks.tracks.find((tr) => tr.id === selectedItem.trackId) ?? null)
+    : null;
+  const selectedItemObj =
+    selectedTrack && selectedItem
+      ? (selectedTrack.items.find((i) => i.id === selectedItem.itemId) ?? null)
+      : null;
   const [error, setError] = useState<string | null>(null);
 
   const save = (next: TracksFile) => {
@@ -193,7 +206,120 @@ export default function TracksPanel({
             </div>
           );
         })}
+        {selectedTrack && selectedItemObj && (
+          <div className="item-editor">
+            <div className="field-row">
+              <span className="field-label">
+                {t(selectedItemObj.kind === "text" ? "overlay.item_text" : "overlay.item_image")}
+              </span>
+              <button
+                className="icon-btn"
+                title={t("overlay.item_delete")}
+                onClick={() => onItemDelete(selectedTrack.id, selectedItemObj.id)}
+              >
+                ✕
+              </button>
+            </div>
+            {selectedItemObj.kind === "text" && (
+              <label className="field">
+                <span className="field-label">{t("overlay.text")}</span>
+                <input
+                  value={selectedItemObj.text}
+                  onChange={(e) =>
+                    onItemChange(selectedTrack.id, { ...selectedItemObj, text: e.target.value })
+                  }
+                />
+              </label>
+            )}
+            <div className="crop-row">
+              {(["start", "end"] as const).map((key) => (
+                <label key={key}>
+                  {t(`overlay.${key}`)}
+                  <input
+                    type="number"
+                    step={0.1}
+                    min={0}
+                    value={Math.round(selectedItemObj[key] * 10) / 10}
+                    onChange={(e) =>
+                      onItemChange(selectedTrack.id, {
+                        ...selectedItemObj,
+                        [key]: Math.max(0, Number(e.target.value)),
+                      })
+                    }
+                  />
+                </label>
+              ))}
+            </div>
+            <div className="crop-row">
+              {(["x", "y", "w"] as const).map((key) => (
+                <label key={key}>
+                  {key}
+                  <input
+                    type="range"
+                    min={0}
+                    max={100}
+                    value={Math.round(selectedItemObj[key] * 100)}
+                    onChange={(e) =>
+                      onItemChange(selectedTrack.id, {
+                        ...selectedItemObj,
+                        [key]: Number(e.target.value) / 100,
+                      })
+                    }
+                  />
+                </label>
+              ))}
+              <label>
+                {t("overlay.opacity")}
+                <input
+                  type="range"
+                  min={0}
+                  max={100}
+                  value={Math.round(selectedItemObj.opacity * 100)}
+                  onChange={(e) =>
+                    onItemChange(selectedTrack.id, {
+                      ...selectedItemObj,
+                      opacity: Number(e.target.value) / 100,
+                    })
+                  }
+                />
+              </label>
+            </div>
+            {selectedItemObj.kind === "text" && (
+              <div className="crop-row">
+                <label>
+                  {t("overlay.size")}
+                  <input
+                    type="range"
+                    min={1}
+                    max={50}
+                    value={Math.round(selectedItemObj.size * 100)}
+                    onChange={(e) =>
+                      onItemChange(selectedTrack.id, {
+                        ...selectedItemObj,
+                        size: Number(e.target.value) / 100,
+                      })
+                    }
+                  />
+                </label>
+                <label>
+                  {t("overlay.color")}
+                  <input
+                    type="color"
+                    value={selectedItemObj.color}
+                    onChange={(e) =>
+                      onItemChange(selectedTrack.id, {
+                        ...selectedItemObj,
+                        color: e.target.value,
+                      })
+                    }
+                  />
+                </label>
+              </div>
+            )}
+          </div>
+        )}
         <div className="dim">{t("tracks.hint")}</div>
+        <div className="dim">{t("overlay.hint")}</div>
       </div>
     </div>
   );

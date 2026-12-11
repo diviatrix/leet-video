@@ -624,7 +624,23 @@ Created on first open with just the primary track.
       "name": "stream.mkv",
       "kind": "video",
       "file": "stream.mkv",
-      "muted": false
+      "muted": false,
+      "items": [
+        {
+          "id": "b3c4d5e6-f7a8-4b9c-8d0e-1f2a3b4c5d6e",
+          "kind": "image",
+          "source": "assets/logo.png",
+          "text": "",
+          "start": 12.5,
+          "end": 17.5,
+          "x": 0.05,
+          "y": 0.05,
+          "w": 0.3,
+          "opacity": 1.0,
+          "size": 0.08,
+          "color": "#ffffff"
+        }
+      ]
     },
     {
       "id": "a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d",
@@ -647,6 +663,7 @@ Created on first open with just the primary track.
 | `tracks[].file` | string | layer source file; absolute or relative to the video folder; may be empty (a lane without a source) |
 | `tracks[].muted` | bool | muted tracks are excluded from the export; the primary track cannot be muted |
 | `tracks[].crop` | object \| null | optional source region `{x, y, w, h}` placed at the same x/y over the base video (video layers only); `null` = full frame |
+| `tracks[].items[]` | array | overlay elements on the track (video tracks only): `id` (uuid, backend-assigned), `kind` (`image` \| `text`), `source` (image path, usually `assets/<name>`), `text` (text content), `start`/`end` (seconds), `x`/`y` (top-left as a frame fraction 0..=1), `w` (width as a frame fraction), `opacity` (0..=1), `size` (text height as a frame fraction), `color` (`#rrggbb`) |
 
 ### Track analysis caches — `<stem>/track-cache/`
 

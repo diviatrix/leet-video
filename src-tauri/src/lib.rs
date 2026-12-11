@@ -800,13 +800,31 @@ async fn ensure_ffmpeg(app: &AppHandle) -> Result<(), String> {
     }
     Ok(())
 }
-fn track_layers(project_dir: &Path) -> (Vec<PathBuf>, Vec<st_export::VideoLayer>) {
+fn track_layers(
+    project_dir: &Path,
+) -> (
+    Vec<PathBuf>,
+    Vec<st_export::VideoLayer>,
+    Vec<st_core::TrackItem>,
+) {
     let Some(tracks) = st_core::load_tracks(project_dir).ok().flatten() else {
-        return (Vec::new(), Vec::new());
+        return (Vec::new(), Vec::new(), Vec::new());
     };
     let mut audio = Vec::new();
     let mut video = Vec::new();
-    for track in tracks.tracks.into_iter().skip(1) {
+    let mut base_items = Vec::new();
+    for (i, track) in tracks.tracks.into_iter().enumerate() {
+        let mut items = Vec::new();
+        for mut item in track.items {
+            item.source = track_media(project_dir, &item.source)
+                .to_string_lossy()
+                .into_owned();
+            items.push(item);
+        }
+        if i == 0 {
+            base_items = items;
+            continue;
+        }
         if track.muted || track.file.trim().is_empty() {
             continue;
         }
@@ -819,10 +837,11 @@ fn track_layers(project_dir: &Path) -> (Vec<PathBuf>, Vec<st_export::VideoLayer>
             st_core::TrackKind::Video => video.push(st_export::VideoLayer {
                 path: media,
                 crop: track.crop,
+                items,
             }),
         }
     }
-    (audio, video)
+    (audio, video, base_items)
 }
 async fn render_clips_inner(
     app: AppHandle,
@@ -846,7 +865,7 @@ async fn render_clips_inner(
         Vec::new()
     };
     let project_dir = st_core::project_dir(&input);
-    let (audio_layers, video_layers) = track_layers(&project_dir);
+    let (audio_layers, video_layers, base_items) = track_layers(&project_dir);
     let events: Vec<f64> = st_core::load_timeline(&st_core::timeline_path(&project_dir))
         .map_err(err)?
         .map(|t| t.markers.into_iter().map(|m| m.t).collect())
@@ -875,6 +894,7 @@ async fn render_clips_inner(
             audio_layers: audio_layers.clone(),
             video_layers: video_layers.clone(),
             watermark: watermark.clone().map(Into::into),
+            base_items: base_items.clone(),
             events: events.clone(),
         });
     }
@@ -967,7 +987,7 @@ async fn render_full_video_inner(
     } else {
         Vec::new()
     };
-    let (audio_layers, video_layers) = track_layers(&st_core::project_dir(&input));
+    let (audio_layers, video_layers, base_items) = track_layers(&st_core::project_dir(&input));
     let events: Vec<f64> =
         st_core::load_timeline(&st_core::timeline_path(&st_core::project_dir(&input)))
             .map_err(err)?
@@ -985,6 +1005,7 @@ async fn render_full_video_inner(
         audio_layers,
         video_layers,
         watermark: watermark.map(Into::into),
+        base_items,
         events,
     }];
     let cancel = state.render_cancel.clone();
@@ -1975,6 +1996,95 @@ fn library_delete(project_dir: String, name: String) -> Result<Vec<st_core::Asse
     st_core::delete_asset(Path::new(&project_dir), &name).map_err(err)?;
     st_core::list_assets(Path::new(&project_dir)).map_err(err)
 }
+fn find_track_mut<'a>(
+    tracks: &'a mut st_core::TracksFile,
+    track_id: &str,
+) -> Result<&'a mut st_core::Track, String> {
+    tracks
+        .tracks
+        .iter_mut()
+        .find(|t| t.id.to_string() == track_id)
+        .ok_or_else(|| "track not found".to_string())
+}
+#[tauri::command]
+fn add_overlay_item(
+    project_dir: String,
+    track_id: String,
+    kind: String,
+    source: String,
+    text: String,
+    start: f64,
+    end: f64,
+) -> Result<st_core::TracksFile, String> {
+    let dir = PathBuf::from(&project_dir);
+    let mut tracks = st_core::load_tracks(&dir)
+        .map_err(err)?
+        .ok_or_else(|| "no tracks".to_string())?;
+    let kind = match kind.as_str() {
+        "image" => st_core::OverlayKind::Image,
+        "text" => st_core::OverlayKind::Text,
+        other => return Err(format!("unknown overlay kind: {other}")),
+    };
+    let item = st_core::TrackItem::new(kind, source, text, start, end);
+    item.validate()?;
+    {
+        let track = find_track_mut(&mut tracks, &track_id)?;
+        if track.kind != st_core::TrackKind::Video {
+            return Err("overlay items are only allowed on video tracks".into());
+        }
+        track.items.push(item);
+    }
+    tracks.validate(None).map_err(err)?;
+    st_core::save_tracks(&dir, &tracks).map_err(err)?;
+    Ok(tracks)
+}
+#[tauri::command]
+fn update_overlay_item(
+    project_dir: String,
+    track_id: String,
+    item: st_core::TrackItem,
+) -> Result<st_core::TracksFile, String> {
+    let dir = PathBuf::from(&project_dir);
+    let mut tracks = st_core::load_tracks(&dir)
+        .map_err(err)?
+        .ok_or_else(|| "no tracks".to_string())?;
+    item.validate()?;
+    {
+        let track = find_track_mut(&mut tracks, &track_id)?;
+        let slot = track
+            .items
+            .iter_mut()
+            .find(|i| i.id == item.id)
+            .ok_or_else(|| "overlay item not found".to_string())?;
+        *slot = item;
+    }
+    tracks.validate(None).map_err(err)?;
+    st_core::save_tracks(&dir, &tracks).map_err(err)?;
+    Ok(tracks)
+}
+#[tauri::command]
+fn delete_overlay_item(
+    project_dir: String,
+    track_id: String,
+    item_id: String,
+) -> Result<st_core::TracksFile, String> {
+    let dir = PathBuf::from(&project_dir);
+    let mut tracks = st_core::load_tracks(&dir)
+        .map_err(err)?
+        .ok_or_else(|| "no tracks".to_string())?;
+    let item_id = Uuid::parse_str(&item_id).map_err(err)?;
+    {
+        let track = find_track_mut(&mut tracks, &track_id)?;
+        let before = track.items.len();
+        track.items.retain(|i| i.id != item_id);
+        if track.items.len() == before {
+            return Err("overlay item not found".into());
+        }
+    }
+    tracks.validate(None).map_err(err)?;
+    st_core::save_tracks(&dir, &tracks).map_err(err)?;
+    Ok(tracks)
+}
 #[tauri::command]
 async fn track_process(
     app: AppHandle,
@@ -2203,6 +2313,9 @@ pub fn run() {
                 library_list,
                 library_import,
                 library_delete,
+                add_overlay_item,
+                update_overlay_item,
+                delete_overlay_item,
                 cancel_render,
                 get_startup_path,
                 log_error,

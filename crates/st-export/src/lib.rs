@@ -27,6 +27,8 @@ pub enum ExportError {
     WatermarkWithFastCopy { name: String },
     #[error("clip '{name}': audio edits are not available in fast_copy mode (re-encode required)")]
     AudioEditWithFastCopy { name: String },
+    #[error("clip '{name}': overlays are not available in fast_copy mode (re-encode required)")]
+    OverlayWithFastCopy { name: String },
     #[error("clip '{name}': out ({out}) must be greater than in ({in_point})")]
     BadRange {
         name: String,
@@ -45,6 +47,7 @@ type Result<T> = std::result::Result<T, ExportError>;
 pub struct VideoLayer {
     pub path: PathBuf,
     pub crop: Option<Crop>,
+    pub items: Vec<st_core::TrackItem>,
 }
 #[derive(Debug, Clone)]
 pub struct WatermarkJob {
@@ -64,6 +67,7 @@ pub struct RenderJob {
     pub audio_layers: Vec<PathBuf>,
     pub video_layers: Vec<VideoLayer>,
     pub watermark: Option<WatermarkJob>,
+    pub base_items: Vec<st_core::TrackItem>,
     pub events: Vec<f64>,
 }
 pub fn duck_windows(
@@ -99,6 +103,69 @@ pub fn audio_volume_expr(audio: &st_core::ClipAudio, windows: &[(f64, f64)]) -> 
             format!("{:.4}*if({win},1,{:.4})", audio.volume, duck.level)
         }
         _ => format!("{:.4}", audio.volume),
+    }
+}
+fn clamp_window(start: f64, end: f64, duration: f64) -> Option<(f64, f64)> {
+    let s = start.max(0.0);
+    let e = end.min(duration);
+    (e > s).then_some((s, e))
+}
+pub fn esc_drawtext(text: &str) -> String {
+    let mut out = String::new();
+    for c in text.chars() {
+        if matches!(c, '\\' | '\'' | ':') {
+            out.push('\\');
+        }
+        out.push(c);
+    }
+    out
+}
+pub fn push_overlay_items(
+    filters: &mut Vec<String>,
+    cur: &mut String,
+    items: &[st_core::TrackItem],
+    img_input: &mut usize,
+    in_point: f64,
+    duration: f64,
+    label: &mut usize,
+) {
+    for item in items {
+        let Some((s, e)) = clamp_window(item.start - in_point, item.end - in_point, duration)
+        else {
+            continue;
+        };
+        let enable = format!("between(t,{s:.3},{e:.3})");
+        let n = *label;
+        *label += 1;
+        match item.kind {
+            st_core::OverlayKind::Image => {
+                let idx = *img_input;
+                *img_input += 1;
+                filters.push(format!(
+                    "[{idx}:v]{cur}scale2ref=w=main_w*{:.4}:h=ow/a[oi{n}]",
+                    item.w
+                ));
+                let out = format!("[o{n}]");
+                filters.push(format!(
+                    "{cur}[oi{n}]overlay=x=main_w*{:.4}:y=main_h*{:.4}:alpha={:.4}:enable='{enable}'{out}",
+                    item.x, item.y, item.opacity
+                ));
+                *cur = out;
+            }
+            st_core::OverlayKind::Text => {
+                let out = format!("[t{n}]");
+                filters.push(format!(
+                    "{cur}drawtext=text='{}':expansion=none:fontcolor={}:fontsize=h*{:.4}:x=w*{:.4}:y=h*{:.4}:alpha={:.4}:enable='{enable}'{out}",
+                    esc_drawtext(&item.text),
+                    item.color.replace('#', "0x"),
+                    item.size,
+                    item.x,
+                    item.y,
+                    item.opacity,
+                ));
+                *cur = out;
+            }
+        }
     }
 }
 pub fn clip_output_name(stem: &str, clip: &Clip, container: Container) -> String {
@@ -293,6 +360,11 @@ pub fn build_ffmpeg_args(
             name: clip.name.clone(),
         });
     }
+    if job.settings.fast_copy && !job.base_items.is_empty() {
+        return Err(ExportError::OverlayWithFastCopy {
+            name: clip.name.clone(),
+        });
+    }
     let duration = clip.duration();
     let mut args: Vec<String> = vec![
         "-hide_banner".into(),
@@ -328,10 +400,27 @@ pub fn build_ffmpeg_args(
     if let Some(path) = &clip.audio.replace {
         args.extend(["-i".into(), path.clone()]);
     }
+    let mut img_input = 1
+        + job.audio_layers.len()
+        + job.video_layers.len()
+        + usize::from(job.watermark.is_some())
+        + usize::from(clip.audio.replace.is_some());
+    for item in job
+        .base_items
+        .iter()
+        .chain(job.video_layers.iter().flat_map(|l| l.items.iter()))
+        .filter(|i| i.kind == st_core::OverlayKind::Image)
+        .filter(|i| {
+            clamp_window(i.start - clip.in_point, i.end - clip.in_point, duration).is_some()
+        })
+    {
+        args.extend(["-i".into(), item.source.clone()]);
+    }
     if job.settings.fast_copy {
         args.extend(["-c".into(), "copy".into()]);
     } else {
-        let video_complex = !job.video_layers.is_empty() || job.watermark.is_some();
+        let video_complex =
+            !job.video_layers.is_empty() || job.watermark.is_some() || !job.base_items.is_empty();
         let mut filters: Vec<String> = Vec::new();
         let mut video_out = String::from("0:v:0");
         if video_complex {
@@ -345,6 +434,16 @@ pub fn build_ffmpeg_args(
                 }
                 None => "[0:v]".into(),
             };
+            let mut label = 0usize;
+            push_overlay_items(
+                &mut filters,
+                &mut cur,
+                &job.base_items,
+                &mut img_input,
+                clip.in_point,
+                duration,
+                &mut label,
+            );
             for (i, layer) in job.video_layers.iter().enumerate() {
                 let input = 1 + job.audio_layers.len() + i;
                 let (src, ox, oy) = match &layer.crop {
@@ -361,6 +460,15 @@ pub fn build_ffmpeg_args(
                 let out = format!("[v{i}]");
                 filters.push(format!("{cur}{src}overlay={ox}:{oy}{out}"));
                 cur = out;
+                push_overlay_items(
+                    &mut filters,
+                    &mut cur,
+                    &layer.items,
+                    &mut img_input,
+                    clip.in_point,
+                    duration,
+                    &mut label,
+                );
             }
             if let Some(wm) = &job.watermark {
                 let input = 1 + job.audio_layers.len() + job.video_layers.len();
@@ -709,6 +817,7 @@ mod tests {
             audio_layers: Vec::new(),
             video_layers: Vec::new(),
             watermark: None,
+            base_items: Vec::new(),
             events: Vec::new(),
         }
     }
@@ -947,10 +1056,12 @@ mod tests {
                     w: 320,
                     h: 240,
                 }),
+                items: Vec::new(),
             },
             VideoLayer {
                 path: PathBuf::from("/m/ov.png"),
                 crop: None,
+                items: Vec::new(),
             },
         ];
         let s = build_ffmpeg_args(&job, None, None).unwrap().join(" ");
@@ -971,6 +1082,7 @@ mod tests {
         job.video_layers = vec![VideoLayer {
             path: PathBuf::from("/m/ov.mp4"),
             crop: None,
+            items: Vec::new(),
         }];
         let s = build_ffmpeg_args(&job, None, None).unwrap().join(" ");
         assert!(s.contains("[0:v][1:v]overlay=0:0[v0]"));
@@ -989,6 +1101,7 @@ mod tests {
         job.video_layers = vec![VideoLayer {
             path: PathBuf::from("/m/ov.mp4"),
             crop: None,
+            items: Vec::new(),
         }];
         let s = build_ffmpeg_args(&job, None, Some(Path::new("/tmp/x.ass")))
             .unwrap()
@@ -1009,6 +1122,7 @@ mod tests {
         job.video_layers = vec![VideoLayer {
             path: PathBuf::from("/m/ov.mp4"),
             crop: None,
+            items: Vec::new(),
         }];
         assert!(matches!(
             build_ffmpeg_args(&job, None, None),
@@ -1117,6 +1231,58 @@ mod tests {
         assert!(matches!(
             build_ffmpeg_args(&job, None, None),
             Err(ExportError::AudioEditWithFastCopy { .. })
+        ));
+    }
+    fn overlay_item(kind: st_core::OverlayKind, start: f64, end: f64) -> st_core::TrackItem {
+        st_core::TrackItem {
+            id: Default::default(),
+            kind,
+            source: "assets/logo.png".into(),
+            text: "hi: there".into(),
+            start,
+            end,
+            x: 0.1,
+            y: 0.2,
+            w: 0.3,
+            opacity: 0.5,
+            size: 0.08,
+            color: "#ff0000".into(),
+        }
+    }
+    #[test]
+    fn args_overlay_items_image_and_text() {
+        let clip = Clip::new("c", 10.0, 20.0);
+        let mut job = job(clip, ExportConfig::default());
+        job.base_items = vec![
+            overlay_item(st_core::OverlayKind::Image, 11.0, 13.0),
+            overlay_item(st_core::OverlayKind::Text, 12.0, 14.0),
+            overlay_item(st_core::OverlayKind::Image, 100.0, 101.0),
+        ];
+        let args = build_ffmpeg_args(&job, None, None).unwrap();
+        let s = args.join(" ");
+        assert_eq!(s.matches("assets/logo.png").count(), 1);
+        assert!(s.contains("[1:v][0:v]scale2ref=w=main_w*0.3000:h=ow/a[oi0]"));
+        assert!(s.contains(
+            "[0:v][oi0]overlay=x=main_w*0.1000:y=main_h*0.2000:alpha=0.5000:enable='between(t,1.000,3.000)'[o0]"
+        ));
+        assert!(s.contains(
+            "[o0]drawtext=text='hi\\: there':expansion=none:fontcolor=0xff0000:fontsize=h*0.0800:x=w*0.1000:y=h*0.2000:alpha=0.5000:enable='between(t,2.000,4.000)'[t1]"
+        ));
+        assert!(!s.contains("90.000"));
+        assert!(s.contains("-map [t1]"));
+    }
+    #[test]
+    fn args_fast_copy_rejects_overlays() {
+        let clip = Clip::new("c", 0.0, 5.0);
+        let cfg = ExportConfig {
+            fast_copy: true,
+            ..Default::default()
+        };
+        let mut job = job(clip, cfg);
+        job.base_items = vec![overlay_item(st_core::OverlayKind::Text, 0.0, 2.0)];
+        assert!(matches!(
+            build_ffmpeg_args(&job, None, None),
+            Err(ExportError::OverlayWithFastCopy { .. })
         ));
     }
     #[test]

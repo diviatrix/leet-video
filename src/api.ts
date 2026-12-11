@@ -21,6 +21,7 @@ import type {
   Highlights,
   TrackStatus,
   TracksFile,
+  TrackItem,
   UpdateInfo,
   UpdateChannel,
   WatermarkJob,
@@ -93,6 +94,28 @@ export const api = {
     invoke<TrackStatus>("track_status", { projectDir, trackId }),
   trackProcess: (projectDir: string, trackId: string, mode?: "loudness" | "dynamics") =>
     invoke<TrackStatus>("track_process", { projectDir, trackId, mode: mode ?? null }),
+  addOverlayItem: (
+    projectDir: string,
+    trackId: string,
+    kind: "image" | "text",
+    source: string,
+    text: string,
+    start: number,
+    end: number,
+  ) =>
+    invoke<TracksFile>("add_overlay_item", {
+      projectDir,
+      trackId,
+      kind,
+      source,
+      text,
+      start,
+      end,
+    }),
+  updateOverlayItem: (projectDir: string, trackId: string, item: TrackItem) =>
+    invoke<TracksFile>("update_overlay_item", { projectDir, trackId, item }),
+  deleteOverlayItem: (projectDir: string, trackId: string, itemId: string) =>
+    invoke<TracksFile>("delete_overlay_item", { projectDir, trackId, itemId }),
   trackCancel: () => invoke<void>("track_cancel"),
   highlightsGenerate: (video: string, timeline: string) =>
     invoke<Highlights>("highlights_generate", { video, timeline }),

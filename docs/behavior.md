@@ -298,10 +298,25 @@ cancelled.
 The **Library** tab (right sidebar) manages the project media assets
 (schema.md → section 8): import copies images, audio or video into
 `<stem>/assets/`, the list shows kind, name and size with per-row delete.
-Rows are draggable (drag & drop onto the timeline is filled in by the
-overlays and sounds features). Importing the same file again creates a
-copy with a numeric suffix; nothing outside the assets folder can be
-deleted.
+Rows are draggable: dropping an image onto a timeline lane places an image
+overlay there (see Overlays); audio/video placement lands with the sounds
+and tracks features. Importing the same file again creates a copy with a
+numeric suffix; nothing outside the assets folder can be deleted.
+
+### Overlays
+
+Overlay elements (schema.md → section 7, `tracks[].items[]`) live on video
+tracks above the original video. Placing: drag an image from the Library
+onto a lane (the overlay starts at the drop time, default duration 5 s),
+or double-click a lane to add a text overlay at that time. The timeline
+draws every item as a span on its track lane; clicking a span selects it
+and the Tracks panel opens the in-place editor: text content and style
+(text size and color for text overlays) plus start/end, position (x/y/width
+as frame fractions) and opacity. The editor preview draws the active items
+over the video at their geometry. Export composites items per track order
+(images via `overlay` with a time window, text via `drawtext`) above the
+base video and under burned subtitles; overlays require a re-encode (fast
+copy is rejected). Text rendering uses the default system font.
 
 ### Tracks
 
