@@ -46,7 +46,22 @@ What's cooking for the next versions:
 
 ## Installation
 
-Download the latest build for your platform from the [**Releases**](https://github.com/diviatrix/stream-tracker/releases) page (builds are also available in `build/`):
+**Install from the terminal** — paste one command:
+
+Linux (Debian/Ubuntu, Arch-based, or any other distro — the script picks the
+right package and installs the latest release):
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/diviatrix/stream-tracker/main/packaging/install.sh | sh
+```
+
+Windows (PowerShell):
+
+```powershell
+irm https://raw.githubusercontent.com/diviatrix/stream-tracker/main/packaging/install.ps1 | iex
+```
+
+Or download the latest build for your platform from the [**Releases**](https://github.com/diviatrix/stream-tracker/releases) page (builds are also available in `build/`):
 
 | Platform | Package | How to Install |
 | :--- | :--- | :--- |
