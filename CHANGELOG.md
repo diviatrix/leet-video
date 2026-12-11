@@ -4,6 +4,12 @@ All notable changes per version. Every entry lists the tasks it includes. The
 Release workflow publishes the section of the released version as the GitHub
 release message (`scripts/release-notes.sh`).
 
+## 0.4.7 - 2026-12-11
+
+- Timeline: all layers pinned to fixed lanes (ruler, subtitle text bars in the
+  upper half, heatmap lane in the lower half, marker band) so subtitles never
+  shift the heatmaps and the heatmap bottom is never hidden (#63)
+
 ## 0.4.6 - 2026-12-11
 
 - Updater: a failed authentication of the privileges prompt is reported as an
