@@ -201,12 +201,36 @@ export interface ClipsFile {
   version: number;
   clips: Clip[];
 }
+export type TrackKind = "video" | "audio";
+export interface Track {
+  id: string;
+  name: string;
+  kind: TrackKind;
+  file: string;
+  muted: boolean;
+}
+export interface TracksFile {
+  version: number;
+  tracks: Track[];
+}
+export interface TrackSample {
+  t: number;
+  v: number;
+}
+export interface TrackStatus {
+  processed: boolean;
+  stale: boolean;
+  samples: TrackSample[];
+}
 export interface ProjectDto {
   video_path: string | null;
   timeline_path: string;
   timeline: Timeline | null;
   clips_path: string;
   clips: ClipsFile | null;
+  project_dir: string;
+  tracks_path: string;
+  tracks: TracksFile;
   known_marker_ids: string[];
 }
 export interface TrackerStatus {

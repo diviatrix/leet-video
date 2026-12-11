@@ -1,5 +1,15 @@
 import { useEffect, useRef } from "react";
-import type { ApmSample, Clip, DynSample, FlagDef, Marker, MicSample, TranscriptSegment } from "./types";
+import type {
+  ApmSample,
+  Clip,
+  DynSample,
+  FlagDef,
+  Marker,
+  MicSample,
+  Track,
+  TrackSample,
+  TranscriptSegment,
+} from "./types";
 import { fmtShort } from "./time";
 interface Props {
   height: number;
@@ -14,6 +24,8 @@ interface Props {
   dynamic: DynSample[];
   highlights: { start: number; end: number }[];
   transcript: TranscriptSegment[];
+  tracks: Track[];
+  trackSamples: Record<string, TrackSample[]>;
   showFlags: boolean;
   showApm: boolean;
   showMic: boolean;
@@ -40,19 +52,21 @@ interface Props {
 const TICK_STEPS = [0.1, 0.2, 0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 1800, 3600];
 const rootUnit = () =>
   (parseFloat(getComputedStyle(document.documentElement).fontSize) || 16) / 16;
-const timelineLayout = (h: number, u: number) => {
+const timelineLayout = (h: number, u: number, laneCount: number) => {
   const rulerH = 26 * u;
   const clipBand = 32 * u;
   const clipTop = h - clipBand - 2;
   const mid = h * 0.5;
+  const lanes = Math.max(1, laneCount);
   return {
     rulerH,
     clipBand,
     clipTop,
+    mid,
+    lanes,
+    laneH: (h - mid) / lanes,
     subsTop: rulerH,
     subsBottom: mid,
-    heatBase: h,
-    peakH: Math.max(6 * u, h - mid),
   };
 };
 export const hexToRgb = (hex: string): string => {
@@ -91,6 +105,19 @@ interface HeatCache {
   peakMic: number;
   peakDyn: number;
 }
+interface LaneHeatItem {
+  id: string;
+  values: Float32Array;
+  peak: number;
+}
+interface LaneHeatCache {
+  pxPerSec: number;
+  duration: number;
+  colPx: number;
+  src: Record<string, TrackSample[]>;
+  tracks: Track[];
+  items: LaneHeatItem[];
+}
 export default function Timeline(props: Props) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -99,6 +126,7 @@ export default function Timeline(props: Props) {
   const trackRef = useRef<HTMLDivElement>(null);
   const barDragRef = useRef<{ startX: number; startView: number; barW: number } | null>(null);
   const heatRef = useRef<HeatCache | null>(null);
+  const lanesRef = useRef<LaneHeatCache | null>(null);
   const propsRef = useRef(props);
   propsRef.current = props;
   const drawRef = useRef<() => void>(() => {});
@@ -188,6 +216,40 @@ export default function Timeline(props: Props) {
       peakDyn,
     };
   };
+  const buildLaneHeat = (
+    pxPerSec: number,
+    duration: number,
+    colPx: number,
+    src: TrackSample[],
+  ): { values: Float32Array; peak: number } => {
+    const bucket = colPx / pxPerSec;
+    const cols = Math.max(1, Math.ceil(duration / bucket) + 2);
+    const values = new Float32Array(cols);
+    let peak = 0;
+    const spanEnd = (j: number) => (j + 1 < src.length ? src[j + 1].t : src[j].t + 1);
+    let i = 0;
+    for (let k = 0; k < cols; k++) {
+      const ta = k * bucket;
+      const tb = ta + bucket;
+      while (i < src.length && spanEnd(i) <= ta) i++;
+      let weighted = 0;
+      let covered = 0;
+      for (let j = i; j < src.length; j++) {
+        const t0 = src[j].t;
+        const t1 = spanEnd(j);
+        if (t0 >= tb) break;
+        const overlap = Math.min(tb, t1) - Math.max(ta, t0);
+        if (overlap > 0) {
+          weighted += src[j].v * overlap;
+          covered += overlap;
+        }
+      }
+      const v = covered > 0 ? weighted / covered : 0;
+      values[k] = v;
+      if (v > peak) peak = v;
+    }
+    return { values, peak };
+  };
   const clampView = (vs: number, pps: number, width: number): number => {
     const max = Math.max(0, propsRef.current.duration - width / pps);
     return Math.min(Math.max(0, vs), max);
@@ -216,6 +278,8 @@ export default function Timeline(props: Props) {
       showHighlights,
       showTranscript,
       showClips,
+      tracks,
+      trackSamples,
       heatStyle,
       heatOpacity,
       colors,
@@ -224,13 +288,13 @@ export default function Timeline(props: Props) {
     const w = wrap.clientWidth;
     const h = wrap.clientHeight;
     const u = rootUnit();
-    const lay = timelineLayout(h, u);
-    const base = lay.heatBase;
+    const lay = timelineLayout(h, u, tracks.length);
     const RULER_H = lay.rulerH;
     const CLIP_BAND = lay.clipBand;
     const MIN_TICK_PX = 80 * u;
     const APM_COL_PX = 4 * u;
-    const peakH = lay.peakH;
+    const laneBottom = (i: number) => (i === lay.lanes - 1 ? h : lay.mid + (i + 1) * lay.laneH);
+    const laneTop = (i: number) => lay.mid + i * lay.laneH;
     if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
       canvas.width = Math.round(w * dpr);
       canvas.height = Math.round(h * dpr);
@@ -289,7 +353,14 @@ export default function Timeline(props: Props) {
       "OUT",
     );
     const clipTop = lay.clipTop;
-    const drawTrack = (values: Float32Array, peak: number, color: string, floor: number) => {
+    const drawTrack = (
+      values: Float32Array,
+      peak: number,
+      color: string,
+      floor: number,
+      base: number,
+      peakH: number,
+    ) => {
       if (peak <= 0) return;
       const rgb = hexToRgb(color);
       const pts: Array<[number, number]> = [];
@@ -340,9 +411,45 @@ export default function Timeline(props: Props) {
         ? cached
         : buildHeat(pxPerSec, duration, APM_COL_PX, apm, mic, dynamic);
     heatRef.current = heat;
-    if (showDynamic) drawTrack(heat.dyn, heat.peakDyn, colors.dyn, DYN_FLOOR);
-    if (showMic) drawTrack(heat.mic, heat.peakMic, colors.mic, 0);
-    if (showApm) drawTrack(heat.apm, heat.peakApm, colors.apm, 0);
+    const primaryBase = laneBottom(0);
+    if (showDynamic)
+      drawTrack(heat.dyn, heat.peakDyn, colors.dyn, DYN_FLOOR, primaryBase, lay.laneH);
+    if (showMic) drawTrack(heat.mic, heat.peakMic, colors.mic, 0, primaryBase, lay.laneH);
+    if (showApm) drawTrack(heat.apm, heat.peakApm, colors.apm, 0, primaryBase, lay.laneH);
+    const laneTracks = tracks.slice(1);
+    const laneCache = lanesRef.current;
+    const laneHeat =
+      laneCache &&
+      laneCache.pxPerSec === pxPerSec &&
+      laneCache.duration === duration &&
+      laneCache.colPx === APM_COL_PX &&
+      laneCache.src === trackSamples &&
+      laneCache.tracks === tracks
+        ? laneCache.items
+        : laneTracks.map((track) => ({
+            id: track.id,
+            ...buildLaneHeat(pxPerSec, duration, APM_COL_PX, trackSamples[track.id] ?? []),
+          }));
+    lanesRef.current = {
+      pxPerSec,
+      duration,
+      colPx: APM_COL_PX,
+      src: trackSamples,
+      tracks,
+      items: laneHeat,
+    };
+    laneTracks.forEach((track, i) => {
+      const lane = laneHeat[i];
+      const color = track.muted
+        ? "#64748b"
+        : track.kind === "video"
+          ? colors.dyn
+          : colors.mic;
+      if (lane) drawTrack(lane.values, lane.peak, color, 0, laneBottom(i + 1), lay.laneH);
+      ctx.fillStyle = track.muted ? "rgba(100,116,139,0.9)" : "rgba(148,163,184,0.9)";
+      ctx.font = `${(11 * u).toFixed(2)}px sans-serif`;
+      ctx.fillText(track.name, 4 * u, laneTop(i + 1) + 13 * u);
+    });
     if (showTranscript && transcript.length > 0) {
       const bandTop = lay.subsTop;
       const bandH = Math.max(0, lay.subsBottom - bandTop);

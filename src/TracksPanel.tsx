@@ -1,0 +1,162 @@
+import { useState } from "react";
+import { api } from "./api";
+import type { TFn } from "./i18n";
+import type { Track, TrackKind, TrackStatus, TracksFile } from "./types";
+
+interface Props {
+  t: TFn;
+  projectDir: string;
+  tracks: TracksFile;
+  statuses: Record<string, TrackStatus>;
+  progress: { id: string; percent: number; stage: string } | null;
+  onTracksChange: (tracks: TracksFile) => void;
+  onStatusChange: (trackId: string, status: TrackStatus) => void;
+}
+
+const fileName = (path: string): string => {
+  const norm = path.replace(/\\/g, "/");
+  const base = norm.slice(norm.lastIndexOf("/") + 1);
+  return base.replace(/\.[^.]+$/, "") || base;
+};
+
+export default function TracksPanel({
+  t,
+  projectDir,
+  tracks,
+  statuses,
+  progress,
+  onTracksChange,
+  onStatusChange,
+}: Props) {
+  const [error, setError] = useState<string | null>(null);
+
+  const save = (next: TracksFile) => {
+    setError(null);
+    api
+      .saveTracks(projectDir, next)
+      .then(() => onTracksChange(next))
+      .catch((e) => setError(String(e)));
+  };
+
+  const addTrack = (kind: TrackKind) => {
+    setError(null);
+    void api
+      .pickFile(kind)
+      .then((path) => {
+        if (!path) return null;
+        return api.addTrack(projectDir, kind, path, fileName(path)).then((next) => {
+          onTracksChange(next);
+          const added = next.tracks[next.tracks.length - 1];
+          void api
+            .trackProcess(projectDir, added.id)
+            .then((status) => onStatusChange(added.id, status))
+            .catch((e) => setError(String(e)));
+        });
+      })
+      .catch((e) => setError(String(e)));
+  };
+
+  const move = (index: number, delta: number) => {
+    const next = [...tracks.tracks];
+    const target = index + delta;
+    if (target < 1 || target >= next.length) return;
+    [next[index], next[target]] = [next[target], next[index]];
+    save({ ...tracks, tracks: next });
+  };
+
+  const patch = (id: string, changes: Partial<Track>) => {
+    save({
+      ...tracks,
+      tracks: tracks.tracks.map((tr) => (tr.id === id ? { ...tr, ...changes } : tr)),
+    });
+  };
+
+  const remove = (id: string) => {
+    setError(null);
+    api
+      .deleteTrack(projectDir, id)
+      .then((next) => onTracksChange(next))
+      .catch((e) => setError(String(e)));
+  };
+
+  const analyze = (id: string) => {
+    setError(null);
+    api
+      .trackProcess(projectDir, id)
+      .then((status) => onStatusChange(id, status))
+      .catch((e) => setError(String(e)));
+  };
+
+  const statusLabel = (track: Track): string => {
+    if (progress?.id === track.id) return t("tracks.analyzing", progress.percent);
+    const status = statuses[track.id];
+    if (!status || !status.processed) return t("tracks.not_analyzed");
+    return status.stale ? t("tracks.stale") : t("tracks.analyzed");
+  };
+
+  return (
+    <div className="panel">
+      <div className="panel-head">
+        <h3>{t("tracks.title")}</h3>
+        <div className="form-row">
+          <button type="button" onClick={() => addTrack("audio")}>
+            {t("tracks.add_audio")}
+          </button>
+          <button type="button" onClick={() => addTrack("video")}>
+            {t("tracks.add_video")}
+          </button>
+        </div>
+      </div>
+      <div className="panel-body">
+        {error && <div className="bad">{error}</div>}
+        {tracks.tracks.map((track, i) => {
+          const primary = i === 0;
+          return (
+            <div className="row marker-row" key={track.id}>
+              <span className="emoji">{track.kind === "video" ? "🎬" : "🎵"}</span>
+              <input
+                className="note-input"
+                value={track.name}
+                onChange={(e) =>
+                  onTracksChange({
+                    ...tracks,
+                    tracks: tracks.tracks.map((tr) =>
+                      tr.id === track.id ? { ...tr, name: e.target.value } : tr,
+                    ),
+                  })
+                }
+                onBlur={(e) => patch(track.id, { name: e.target.value.trim() || track.name })}
+              />
+              <span className="dim">{primary ? t("tracks.primary") : statusLabel(track)}</span>
+              {!primary && (
+                <>
+                  <label className="dim">
+                    <input
+                      type="checkbox"
+                      checked={track.muted}
+                      onChange={(e) => patch(track.id, { muted: e.target.checked })}
+                    />
+                    {t("tracks.mute")}
+                  </label>
+                  <button type="button" className="icon-btn" title={t("tracks.analyze")} onClick={() => analyze(track.id)}>
+                    ▶
+                  </button>
+                  <button type="button" className="icon-btn" title={t("tracks.up")} onClick={() => move(i, -1)}>
+                    ↑
+                  </button>
+                  <button type="button" className="icon-btn" title={t("tracks.down")} onClick={() => move(i, 1)}>
+                    ↓
+                  </button>
+                  <button type="button" className="icon-btn" title={t("tracks.delete")} onClick={() => remove(track.id)}>
+                    ✕
+                  </button>
+                </>
+              )}
+            </div>
+          );
+        })}
+        <div className="dim">{t("tracks.hint")}</div>
+      </div>
+    </div>
+  );
+}

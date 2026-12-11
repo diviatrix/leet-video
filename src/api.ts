@@ -18,6 +18,8 @@ import type {
   TranscriptFile,
   SttModelStatus,
   Highlights,
+  TrackStatus,
+  TracksFile,
   UpdateInfo,
   UpdateChannel,
 } from "./types";
@@ -45,7 +47,7 @@ export const api = {
   sttModelsDir: () => invoke<string>("stt_models_dir"),
   sttDownload: (id: string) => invoke<string>("stt_download", { id }),
   sttDelete: (id: string) => invoke<void>("stt_delete", { id }),
-  pickFile: (kind: "video" | "json") => invoke<string | null>("pick_file", { kind }),
+  pickFile: (kind: "video" | "audio" | "json") => invoke<string | null>("pick_file", { kind }),
   pickFolder: () => invoke<string | null>("pick_folder"),
   openFolder: (path: string) => invoke<void>("open_folder", { path }),
   importFlags: () => invoke<FlagSetFile | null>("import_flags"),
@@ -68,6 +70,17 @@ export const api = {
   dynamicStatus: (videoPath: string) => invoke<DynamicStatus>("dynamic_status", { videoPath }),
   dynamicProcess: (videoPath: string) => invoke<DynamicStatus>("dynamic_process", { videoPath }),
   dynamicCancel: () => invoke<void>("dynamic_cancel"),
+  saveTracks: (projectDir: string, tracks: TracksFile) =>
+    invoke<void>("save_tracks_file", { projectDir, tracks }),
+  addTrack: (projectDir: string, kind: "video" | "audio", file: string, name: string) =>
+    invoke<TracksFile>("add_track", { projectDir, kind, file, name }),
+  deleteTrack: (projectDir: string, trackId: string) =>
+    invoke<TracksFile>("delete_track", { projectDir, trackId }),
+  trackStatus: (projectDir: string, trackId: string) =>
+    invoke<TrackStatus>("track_status", { projectDir, trackId }),
+  trackProcess: (projectDir: string, trackId: string) =>
+    invoke<TrackStatus>("track_process", { projectDir, trackId }),
+  trackCancel: () => invoke<void>("track_cancel"),
   highlightsGenerate: (video: string, timeline: string) =>
     invoke<Highlights>("highlights_generate", { video, timeline }),
   loadHighlights: (video: string) => invoke<Highlights>("load_highlights", { video }),

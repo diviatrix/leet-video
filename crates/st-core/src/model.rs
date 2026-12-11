@@ -606,6 +606,100 @@ impl ProjectManifest {
         }
     }
 }
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum TrackKind {
+    Video,
+    Audio,
+}
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Track {
+    pub id: Uuid,
+    pub name: String,
+    pub kind: TrackKind,
+    #[serde(default)]
+    pub file: String,
+    #[serde(default)]
+    pub muted: bool,
+}
+impl Track {
+    pub fn new(name: impl Into<String>, kind: TrackKind, file: impl Into<String>) -> Self {
+        Self {
+            id: Uuid::new_v4(),
+            name: name.into(),
+            kind,
+            file: file.into(),
+            muted: false,
+        }
+    }
+}
+pub const TRACKS_VERSION: u32 = 1;
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct TracksFile {
+    pub version: u32,
+    pub tracks: Vec<Track>,
+}
+impl TracksFile {
+    pub fn primary(name: impl Into<String>, video_file: impl Into<String>) -> Self {
+        Self {
+            version: TRACKS_VERSION,
+            tracks: vec![Track::new(name, TrackKind::Video, video_file)],
+        }
+    }
+    pub fn validate(&self, primary_id: Option<Uuid>) -> Result<(), String> {
+        if self.tracks.is_empty() {
+            return Err("tracks: the list is empty".into());
+        }
+        if self.tracks[0].kind != TrackKind::Video {
+            return Err("tracks: the first track must be the primary video track".into());
+        }
+        if self.tracks[0].muted {
+            return Err("tracks: the primary track cannot be muted".into());
+        }
+        if let Some(primary_id) = primary_id {
+            if self.tracks[0].id != primary_id {
+                return Err("tracks: the primary track cannot be replaced".into());
+            }
+        }
+        let mut seen = std::collections::HashSet::new();
+        for track in &self.tracks {
+            if !seen.insert(track.id) {
+                return Err("tracks: duplicate track id".into());
+            }
+        }
+        Ok(())
+    }
+}
+pub const LOUDNESS_VERSION: u32 = 1;
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct LoudnessFile {
+    pub version: u32,
+    pub source_size: u64,
+    pub source_mtime: i64,
+    pub samples: Vec<MicSample>,
+}
+impl LoudnessFile {
+    pub fn new(samples: Vec<MicSample>, source_size: u64, source_mtime: i64) -> Self {
+        Self {
+            version: LOUDNESS_VERSION,
+            source_size,
+            source_mtime,
+            samples,
+        }
+    }
+    pub fn is_fresh(&self, media: &std::path::Path) -> bool {
+        let Ok(meta) = std::fs::metadata(media) else {
+            return false;
+        };
+        let mtime = meta
+            .modified()
+            .ok()
+            .and_then(|m| m.duration_since(std::time::UNIX_EPOCH).ok())
+            .map(|d| d.as_secs() as i64)
+            .unwrap_or(0);
+        meta.len() == self.source_size && mtime == self.source_mtime
+    }
+}
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Timeline {
     pub version: u32,
@@ -1114,6 +1208,48 @@ mod tests {
         assert_eq!(s.clamped_size(), SubtitleConfig::MAX_SIZE);
         s.size = 7;
         assert_eq!(s.clamped_size(), 7);
+    }
+
+    #[test]
+    fn tracks_validate_locks_primary() {
+        let mut tf = TracksFile::primary("v.mkv", "v.mkv");
+        let pid = tf.tracks[0].id;
+        assert!(tf.validate(Some(pid)).is_ok());
+        tf.tracks[0].muted = true;
+        assert!(tf.validate(Some(pid)).is_err());
+        tf.tracks[0].muted = false;
+        tf.tracks
+            .push(Track::new("music", TrackKind::Audio, "m.mp3"));
+        assert!(tf.validate(Some(pid)).is_ok());
+        let dup = tf.tracks[1].clone();
+        tf.tracks.push(dup);
+        assert!(tf.validate(Some(pid)).is_err());
+        tf.tracks.remove(2);
+        tf.tracks.remove(0);
+        assert!(tf.validate(Some(pid)).is_err());
+        let replaced = TracksFile::primary("v.mkv", "v.mkv");
+        assert!(replaced.validate(Some(Uuid::new_v4())).is_err());
+        let mut not_video = TracksFile::primary("v.mkv", "v.mkv");
+        not_video.tracks[0].kind = TrackKind::Audio;
+        assert!(not_video.validate(None).is_err());
+    }
+    #[test]
+    fn loudness_file_freshness() {
+        let tmp = tempfile::tempdir().unwrap();
+        let media = tmp.path().join("m.mp3");
+        std::fs::write(&media, b"abc").unwrap();
+        let meta = std::fs::metadata(&media).unwrap();
+        let mtime = meta
+            .modified()
+            .unwrap()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_secs() as i64;
+        let file = LoudnessFile::new(vec![MicSample { t: 0.0, l: 0.5 }], meta.len(), mtime);
+        assert!(file.is_fresh(&media));
+        std::fs::write(&media, b"abcd").unwrap();
+        assert!(!file.is_fresh(&media));
+        assert!(!file.is_fresh(&tmp.path().join("missing.mp3")));
     }
 
     #[test]

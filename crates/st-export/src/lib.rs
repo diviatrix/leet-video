@@ -21,6 +21,10 @@ pub enum ExportError {
     CropWithFastCopy { name: String },
     #[error("clip '{name}': subtitles are not available in fast_copy mode (re-encode required)")]
     SubtitlesWithFastCopy { name: String },
+    #[error(
+        "clip '{name}': audio layers are not available in fast_copy mode (re-encode required)"
+    )]
+    LayersWithFastCopy { name: String },
     #[error("clip '{name}': out ({out}) must be greater than in ({in_point})")]
     BadRange {
         name: String,
@@ -42,6 +46,7 @@ pub struct RenderJob {
     pub clip: Clip,
     pub settings: ExportConfig,
     pub subtitles: Vec<TranscriptSegment>,
+    pub audio_layers: Vec<PathBuf>,
 }
 pub fn clip_output_name(stem: &str, clip: &Clip, container: Container) -> String {
     let ext = match container {
@@ -220,6 +225,11 @@ pub fn build_ffmpeg_args(
             name: clip.name.clone(),
         });
     }
+    if job.settings.fast_copy && !job.audio_layers.is_empty() {
+        return Err(ExportError::LayersWithFastCopy {
+            name: clip.name.clone(),
+        });
+    }
     let duration = clip.duration();
     let mut args: Vec<String> = vec![
         "-hide_banner".into(),
@@ -233,6 +243,14 @@ pub fn build_ffmpeg_args(
         "-t".into(),
         format!("{:.3}", duration),
     ];
+    for layer in &job.audio_layers {
+        args.extend([
+            "-ss".into(),
+            format!("{:.3}", clip.in_point),
+            "-i".into(),
+            layer.to_string_lossy().into_owned(),
+        ]);
+    }
     if job.settings.fast_copy {
         args.extend(["-c".into(), "copy".into()]);
     } else {
@@ -245,6 +263,22 @@ pub fn build_ffmpeg_args(
         }
         if !vf.is_empty() {
             args.extend(["-vf".into(), vf.join(",")]);
+        }
+        if !job.audio_layers.is_empty() {
+            let inputs: String = (0..=job.audio_layers.len())
+                .map(|i| format!("[{i}:a]"))
+                .collect();
+            args.extend([
+                "-filter_complex".into(),
+                format!(
+                    "{inputs}amix=inputs={}:duration=first:normalize=0[a]",
+                    job.audio_layers.len() + 1
+                ),
+                "-map".into(),
+                "0:v:0".into(),
+                "-map".into(),
+                "[a]".into(),
+            ]);
         }
         args.extend(codec_args(
             job.settings.codec,
@@ -491,6 +525,7 @@ mod tests {
             clip,
             settings: cfg,
             subtitles: Vec::new(),
+            audio_layers: Vec::new(),
         }
     }
     #[test]
@@ -685,6 +720,33 @@ mod tests {
         assert!(matches!(
             build_ffmpeg_args(&job(clip, cfg), None, Some(Path::new("/tmp/x.ass"))),
             Err(ExportError::SubtitlesWithFastCopy { .. })
+        ));
+    }
+    #[test]
+    fn args_mix_audio_layers() {
+        let clip = Clip::new("c", 10.0, 20.0);
+        let mut job = job(clip, ExportConfig::default());
+        job.audio_layers = vec![PathBuf::from("/m/b.mp3"), PathBuf::from("/m/c.wav")];
+        let s = build_ffmpeg_args(&job, None, None).unwrap().join(" ");
+        assert!(s.contains("-ss 10.000 -i /m/b.mp3"));
+        assert!(s.contains("-ss 10.000 -i /m/c.wav"));
+        assert!(s.contains(
+            "-filter_complex [0:a][1:a][2:a]amix=inputs=3:duration=first:normalize=0[a]"
+        ));
+        assert!(s.contains("-map 0:v:0 -map [a]"));
+    }
+    #[test]
+    fn args_fast_copy_rejects_audio_layers() {
+        let clip = Clip::new("c", 0.0, 5.0);
+        let cfg = ExportConfig {
+            fast_copy: true,
+            ..Default::default()
+        };
+        let mut job = job(clip, cfg);
+        job.audio_layers = vec![PathBuf::from("/m/b.mp3")];
+        assert!(matches!(
+            build_ffmpeg_args(&job, None, None),
+            Err(ExportError::LayersWithFastCopy { .. })
         ));
     }
     #[test]

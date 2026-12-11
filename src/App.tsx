@@ -11,6 +11,7 @@ import Settings from "./Settings";
 import FfmpegPrompt from "./FfmpegPrompt";
 import RecordPrompt from "./RecordPrompt";
 import VideoDynamic from "./VideoDynamic";
+import TracksPanel from "./TracksPanel";
 import { makeT } from "./i18n";
 import { IconIn, IconOut, IconScissors } from "./icons";
 import type {
@@ -26,6 +27,8 @@ import type {
   Timeline as TimelineFile,
   TrackerStatus,
   HighlightItem,
+  TrackSample,
+  TrackStatus,
   TranscriptSegment,
   UpdateInfo,
 } from "./types";
@@ -81,6 +84,17 @@ export default function App() {
   const [showClips, setShowClips] = useState(() => localStorage.getItem("showClips") !== "0");
   const [dynSamples, setDynSamples] = useState<DynSample[]>([]);
   const [dynStale, setDynStale] = useState(false);
+  const [trackStatuses, setTrackStatuses] = useState<Record<string, TrackStatus>>({});
+  const [trackProgress, setTrackProgress] = useState<{
+    id: string;
+    percent: number;
+    stage: string;
+  } | null>(null);
+  const trackSamples = useMemo(() => {
+    const map: Record<string, TrackSample[]> = {};
+    for (const [id, status] of Object.entries(trackStatuses)) map[id] = status.samples;
+    return map;
+  }, [trackStatuses]);
   const [videoPlaying, setVideoPlaying] = useState(false);
   const [highlights, setHighlights] = useState<HighlightItem[]>([]);
   useEffect(() => {
@@ -178,6 +192,9 @@ export default function App() {
       }),
       listen<RenderProgress>("render-progress", (e) => setRenderProgress(e.payload)),
       listen<DynamicProgress>("dynamic-progress", (e) => setDynProgress(e.payload)),
+      listen<{ id: string; percent: number; stage: string }>("track-progress", (e) =>
+        setTrackProgress(e.payload),
+      ),
       listen<{ key: string; args: string[] }>("tracker-notice", (e) => {
         const { key, args } = e.payload;
         setNotice(
@@ -279,6 +296,19 @@ export default function App() {
     try {
       const dto = await api.loadProject(path);
       setProject(dto);
+      const statusMap: Record<string, TrackStatus> = {};
+      await Promise.all(
+        dto.tracks.tracks.map((tr) =>
+          api
+            .trackStatus(dto.project_dir, tr.id)
+            .then((s) => {
+              statusMap[tr.id] = s;
+            })
+            .catch(() => {}),
+        ),
+      );
+      setTrackStatuses(statusMap);
+      setTrackProgress(null);
       setSelectedMarkerId(null);
       setInPoint(null);
       setOutPoint(null);
@@ -895,6 +925,8 @@ export default function App() {
             dynamic={dynSamples}
             highlights={highlights}
             transcript={transcriptSegments}
+            tracks={project?.tracks.tracks ?? []}
+            trackSamples={trackSamples}
             showFlags={showFlags}
             showApm={showApm}
             showMic={showMic}
@@ -982,6 +1014,26 @@ export default function App() {
                   }}
                   onProcess={() => void runDynamic(project.video_path!)}
                   onCancel={() => void api.dynamicCancel()}
+                />
+              ) : (
+                <div className="dim pad">{t("sidebar.open_video")}</div>
+              )
+            }
+            tracks={
+              project ? (
+                <TracksPanel
+                  t={t}
+                  projectDir={project.project_dir}
+                  tracks={project.tracks}
+                  statuses={trackStatuses}
+                  progress={trackProgress}
+                  onTracksChange={(tracks) =>
+                    setProject((cur) => (cur ? { ...cur, tracks } : cur))
+                  }
+                  onStatusChange={(trackId, status) => {
+                    setTrackProgress(null);
+                    setTrackStatuses((cur) => ({ ...cur, [trackId]: status }));
+                  }}
                 />
               ) : (
                 <div className="dim pad">{t("sidebar.open_video")}</div>

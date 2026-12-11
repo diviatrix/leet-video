@@ -291,6 +291,8 @@ project on stop (or on start, when the video file name is already known).
 | `clips.json` | section 3 (legacy name `<stem>.clips.json`) |
 | `transcript.json` | section 4 (legacy name `<stem>.transcript.json`) |
 | `dynamics.vdyn` | section 5 (legacy name `<stem>.vdyn`) |
+| `tracks.json` | section 7 (created on first open) |
+| `track-cache/` | section 7 (per-track analysis caches) |
 | `highlights.json` | section 6 (legacy name `<stem>.highlights.json`) |
 
 ---
@@ -567,6 +569,68 @@ the project folder next to the video, fully rewritten on every generation.
 | `items[].score` | float | Final score, 0..=1: AI score when verified, otherwise signal score. |
 | `items[].reason` | string | Short human-readable description of what is visible in the segment (AI text or generated signal summary). Only visible content — no invented events; unclear content is described in general terms. |
 | `items[].sources` | string[] | Contributing signals: `dynamics`, `apm`, `speech`, `marker`, `ai`. |
+
+## 7. Tracks — `<stem>/tracks.json`
+
+Ordered track list of the project (behavior.md → Tracks). The first track is
+the locked primary track — the project video; markers, heatmaps and the
+transcript belong to it. Further tracks are extra audio and video layers.
+Created on first open with just the primary track.
+
+```json
+{
+  "version": 1,
+  "tracks": [
+    {
+      "id": "0b0f4a6e-8c4c-4f2a-9d5e-1f6a7b8c9d0e",
+      "name": "stream.mkv",
+      "kind": "video",
+      "file": "stream.mkv",
+      "muted": false
+    },
+    {
+      "id": "a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d",
+      "name": "music",
+      "kind": "audio",
+      "file": "music.mp3",
+      "muted": true
+    }
+  ]
+}
+```
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `version` | int | current: **1** |
+| `tracks[]` | array | ordered tracks; `tracks[0]` is the primary video track |
+| `tracks[].id` | uuid | stable id (assigned by the backend) |
+| `tracks[].name` | string | display name on the timeline lane and in the panel |
+| `tracks[].kind` | string | `video` or `audio` |
+| `tracks[].file` | string | layer source file; absolute or relative to the video folder; may be empty (a lane without a source) |
+| `tracks[].muted` | bool | muted tracks are excluded from the export; the primary track cannot be muted |
+
+### Track analysis caches — `<stem>/track-cache/`
+
+Per-track analysis results (behavior.md → Tracks). Derived data — safe to
+delete. The file name is the `tracks[].id` plus an extension:
+
+- video tracks — `<id>.vdyn`, the Video Dynamic working file format (section 5);
+- audio tracks — `<id>.loudness.json`:
+
+```json
+{
+  "version": 1,
+  "source_size": 7340032,
+  "source_mtime": 1755432000,
+  "samples": [{ "t": 0.0, "l": 0.31 }]
+}
+```
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `version` | int | current: **1** |
+| `source_size` / `source_mtime` | int | media file size and mtime at analysis time — the staleness check |
+| `samples[]` | array | `t` — second, `l` — RMS level 0..=1, one sample per second |
 
 ### Local speech models
 

@@ -4753,6 +4753,7 @@ dependencies = [
  "cpal",
  "libpulse-binding",
  "libpulse-simple-binding",
+ "st-core",
  "thiserror 2.0.21",
  "tokio",
 ]

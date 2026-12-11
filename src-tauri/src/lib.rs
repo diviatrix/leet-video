@@ -25,6 +25,8 @@ pub struct AppState {
     pub dynamic_busy: Mutex<bool>,
     pub highlight_cancel: Arc<AtomicBool>,
     pub transcribe_cancel: Arc<AtomicBool>,
+    pub track_cancel: Arc<AtomicBool>,
+    pub track_busy: Mutex<bool>,
     pub obs_client: Mutex<Option<st_obs::ObsClient>>,
 }
 #[derive(Serialize)]
@@ -34,6 +36,9 @@ pub struct ProjectDto {
     pub timeline: Option<Timeline>,
     pub clips_path: String,
     pub clips: Option<ClipsFile>,
+    pub project_dir: String,
+    pub tracks_path: String,
+    pub tracks: st_core::TracksFile,
     pub known_marker_ids: Vec<Uuid>,
 }
 #[derive(Serialize, Clone)]
@@ -486,6 +491,11 @@ async fn pick_file(kind: String) -> Result<Option<String>, String> {
     let mut dialog = rfd::AsyncFileDialog::new().set_title("Open");
     if kind == "video" {
         dialog = dialog.add_filter("Video", &["mp4", "mkv", "mov", "webm", "avi", "m4v", "flv"]);
+    } else if kind == "audio" {
+        dialog = dialog.add_filter(
+            "Audio",
+            &["mp3", "wav", "flac", "ogg", "m4a", "aac", "opus"],
+        );
     } else if kind == "json" {
         dialog = dialog.add_filter("LeetVideo timeline", &["json"]);
     }
@@ -620,6 +630,12 @@ fn load_video_project(video: &Path) -> Result<ProjectDto, String> {
         .unwrap_or_else(|| st_core::clips_path(&files.dir));
     let timeline = st_core::load_timeline(&timeline_path).map_err(err)?;
     let clips = st_core::load_clips(&clips_path).map_err(err)?;
+    let video_file = video
+        .file_name()
+        .map(|s| s.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let tracks_path = st_core::tracks_path(&files.dir);
+    let tracks = st_core::load_tracks_or_create(&files.dir, &video_file).map_err(err)?;
     Ok(ProjectDto {
         known_marker_ids: timeline
             .as_ref()
@@ -630,6 +646,9 @@ fn load_video_project(video: &Path) -> Result<ProjectDto, String> {
         timeline,
         clips_path: clips_path.to_string_lossy().into_owned(),
         clips,
+        project_dir: files.dir.to_string_lossy().into_owned(),
+        tracks_path: tracks_path.to_string_lossy().into_owned(),
+        tracks,
     })
 }
 fn load_json_project(p: &Path) -> Result<ProjectDto, String> {
@@ -652,7 +671,7 @@ fn load_json_project(p: &Path) -> Result<ProjectDto, String> {
                 .as_ref()
                 .and_then(|tl| tl.source.video_file.clone())
         });
-    let video_path = video_name.and_then(|name| {
+    let video_path = video_name.clone().and_then(|name| {
         let mut candidates = vec![dir.join(&name)];
         if let Some(parent) = dir.parent() {
             candidates.push(parent.join(&name));
@@ -672,6 +691,9 @@ fn load_json_project(p: &Path) -> Result<ProjectDto, String> {
         dir.join(format!("{stem}.clips.json"))
     };
     let clips = st_core::load_clips(&clips_path).map_err(err)?;
+    let tracks_path = st_core::tracks_path(&dir);
+    let tracks =
+        st_core::load_tracks_or_create(&dir, &video_name.unwrap_or_default()).map_err(err)?;
     Ok(ProjectDto {
         known_marker_ids: timeline
             .as_ref()
@@ -682,6 +704,9 @@ fn load_json_project(p: &Path) -> Result<ProjectDto, String> {
         timeline,
         clips_path: clips_path.to_string_lossy().into_owned(),
         clips,
+        project_dir: dir.to_string_lossy().into_owned(),
+        tracks_path: tracks_path.to_string_lossy().into_owned(),
+        tracks,
     })
 }
 #[tauri::command]
@@ -748,6 +773,23 @@ async fn render_clips_inner(
     } else {
         Vec::new()
     };
+    let project_dir = st_core::project_dir(&input);
+    let audio_layers: Vec<PathBuf> = st_core::load_tracks(&project_dir)
+        .ok()
+        .flatten()
+        .map(|tracks| {
+            tracks
+                .tracks
+                .into_iter()
+                .skip(1)
+                .filter(|t| {
+                    t.kind == st_core::TrackKind::Audio && !t.muted && !t.file.trim().is_empty()
+                })
+                .map(|t| track_media(&project_dir, &t.file))
+                .filter(|p| p.exists())
+                .collect()
+        })
+        .unwrap_or_default();
     let out_dir = if settings.dir.trim().is_empty() {
         input
             .parent()
@@ -790,6 +832,7 @@ async fn render_clips_inner(
             clip: clip.clone(),
             settings: settings.clone(),
             subtitles: subtitles.clone(),
+            audio_layers: audio_layers.clone(),
         });
     }
     if jobs.is_empty() {
@@ -1461,6 +1504,256 @@ async fn dynamic_process_inner(
             .collect(),
     })
 }
+#[derive(Clone, Serialize)]
+struct TrackSampleDto {
+    t: f64,
+    v: f32,
+}
+#[derive(Clone, Serialize)]
+struct TrackStatusDto {
+    processed: bool,
+    stale: bool,
+    samples: Vec<TrackSampleDto>,
+}
+#[derive(Clone, Serialize)]
+struct TrackProgressDto {
+    id: String,
+    percent: u32,
+    stage: String,
+}
+fn track_media(project_dir: &Path, file: &str) -> PathBuf {
+    let p = PathBuf::from(file.trim());
+    if p.is_absolute() {
+        p
+    } else {
+        project_dir.parent().map(|d| d.join(&p)).unwrap_or(p)
+    }
+}
+fn track_status_from(
+    project_dir: &Path,
+    track: &st_core::Track,
+    opts: st_dynamic::AnalyzeOptions,
+) -> Result<TrackStatusDto, String> {
+    let media = track_media(project_dir, &track.file);
+    match track.kind {
+        st_core::TrackKind::Video => {
+            let cached =
+                st_dynamic::read_vdyn(&st_core::track_cache_path(project_dir, &track.id, "vdyn"))
+                    .ok()
+                    .filter(|f| !f.frames.is_empty());
+            match cached {
+                Some(file) => Ok(TrackStatusDto {
+                    processed: true,
+                    stale: !st_dynamic::is_fresh(&file, &media, opts),
+                    samples: st_dynamic::dyn_samples(&file)
+                        .into_iter()
+                        .map(|s| TrackSampleDto { t: s.t, v: s.d })
+                        .collect(),
+                }),
+                None => Ok(TrackStatusDto {
+                    processed: false,
+                    stale: false,
+                    samples: Vec::new(),
+                }),
+            }
+        }
+        st_core::TrackKind::Audio => {
+            let cached = st_core::load_json::<st_core::LoudnessFile>(&st_core::track_cache_path(
+                project_dir,
+                &track.id,
+                "loudness.json",
+            ))
+            .map_err(err)?;
+            match cached {
+                Some(file) => Ok(TrackStatusDto {
+                    processed: true,
+                    stale: !file.is_fresh(&media),
+                    samples: file
+                        .samples
+                        .into_iter()
+                        .map(|s| TrackSampleDto { t: s.t, v: s.l })
+                        .collect(),
+                }),
+                None => Ok(TrackStatusDto {
+                    processed: false,
+                    stale: false,
+                    samples: Vec::new(),
+                }),
+            }
+        }
+    }
+}
+#[tauri::command]
+fn save_tracks_file(project_dir: String, tracks: st_core::TracksFile) -> Result<(), String> {
+    let dir = PathBuf::from(&project_dir);
+    let primary_id = st_core::load_tracks(&dir)
+        .ok()
+        .flatten()
+        .and_then(|t| t.tracks.first().map(|t| t.id));
+    tracks.validate(primary_id)?;
+    st_core::save_tracks(&dir, &tracks).map_err(err)
+}
+#[tauri::command]
+fn add_track(
+    project_dir: String,
+    kind: st_core::TrackKind,
+    file: String,
+    name: String,
+) -> Result<st_core::TracksFile, String> {
+    let dir = PathBuf::from(&project_dir);
+    let mut tracks = st_core::load_tracks(&dir)
+        .map_err(err)?
+        .ok_or_else(|| "no tracks".to_string())?;
+    tracks.tracks.push(st_core::Track::new(name, kind, file));
+    tracks.validate(None)?;
+    st_core::save_tracks(&dir, &tracks).map_err(err)?;
+    Ok(tracks)
+}
+#[tauri::command]
+fn delete_track(project_dir: String, track_id: String) -> Result<st_core::TracksFile, String> {
+    let dir = PathBuf::from(&project_dir);
+    let mut tracks = st_core::load_tracks(&dir)
+        .map_err(err)?
+        .ok_or_else(|| "no tracks".to_string())?;
+    let id = Uuid::parse_str(&track_id).map_err(err)?;
+    if tracks.tracks.first().map(|t| t.id) == Some(id) {
+        return Err("the primary track cannot be deleted".into());
+    }
+    let before = tracks.tracks.len();
+    tracks.tracks.retain(|t| t.id != id);
+    if tracks.tracks.len() == before {
+        return Err("track not found".into());
+    }
+    st_core::save_tracks(&dir, &tracks).map_err(err)?;
+    let _ = std::fs::remove_file(st_core::track_cache_path(&dir, &id, "vdyn"));
+    let _ = std::fs::remove_file(st_core::track_cache_path(&dir, &id, "loudness.json"));
+    Ok(tracks)
+}
+#[tauri::command]
+fn track_status(
+    state: State<'_, AppState>,
+    project_dir: String,
+    track_id: String,
+) -> Result<TrackStatusDto, String> {
+    let dir = PathBuf::from(&project_dir);
+    let tracks = st_core::load_tracks(&dir)
+        .map_err(err)?
+        .ok_or_else(|| "no tracks".to_string())?;
+    let track = tracks
+        .tracks
+        .iter()
+        .find(|t| t.id.to_string() == track_id)
+        .ok_or_else(|| "track not found".to_string())?;
+    let opts = dynamic_opts(&state.config.lock().unwrap());
+    track_status_from(&dir, track, opts)
+}
+#[tauri::command]
+async fn track_cancel(state: State<'_, AppState>) -> Result<(), String> {
+    state.track_cancel.store(true, Ordering::SeqCst);
+    Ok(())
+}
+#[tauri::command]
+async fn track_process(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    project_dir: String,
+    track_id: String,
+) -> Result<TrackStatusDto, String> {
+    {
+        let mut busy = state.track_busy.lock().unwrap();
+        if *busy {
+            return Err("track analysis already running".into());
+        }
+        *busy = true;
+    }
+    state.track_cancel.store(false, Ordering::SeqCst);
+    let result = track_process_inner(app, state.inner(), &project_dir, &track_id).await;
+    *state.track_busy.lock().unwrap() = false;
+    result
+}
+async fn track_process_inner(
+    app: AppHandle,
+    state: &AppState,
+    project_dir: &str,
+    track_id: &str,
+) -> Result<TrackStatusDto, String> {
+    let dir = PathBuf::from(project_dir);
+    let tracks = st_core::load_tracks(&dir)
+        .map_err(err)?
+        .ok_or_else(|| "no tracks".to_string())?;
+    let track = tracks
+        .tracks
+        .iter()
+        .find(|t| t.id.to_string() == track_id)
+        .ok_or_else(|| "track not found".to_string())?
+        .clone();
+    if track.file.trim().is_empty() {
+        return Err("track has no source file".into());
+    }
+    let media = track_media(&dir, &track.file);
+    if !media.exists() {
+        return Err(format!("media file not found: {}", media.display()));
+    }
+    if cfg!(windows) && (st_export::find_ffmpeg().is_err() || st_export::find_ffprobe().is_err()) {
+        download_ffmpeg(app.clone()).await?;
+    }
+    let ffmpeg = st_export::find_ffmpeg().map_err(|e| e.to_string())?;
+    let emit_progress = {
+        let app = app.clone();
+        let id = track.id.to_string();
+        move |percent: u32, stage: &str| {
+            let _ = app.emit(
+                "track-progress",
+                TrackProgressDto {
+                    id: id.clone(),
+                    percent,
+                    stage: stage.to_string(),
+                },
+            );
+        }
+    };
+    match track.kind {
+        st_core::TrackKind::Video => {
+            let ffprobe = st_export::find_ffprobe().map_err(|e| e.to_string())?;
+            let opts = dynamic_opts(&state.config.lock().unwrap());
+            let cancel = state.track_cancel.clone();
+            let progress = move |p: st_dynamic::AnalyzeProgress| {
+                emit_progress(p.percent, p.stage);
+            };
+            let file = st_dynamic::analyze(&media, &ffmpeg, &ffprobe, opts, &cancel, progress)
+                .await
+                .map_err(|e| e.to_string())?;
+            st_dynamic::write_vdyn(&st_core::track_cache_path(&dir, &track.id, "vdyn"), &file)
+                .map_err(err)?;
+        }
+        st_core::TrackKind::Audio => {
+            let cancel = state.track_cancel.clone();
+            emit_progress(0, "loudness");
+            let samples = st_audio::analyze_media_loudness(&ffmpeg, &media, &cancel)
+                .await
+                .map_err(|e| e.to_string())?;
+            if cancel.load(Ordering::SeqCst) {
+                return Err("track analysis cancelled".into());
+            }
+            let meta = std::fs::metadata(&media).map_err(err)?;
+            let mtime = meta
+                .modified()
+                .ok()
+                .and_then(|m| m.duration_since(std::time::UNIX_EPOCH).ok())
+                .map(|d| d.as_secs() as i64)
+                .unwrap_or(0);
+            let file = st_core::LoudnessFile::new(samples, meta.len(), mtime);
+            st_core::save_json(
+                &st_core::track_cache_path(&dir, &track.id, "loudness.json"),
+                &file,
+            )
+            .map_err(err)?;
+            emit_progress(100, "loudness");
+        }
+    }
+    let opts = dynamic_opts(&state.config.lock().unwrap());
+    track_status_from(&dir, &track, opts)
+}
 pub fn run() {
     setup_gstreamer_plugins();
     if std::env::var_os("WEBKIT_DISABLE_DMABUF_RENDERER").is_none() {
@@ -1480,6 +1773,8 @@ pub fn run() {
             dynamic_busy: Mutex::new(false),
             highlight_cancel: Arc::new(AtomicBool::new(false)),
             transcribe_cancel: Arc::new(AtomicBool::new(false)),
+            track_cancel: Arc::new(AtomicBool::new(false)),
+            track_busy: Mutex::new(false),
             obs_client: Mutex::new(None),
         };
         tauri::Builder::default()
@@ -1585,6 +1880,12 @@ pub fn run() {
                 dynamic_status,
                 dynamic_process,
                 dynamic_cancel,
+                track_status,
+                track_process,
+                track_cancel,
+                save_tracks_file,
+                add_track,
+                delete_track,
             ])
             .build(tauri::generate_context!())
     };

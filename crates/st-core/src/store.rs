@@ -1,5 +1,6 @@
 use crate::model::{
-    ClipsFile, Config, DataConfig, HighlightsFile, ProjectManifest, Timeline, TranscriptFile,
+    ClipsFile, Config, DataConfig, HighlightsFile, ProjectManifest, Timeline, TracksFile,
+    TranscriptFile,
 };
 use serde::de::DeserializeOwned;
 use serde::Serialize;
@@ -60,6 +61,8 @@ pub const CLIPS_FILE: &str = "clips.json";
 pub const TRANSCRIPT_FILE: &str = "transcript.json";
 pub const HIGHLIGHTS_FILE: &str = "highlights.json";
 pub const DYNAMICS_FILE: &str = "dynamics.vdyn";
+pub const TRACKS_FILE: &str = "tracks.json";
+pub const TRACK_CACHE_DIR: &str = "track-cache";
 pub fn project_dir(video: &Path) -> PathBuf {
     let dir = video
         .parent()
@@ -122,6 +125,28 @@ pub fn highlights_path(dir: &Path) -> PathBuf {
 }
 pub fn dynamics_path(dir: &Path) -> PathBuf {
     dir.join(DYNAMICS_FILE)
+}
+pub fn tracks_path(dir: &Path) -> PathBuf {
+    dir.join(TRACKS_FILE)
+}
+pub fn load_tracks(dir: &Path) -> Result<Option<TracksFile>> {
+    load_json::<TracksFile>(&tracks_path(dir))
+}
+pub fn save_tracks(dir: &Path, tracks: &TracksFile) -> Result<()> {
+    save_json(&tracks_path(dir), tracks)
+}
+pub fn load_tracks_or_create(dir: &Path, video_file: &str) -> Result<TracksFile> {
+    if let Some(tracks) = load_tracks(dir)? {
+        if !tracks.tracks.is_empty() {
+            return Ok(tracks);
+        }
+    }
+    let tracks = TracksFile::primary(video_file, video_file);
+    save_tracks(dir, &tracks)?;
+    Ok(tracks)
+}
+pub fn track_cache_path(dir: &Path, id: &Uuid, ext: &str) -> PathBuf {
+    dir.join(TRACK_CACHE_DIR).join(format!("{id}.{ext}"))
 }
 pub fn load_manifest(dir: &Path) -> Result<Option<ProjectManifest>> {
     load_json::<ProjectManifest>(&manifest_path(dir))
@@ -284,7 +309,8 @@ pub fn save_clips(path: &Path, clips: &ClipsFile) -> Result<()> {
 mod tests {
     use super::*;
     use crate::model::{
-        HighlightItem, Marker, ProjectManifest, SourceInfo, SourceKind, PROJECT_MANIFEST_VERSION,
+        HighlightItem, Marker, ProjectManifest, SourceInfo, SourceKind, TrackKind,
+        PROJECT_MANIFEST_VERSION,
     };
     fn source() -> SourceInfo {
         SourceInfo {
@@ -513,5 +539,21 @@ mod tests {
         let manifest = ProjectManifest::new("v.mkv");
         save_manifest(tmp.path(), &manifest).unwrap();
         assert_eq!(load_manifest(tmp.path()).unwrap(), Some(manifest));
+    }
+    #[test]
+    fn tracks_paths_and_create() {
+        let tmp = tempfile::tempdir().unwrap();
+        assert_eq!(tracks_path(tmp.path()), tmp.path().join("tracks.json"));
+        let tracks = load_tracks_or_create(tmp.path(), "v.mkv").unwrap();
+        assert_eq!(tracks.tracks.len(), 1);
+        assert_eq!(tracks.tracks[0].kind, TrackKind::Video);
+        assert_eq!(tracks.tracks[0].file, "v.mkv");
+        let again = load_tracks_or_create(tmp.path(), "other.mkv").unwrap();
+        assert_eq!(again.tracks[0].id, tracks.tracks[0].id);
+        let id = tracks.tracks[0].id;
+        assert_eq!(
+            track_cache_path(tmp.path(), &id, "vdyn"),
+            tmp.path().join(format!("track-cache/{id}.vdyn"))
+        );
     }
 }

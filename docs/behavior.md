@@ -287,6 +287,22 @@ The label above the list shows whether the ranking is AI-verified or
 signal-only. Long runs show staged progress (signals / AI review) and can be
 cancelled.
 
+### Tracks
+
+The **Tracks** tab (right sidebar) manages the timeline layers (schema.md →
+section 7). The primary track — the opened video — is locked: markers,
+heatmaps and the transcript belong to it. Extra tracks are added from audio
+or video files (full-length layers starting at the timeline start); every
+one can be renamed, muted, reordered and deleted. Every added track is
+analyzed on its own — video tracks get video dynamics, audio tracks get a
+loudness curve — and drawn as its own analysis lane under the primary lane
+(see Timeline). Analysis runs automatically when a track is added and on
+demand from the track row; the result is cached in `<stem>/track-cache/`
+(schema.md → section 7) and marked stale when the source file changes.
+Muted tracks are excluded from the export; unmuted audio tracks are mixed
+into the rendered audio. Visual compositing of video layers (geometry and
+opacity) lands together with overlays and texts.
+
 ### Opening a project
 
 1. The user opens a video file (dialog, `rfd`). The video starts playing;
@@ -330,9 +346,11 @@ cancelled.
   level, so scrolling the timeline never rebuilds and never rescales the
   heatmap. All layers are pinned to fixed lanes and never displace each
   other: the ruler on top, the transcript text bars under it in the upper
-  half of the timeline height, the heatmap lane filling the lower half up
-  from the bottom edge, and the marker band overlaid at the bottom edge;
-  every lane height follows the timeline height.
+  half of the timeline height, the analysis lanes filling the lower half up
+  from the bottom edge (one lane per track: the primary lane with the mixed
+  APM/mic/dyn heatmap, then one lane per extra track with its own analysis —
+  dynamics for video, loudness for audio), and the marker band overlaid at
+  the bottom edge; every lane height follows the timeline height.
 - **Transcript text bars** (Transcript toggle): one bar per speech phrase,
   placed on top of the timeline from just under the ruler to the middle of the
   timeline height (at most 50%), so the bars never overlap the APM heatmap.
@@ -378,6 +396,9 @@ cancelled.
   empty = next to the video in `/clips`).
 - The render report contains "Open folder" with the result (on Windows the
   folder opens with the file selected).
+- **Track layers** (Tracks tab): unmuted audio tracks are mixed into the
+  rendered audio (`amix`, every layer aligned at the timeline start), muted
+  tracks are excluded. fast_copy cannot mix layers (re-encode is required).
 - **Auto-subtitles** (Settings → Video): with "burn subtitles from transcript"
   on, the spoken phrases from `<stem>/transcript.json` are burned into the
   rendered clips as captions — per clip, with the phrase times shifted to the
