@@ -2,22 +2,39 @@ import { useEffect, useState } from "react";
 import { api } from "./api";
 import type { TFn } from "./i18n";
 import { LANGUAGES } from "./languages";
-import type { SttConfig, SttEngine, SttModelStatus } from "./types";
+import ModelPicker from "./ModelPicker";
+import type { AiModel, SttConfig, SttEngine, SttModelStatus } from "./types";
 
 interface Props {
   t: TFn;
   stt: SttConfig;
   onChange: (stt: SttConfig) => void;
+  aiModels: AiModel[];
+  onLoadModels: () => void;
+  aiHint: string | null;
+  transcribeModel: string;
+  onTranscribeModelChange: (model: string) => void;
 }
 
 const ENGINES: SttEngine[] = ["none", "local", "ai"];
 
-export default function SttSettings({ t, stt, onChange }: Props) {
+export default function SttSettings({
+  t,
+  stt,
+  onChange,
+  aiModels,
+  onLoadModels,
+  aiHint,
+  transcribeModel,
+  onTranscribeModelChange,
+}: Props) {
   const [models, setModels] = useState<SttModelStatus[]>([]);
 
   useEffect(() => {
     api.sttModels().then(setModels).catch(() => setModels([]));
   }, []);
+
+  const downloaded = models.filter((m) => m.downloaded);
 
   return (
     <section>
@@ -38,7 +55,6 @@ export default function SttSettings({ t, stt, onChange }: Props) {
               </label>
             ))}
           </div>
-          {stt.engine === "ai" && <span className="dim">{t("voice.engine_ai_hint")}</span>}
         </div>
         <div className="field-row">
           <label className="field">
@@ -69,11 +85,11 @@ export default function SttSettings({ t, stt, onChange }: Props) {
         {stt.engine === "local" && (
           <>
             <div className="dim">{t("voice.local_hint")}</div>
-            {models.every((m) => !m.downloaded) && <div className="dim">{t("voice.no_models")}</div>}
-            <div className="stt-models">
-              {models
-                .filter((m) => m.downloaded)
-                .map((m) => (
+            {downloaded.length === 0 ? (
+              <div className="dim">{t("voice.no_models")}</div>
+            ) : (
+              <div className="stt-models">
+                {downloaded.map((m) => (
                   <div className="stt-model" key={m.id} data-downloaded={m.downloaded || undefined}>
                     <label className="radio-field">
                       <input
@@ -88,7 +104,28 @@ export default function SttSettings({ t, stt, onChange }: Props) {
                     </label>
                   </div>
                 ))}
+              </div>
+            )}
+          </>
+        )}
+        {stt.engine === "ai" && (
+          <>
+            <div className="field">
+              <span className="field-label">{t("settings.ai_transcribe_model")}</span>
+              <div className="field-row">
+                <ModelPicker
+                  t={t}
+                  value={transcribeModel}
+                  models={aiModels.filter((m) => m.stt)}
+                  onChange={onTranscribeModelChange}
+                />
+                <button type="button" onClick={onLoadModels}>
+                  {t("settings.ai_load_models")}
+                </button>
+              </div>
             </div>
+            <div className="dim">{t("voice.engine_ai_hint")}</div>
+            {aiHint && <div className="dim">{aiHint}</div>}
           </>
         )}
       </div>

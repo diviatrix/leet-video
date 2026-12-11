@@ -433,17 +433,6 @@ export default function Settings({ t, config, initialTab, onClose, onSaved }: Pr
                   </button>
                 </div>
               </div>
-              <div className="field">
-                <span className="field-label">{t("settings.ai_transcribe_model")}</span>
-                <ModelPicker
-                  t={t}
-                  value={draft.ai.transcribe_model}
-                  models={aiModels.filter((m) => m.stt)}
-                  onChange={(transcribe_model) =>
-                    setDraft({ ...draft, ai: { ...draft.ai, transcribe_model } })
-                  }
-                />
-              </div>
               <div className="form-row">
                 <button type="button" onClick={checkAi}>
                   {t("settings.ai_check")}
@@ -456,11 +445,6 @@ export default function Settings({ t, config, initialTab, onClose, onSaved }: Pr
                 </div>
               )}
             </div>
-            <SttSettings
-              t={t}
-              stt={draft.stt}
-              onChange={(stt: SttConfig) => setDraft((d) => ({ ...d, stt }))}
-            />
           </section>
         )}
         {tab === "flags" && (
@@ -515,11 +499,25 @@ export default function Settings({ t, config, initialTab, onClose, onSaved }: Pr
           />
         )}
         {tab === "voice" && (
-          <MicSettings
-            t={t}
-            mic={draft.mic}
-            onChange={(mic: MicConfig) => setDraft((d) => ({ ...d, mic }))}
-          />
+          <>
+            <MicSettings
+              t={t}
+              mic={draft.mic}
+              onChange={(mic: MicConfig) => setDraft((d) => ({ ...d, mic }))}
+            />
+            <SttSettings
+              t={t}
+              stt={draft.stt}
+              onChange={(stt: SttConfig) => setDraft((d) => ({ ...d, stt }))}
+              aiModels={aiModels}
+              onLoadModels={loadAiModels}
+              aiHint={aiHint}
+              transcribeModel={draft.ai.transcribe_model}
+              onTranscribeModelChange={(transcribe_model) =>
+                setDraft({ ...draft, ai: { ...draft.ai, transcribe_model } })
+              }
+            />
+          </>
         )}
         {tab === "video" && (
           <>
