@@ -204,7 +204,7 @@ timeline file (`<stem>.json` → `apm[]`, see section 2).
 | `apm.keys[]` | array | tracked keys — DOM `KeyboardEvent.code` values (`KeyW`, `ShiftLeft`, `Space`, `Numpad7`, …) |
 
 Profiles are ready-made key sets; `custom` is the set marked by the user on the
-on-screen keyboard (Settings → APM → "Keys"). Switching a profile overwrites
+on-screen keyboard (Settings → Input → "Keys"). Switching a profile overwrites
 `keys`; any manual key edit switches the profile to `custom`.
 
 | Profile | Keys (`keys`) |

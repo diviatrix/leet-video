@@ -94,7 +94,7 @@ User actions (keyboard, mouse) are written into the same timeline file
 - **Input capture** (`st-hotkeys::apm`) — keyboard and mouse polling every
   20 ms, only key/button press edges count (holding/repeat does not).
 - **Keyboard** — only keys from the set (`config.apm.keys`, profile
-  fps/moba/custom — Settings → APM → "Keys"). Key codes are DOM
+  fps/moba/custom — Settings → Input → "Keys"). Key codes are DOM
   `KeyboardEvent.code`; the layout (en/ru) does not matter.
 - **Mouse** — always all clicks (left/right/middle), the wheel is not counted;
   key sets and profiles do not affect the mouse.
@@ -149,24 +149,26 @@ Microphone activity (audio level) is written into the same timeline file
 ### Settings
 
 Settings is a modal window with tabs: **General** (obs-websocket, window,
-interface language, session data, clips export), **Flags**, **APM**, **Audio**
+interface language, session data, clips export), **Flags**, **Input**, **Audio**
 (microphone), **Video** (clip export encoding, Video Dynamic analysis),
 **Timeline**, **AI** (inference and speech recognition), **Dependencies** and
 **Help**. The **interface language** (English/Russian, default English) is set
 in the General tab and applies immediately.
 
-The **APM** tab:
+The **Input** tab (tracking block titled **APM (action recording into the
+timeline)**):
 
 - **Mouse** and **Keyboard** toggles — what to count (the mouse is always
   counted in full, there is no per-button selection).
-- **Excluded applications** table — `Telegram`, `Discord` by default (default
-  entries can be deleted), any entry can be removed/added.
-- **"Keys"** button — a separate window with the full 104-key keyboard: each
-  key toggles its tracking. Highlighted — tracking on, not highlighted — off.
-- **Key profiles**: `fps` (WASD, Ctrl, Shift, Space, Tab, E, F), `moba`
-  (QWERTASFG, Alt, Ctrl, Space, Tab), `custom` — the user's set. Choosing a
+- **Excluded applications** (section title) — table with `Telegram`, `Discord`
+  by default (default entries can be deleted), any entry can be removed/added.
+- **Keys** (section title) — **key profile** dropdown: `fps` (WASD, Ctrl,
+  Shift, Space, Tab, E, F), `moba` (QWERTASFG, Alt, Ctrl, Space, Tab), `custom`
+  — the user's set; the same dropdown is inside the Keys window. Choosing a
   profile overwrites the key set; any manual key edit switches the profile to
-  `custom`.
+  `custom`. **"Keys"** button — a separate window with the full 104-key
+  keyboard: each key toggles its tracking. Highlighted — tracking on, not
+  highlighted — off.
 
 The **Audio** tab:
 

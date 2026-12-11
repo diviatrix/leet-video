@@ -660,7 +660,7 @@ button.rec {
 .switch-track::after {
   content: "";
   position: absolute;
-  top: var(--sp-1);
+  top: calc((var(--sp-5) - var(--sp-4)) / 2);
   left: var(--sp-1);
   width: var(--sp-4);
   height: var(--sp-4);
