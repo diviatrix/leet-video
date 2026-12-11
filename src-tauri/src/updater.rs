@@ -231,7 +231,8 @@ pub async fn install(
     }
     result?;
     if let Some(target) = restart {
-        relaunch_after_exit(&target)?;
+        let installer = (packaging == "nsis").then_some(payload.as_path());
+        relaunch_after_exit(&target, installer, &dir)?;
     }
     app.exit(0);
     Ok(())
@@ -263,13 +264,16 @@ fn restart_target(packaging: &str) -> Result<Option<PathBuf>, String> {
                 .map(PathBuf::from)
                 .ok_or("the app is not running as an AppImage")?,
         )),
-        "nsis" => Ok(None),
         _ => Ok(Some(std::env::current_exe().map_err(|e| e.to_string())?)),
     }
 }
 
 #[cfg(unix)]
-fn relaunch_after_exit(target: &Path) -> Result<(), String> {
+fn relaunch_after_exit(
+    target: &Path,
+    _installer: Option<&Path>,
+    _cleanup: &Path,
+) -> Result<(), String> {
     spawn_after_exit(std::process::id(), target)
 }
 
@@ -289,8 +293,48 @@ fn spawn_after_exit(pid: u32, target: &Path) -> Result<(), String> {
     Ok(())
 }
 
+#[cfg(any(windows, test))]
+fn ps_quote(s: &str) -> String {
+    format!("'{}'", s.replace('\'', "''"))
+}
+#[cfg(any(windows, test))]
+fn windows_relaunch_script(pid: u32, target: &str, installer: &str, cleanup: &str) -> String {
+    let mut script = format!(
+        "while (Get-Process -Id {pid} -ErrorAction SilentlyContinue) {{ Start-Sleep -Milliseconds 200 }}"
+    );
+    script.push_str(&format!(
+        "; Start-Process -FilePath {} -ArgumentList '/S' -Wait",
+        ps_quote(installer)
+    ));
+    script.push_str(&format!(
+        "; Remove-Item -Recurse -Force {}",
+        ps_quote(cleanup)
+    ));
+    script.push_str(&format!("; Start-Process -FilePath {}", ps_quote(target)));
+    script
+}
 #[cfg(windows)]
-fn relaunch_after_exit(_target: &Path) -> Result<(), String> {
+fn relaunch_after_exit(
+    target: &Path,
+    installer: Option<&Path>,
+    cleanup: &Path,
+) -> Result<(), String> {
+    let Some(installer) = installer else {
+        return Err("the update installer path is missing".into());
+    };
+    let script = windows_relaunch_script(
+        std::process::id(),
+        &target.to_string_lossy(),
+        &installer.to_string_lossy(),
+        &cleanup.to_string_lossy(),
+    );
+    std::process::Command::new("powershell")
+        .args(["-NoProfile", "-WindowStyle", "Hidden", "-Command", &script])
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .map_err(|e| e.to_string())?;
     Ok(())
 }
 
@@ -310,13 +354,7 @@ fn apply_update(packaging: &str, payload: &Path) -> Result<(), String> {
             }
             std::fs::rename(&staged, &current).map_err(|e| e.to_string())?;
         }
-        "nsis" => {
-            std::process::Command::new(payload)
-                .args(["/S", "--force-run"])
-                .stdin(Stdio::null())
-                .spawn()
-                .map_err(|e| e.to_string())?;
-        }
+        "nsis" => {}
         "deb" => {
             run_pkg_manager("dpkg", &[OsStr::new("-i"), payload.as_os_str()])?;
         }
@@ -483,5 +521,28 @@ mod tests {
         }
         let _ = std::fs::remove_dir_all(&dir);
         assert!(ok);
+    }
+
+    #[test]
+    fn ps_quote_escapes_single_quotes() {
+        assert_eq!(ps_quote("plain"), "'plain'");
+        assert_eq!(ps_quote("a'b"), "'a''b'");
+    }
+
+    #[test]
+    fn windows_relaunch_script_waits_installs_and_starts() {
+        let s = windows_relaunch_script(
+            42,
+            "C:\\Program Files\\leet-video\\leet-video.exe",
+            "C:\\Temp\\st-update-1\\setup.exe",
+            "C:\\Temp\\st-update-1",
+        );
+        let wait = s.find("Get-Process -Id 42").unwrap();
+        let install = s.find("-ArgumentList '/S' -Wait").unwrap();
+        let cleanup = s.find("Remove-Item -Recurse -Force").unwrap();
+        let start = s
+            .find("Start-Process -FilePath 'C:\\Program Files\\leet-video\\leet-video.exe'")
+            .unwrap();
+        assert!(wait < install && install < cleanup && cleanup < start);
     }
 }
