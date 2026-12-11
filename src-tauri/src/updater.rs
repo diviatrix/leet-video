@@ -1,5 +1,6 @@
 use serde::{Deserialize, Serialize};
 use st_core::UpdateChannel;
+use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use tauri::{AppHandle, Emitter};
@@ -317,30 +318,72 @@ fn apply_update(packaging: &str, payload: &Path) -> Result<(), String> {
                 .map_err(|e| e.to_string())?;
         }
         "deb" => {
-            let status = std::process::Command::new("pkexec")
-                .args(["dpkg", "-i"])
-                .arg(payload)
-                .stdin(Stdio::null())
-                .status()
-                .map_err(|e| e.to_string())?;
-            if !status.success() {
-                return Err(format!("the package manager exited with {status}"));
-            }
+            run_pkg_manager("dpkg", &[OsStr::new("-i"), payload.as_os_str()])?;
         }
         "pacman" => {
-            let status = std::process::Command::new("pkexec")
-                .args(["pacman", "-U", "--noconfirm", "--needed"])
-                .arg(payload)
-                .stdin(Stdio::null())
-                .status()
-                .map_err(|e| e.to_string())?;
-            if !status.success() {
-                return Err(format!("the package manager exited with {status}"));
-            }
+            run_pkg_manager(
+                "pacman",
+                &[
+                    OsStr::new("-U"),
+                    OsStr::new("--noconfirm"),
+                    OsStr::new("--needed"),
+                    payload.as_os_str(),
+                ],
+            )?;
         }
         other => return Err(format!("unsupported packaging: {other}")),
     }
     Ok(())
+}
+
+fn find_tool(name: &str) -> Result<PathBuf, String> {
+    let path = std::env::var_os("PATH").unwrap_or_default();
+    find_tool_in(name, &path)
+}
+
+fn find_tool_in(name: &str, path: &OsStr) -> Result<PathBuf, String> {
+    for dir in std::env::split_paths(path) {
+        let candidate = dir.join(name);
+        if candidate.is_file() {
+            return Ok(candidate);
+        }
+    }
+    Err(format!("{name} was not found in PATH"))
+}
+
+fn run_pkg_manager(tool: &str, args: &[&OsStr]) -> Result<(), String> {
+    let bin = find_tool(tool)?;
+    let out = std::process::Command::new("pkexec")
+        .arg(&bin)
+        .args(args)
+        .stdin(Stdio::null())
+        .stderr(Stdio::piped())
+        .output()
+        .map_err(|e| e.to_string())?;
+    if out.status.success() {
+        return Ok(());
+    }
+    Err(classify_pkg_error(
+        out.status.code().unwrap_or(-1),
+        &String::from_utf8_lossy(&out.stderr),
+    ))
+}
+
+fn classify_pkg_error(code: i32, stderr: &str) -> String {
+    let e = stderr.trim();
+    if e.contains("No authentication agent found") {
+        "no authentication agent is available in this session; start the desktop polkit agent and retry".to_string()
+    } else if e.contains("Request dismissed") {
+        "authentication was cancelled; the update was not installed".to_string()
+    } else if e.contains("Not authorized") || e.contains("Error checking authorization") {
+        "authentication failed; the update was not installed".to_string()
+    } else if e.contains("Cannot run program") {
+        format!("the package manager could not be started: {e}")
+    } else if e.is_empty() {
+        format!("the package manager exited with exit status: {code}")
+    } else {
+        format!("the package manager exited with exit status: {code}: {e}")
+    }
 }
 
 #[cfg(test)]
@@ -380,6 +423,43 @@ mod tests {
         assert!(asset_suffix("deb").is_ok());
         assert!(asset_suffix("pacman").is_ok());
         assert!(asset_suffix("flatpak").is_err());
+    }
+
+    #[test]
+    fn pkg_error_classifies_auth_failures() {
+        assert!(classify_pkg_error(
+            127,
+            "Error executing command as another user: No authentication agent found.\n"
+        )
+        .contains("agent"));
+        assert!(classify_pkg_error(
+            127,
+            "Error executing command as another user: Request dismissed\n"
+        )
+        .contains("cancelled"));
+        assert!(classify_pkg_error(
+            127,
+            "Error executing command as another user: Not authorized\n"
+        )
+        .contains("authentication failed"));
+        assert!(classify_pkg_error(
+            127,
+            "Cannot run program pacman: No such file or directory\n"
+        )
+        .contains("could not be started"));
+        assert_eq!(
+            classify_pkg_error(1, ""),
+            "the package manager exited with exit status: 1"
+        );
+        assert!(
+            classify_pkg_error(2, "dpkg: error: cannot access archive\n").contains("dpkg: error")
+        );
+    }
+
+    #[test]
+    fn find_tool_returns_absolute_path() {
+        assert!(find_tool_in("sh", OsStr::new("/usr/bin:/bin")).is_ok());
+        assert!(find_tool_in("missing-tool-xyz", OsStr::new("/usr/bin:/bin")).is_err());
     }
 
     #[cfg(unix)]

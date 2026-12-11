@@ -216,7 +216,9 @@ automatically: AppImage — replaced in place and the app restarts; Windows —
 the NSIS installer runs (silent) and launches the updated app when it
 finishes; deb/pacman — the package manager runs with a privileges prompt, the
 app waits for it and then restarts itself on the updated version. A failed
-install is reported in the dialog and the app stays open. Nothing opens in
+install is reported in the dialog and the app stays open. Authentication
+failures of the privileges prompt (cancelled, no authentication agent) are
+reported as such and distinct from package manager errors. Nothing opens in
 the browser.
 
 ### Video Dynamic
