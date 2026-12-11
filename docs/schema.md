@@ -512,7 +512,7 @@ to the video, fully rewritten on every generation.
       "start": 12.5,
       "end": 36.5,
       "score": 0.82,
-      "reason": "big team fight",
+      "reason": "fast camera motion, dark scene",
       "sources": ["dynamics", "apm", "ai"]
     }
   ]
@@ -527,7 +527,7 @@ to the video, fully rewritten on every generation.
 | `items[]` | array | Highlight items sorted by `start` ascending. |
 | `items[].start`, `items[].end` | float | Segment bounds in seconds relative to the video start. |
 | `items[].score` | float | Final score, 0..=1: AI score when verified, otherwise signal score. |
-| `items[].reason` | string | Short human-readable reason (AI text or generated signal summary). |
+| `items[].reason` | string | Short human-readable description of what is visible in the segment (AI text or generated signal summary). Only visible content — no invented events; unclear content is described in general terms. |
 | `items[].sources` | string[] | Contributing signals: `dynamics`, `apm`, `speech`, `marker`, `ai`. |
 
 ### Local speech models

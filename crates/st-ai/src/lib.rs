@@ -521,7 +521,7 @@ pub(crate) mod ollama {
 }
 pub fn highlight_prompt(start: f64, end: f64) -> String {
     format!(
-        "Rate a gameplay moment from a recorded live stream as a highlight clip candidate. The attached frames come from the segment {:.1}s to {:.1}s. Score by gameplay action: 0.9-1.0 — boss fights, clutch kills, narrow escapes, epic or hilarious moments; 0.7-0.8 — fights, deaths, intense action; 0.4-0.6 — small skirmishes or tense scenes; 0.0-0.2 — exploration, walking, menus, loading screens, shops, quiet or static scenes (these are not highlights). Reply only with JSON: {{\"score\": <float 0..1>, \"reason\": \"<max 5 words>\"}}",
+        "Rate the segment {:.1}s to {:.1}s of a recorded video as a highlight clip candidate. Use only what is visible in the attached frames. Score by visible motion and activity: 0.9-1.0 — intense dynamic action filling the frame; 0.7-0.8 — clear fast motion or busy scenes; 0.4-0.6 — moderate activity or visible change; 0.0-0.2 — static shots, menus, loading screens, idle or empty scenes (these are not highlights). The reason must describe only what is directly visible (scene type, motion, UI) in max 5 words; if the content is unclear, describe the scene in general terms. Never guess or assume events, games or actions that are not visible in the frames. Reply only with JSON: {{\"score\": <float 0..1>, \"reason\": \"<max 5 words>\"}}",
         start, end
     )
 }
@@ -551,8 +551,8 @@ mod tests {
     #[test]
     fn highlight_reply_parses_json() {
         assert_eq!(
-            highlight_reply(r#"{"score": 0.8, "reason": "big team fight"}"#),
-            Some((0.8, "big team fight".into()))
+            highlight_reply(r#"{"score": 0.8, "reason": "fast camera motion"}"#),
+            Some((0.8, "fast camera motion".into()))
         );
         assert_eq!(
             highlight_reply("text {\"score\": 7, \"reason\": \"x\"} tail"),
@@ -560,6 +560,13 @@ mod tests {
         );
         assert_eq!(highlight_reply("no json"), None);
         assert_eq!(highlight_reply("{\"reason\": \"x\"}"), None);
+    }
+    #[test]
+    fn highlight_prompt_states_segment_and_visible_only() {
+        let p = highlight_prompt(12.5, 36.5);
+        assert!(p.contains("12.5s to 36.5s"));
+        assert!(p.contains("\"score\": <float 0..1>"));
+        assert!(p.contains("Never guess or assume"));
     }
     #[test]
     fn highlight_reply_clamps_scores() {
