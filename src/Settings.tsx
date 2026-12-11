@@ -63,6 +63,7 @@ type TabId =
   | "apm"
   | "voice"
   | "video"
+  | "chat"
   | "timeline"
   | "ai"
   | "deps"
@@ -261,6 +262,7 @@ export default function Settings({
             { id: "apm", label: t("settings.tab_apm") },
             { id: "voice", label: t("settings.tab_voice") },
             { id: "video", label: t("settings.tab_video") },
+            { id: "chat", label: t("settings.tab_chat") },
             { id: "timeline", label: t("settings.tab_timeline") },
             { id: "ai", label: t("settings.tab_ai") },
             { id: "deps", label: t("deps.title") },
@@ -430,6 +432,115 @@ export default function Settings({
               </div>
             </section>
           </>
+        )}
+        {tab === "chat" && (
+          <section>
+            <h3>{t("chat.title")}</h3>
+            <div className="form-col">
+              <label className="field">
+                <input
+                  type="checkbox"
+                  checked={draft.chat.enabled}
+                  onChange={(e) =>
+                    setDraft((d) => ({ ...d, chat: { ...d.chat, enabled: e.target.checked } }))
+                  }
+                />
+                {t("chat.enabled")}
+              </label>
+              <label className="field">
+                <span className="field-label">{t("chat.platform")}</span>
+                <select
+                  value={draft.chat.platform}
+                  onChange={(e) =>
+                    setDraft((d) => ({
+                      ...d,
+                      chat: {
+                        ...d.chat,
+                        platform: e.target.value === "youtube" ? "youtube" : "twitch",
+                      },
+                    }))
+                  }
+                >
+                  <option value="twitch">Twitch</option>
+                  <option value="youtube">YouTube</option>
+                </select>
+              </label>
+              <label className="field">
+                <span className="field-label">
+                  {t(
+                    draft.chat.platform === "twitch"
+                      ? "chat.channel_twitch"
+                      : "chat.channel_youtube",
+                  )}
+                </span>
+                <input
+                  value={draft.chat.channel}
+                  onChange={(e) =>
+                    setDraft((d) => ({ ...d, chat: { ...d.chat, channel: e.target.value } }))
+                  }
+                />
+                <span className="dim">
+                  {t(
+                    draft.chat.platform === "twitch"
+                      ? "chat.channel_twitch_hint"
+                      : "chat.channel_youtube_hint",
+                  )}
+                </span>
+              </label>
+              <div className="field">
+                <span className="field-label">{t("chat.geometry")}</span>
+                <div className="crop-row">
+                  {(["x", "y", "w", "h"] as const).map((key) => (
+                    <label key={key}>
+                      {key}
+                      <input
+                        type="range"
+                        min={0}
+                        max={100}
+                        value={Math.round(draft.chat[key] * 100)}
+                        onChange={(e) =>
+                          setDraft((d) => ({
+                            ...d,
+                            chat: { ...d.chat, [key]: Number(e.target.value) / 100 },
+                          }))
+                        }
+                      />
+                    </label>
+                  ))}
+                  <label>
+                    {t("chat.opacity")}
+                    <input
+                      type="range"
+                      min={5}
+                      max={100}
+                      value={Math.round(draft.chat.opacity * 100)}
+                      onChange={(e) =>
+                        setDraft((d) => ({
+                          ...d,
+                          chat: { ...d.chat, opacity: Number(e.target.value) / 100 },
+                        }))
+                      }
+                    />
+                  </label>
+                </div>
+              </div>
+              <div className="field-row">
+                <button
+                  type="button"
+                  onClick={() => void api.chatOverlayOpen().catch((e) => setError(String(e)))}
+                >
+                  {t("chat.show")}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void api.chatOverlayClose().catch((e) => setError(String(e)))}
+                >
+                  {t("chat.hide")}
+                </button>
+              </div>
+              <span className="dim">{t("chat.hint")}</span>
+            </div>
+          </section>
         )}
         {tab === "deps" && <DepsPanel t={t} />}
         {tab === "help" && <HelpPanel t={t} />}

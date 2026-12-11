@@ -100,6 +100,16 @@ Windows — `%APPDATA%\leet-video\config.json`.
     "color_mic": "#fb923c",
     "color_dyn": "#a78bfa"
   },
+  "chat": {
+    "enabled": false,
+    "platform": "twitch",
+    "channel": "",
+    "x": 0.02,
+    "y": 0.05,
+    "w": 0.22,
+    "h": 0.5,
+    "opacity": 1.0
+  },
   "ai": {
     "provider": "none",
     "base_url": "",
@@ -266,6 +276,20 @@ Settings of the visual dynamics analysis (see section 5).
 | `dynamic.mode` | string | which frames take part in the analysis: `keyframes` (fast and coarse) \| `every_nth` (every Nth frame; default) |
 | `dynamic.stride` | int | frame step for `mode: every_nth`, 1..=600 (1 = every frame); default `12` |
 | `dynamic.matrix_size` | int | long side of the grayscale matrix compared between frames, 8..=128 (the short side follows the video aspect); default `16` |
+
+### Chat
+
+Settings of the live chat overlay window (behavior.md → Chat overlay). All
+fields are serde-defaulted — old configs without a `chat` block load unchanged.
+
+| Field | Type | Description |
+|---|---|---|
+| `chat.enabled` | bool | show the overlay automatically when a stream starts; default `false` |
+| `chat.platform` | string | `twitch` (anonymous IRC) \| `youtube` (live chat polling); default `twitch` |
+| `chat.channel` | string | Twitch channel name (no `#`) or a YouTube live video URL/id; empty = overlay shows a hint instead of messages |
+| `chat.x` / `chat.y` | float | top-left of the overlay window as a fraction of the screen (0..=1); defaults `0.02` / `0.05` |
+| `chat.w` / `chat.h` | float | window size as a fraction of the screen (0..=1); defaults `0.22` / `0.5` |
+| `chat.opacity` | float | background opacity of the chat panel (0..=1); default `1.0` |
 
 ### Dependencies
 

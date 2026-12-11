@@ -28,6 +28,8 @@ pub struct AppState {
     pub track_cancel: Arc<AtomicBool>,
     pub track_busy: Mutex<bool>,
     pub obs_client: Mutex<Option<st_obs::ObsClient>>,
+    pub chat_task: Mutex<Option<tauri::async_runtime::JoinHandle<()>>>,
+    pub chat_auto_opened: Mutex<bool>,
 }
 #[derive(Serialize)]
 pub struct ProjectDto {
@@ -60,14 +62,160 @@ fn get_config(state: State<AppState>) -> Config {
     state.config.lock().unwrap().clone()
 }
 #[tauri::command]
-fn save_config(state: State<AppState>, mut config: Config) -> Result<(), String> {
+fn save_config(state: State<AppState>, app: AppHandle, mut config: Config) -> Result<(), String> {
     let path = config_path().map_err(err)?;
     let mut current = state.config.lock().unwrap();
     config.update = current.update.clone();
     save_json(&path, &config).map_err(err)?;
+    let chat = config.chat.clone();
     *current = config;
     drop(current);
+    apply_chat_window(&app, &chat);
     let _ = state.restart_tx.send(());
+    Ok(())
+}
+fn chat_monitor_size(app: &AppHandle) -> (f64, f64) {
+    match app.primary_monitor() {
+        Ok(Some(m)) => {
+            let size = m.size();
+            let scale = m.scale_factor();
+            (
+                f64::from(size.width) / scale,
+                f64::from(size.height) / scale,
+            )
+        }
+        _ => (1920.0, 1080.0),
+    }
+}
+fn open_chat_window(app: &AppHandle, cfg: &st_core::ChatConfig) -> Result<(), String> {
+    let (sw, sh) = chat_monitor_size(app);
+    let x = cfg.x * sw;
+    let y = cfg.y * sh;
+    let w = (cfg.w * sw).max(160.0);
+    let h = (cfg.h * sh).max(120.0);
+    let apply = |win: &tauri::WebviewWindow| -> Result<(), String> {
+        win.set_position(tauri::LogicalPosition::new(x, y))
+            .map_err(err)?;
+        win.set_size(tauri::LogicalSize::new(w, h)).map_err(err)?;
+        Ok(())
+    };
+    if let Some(win) = app.get_webview_window("chat") {
+        apply(&win)?;
+        let _ = win.show();
+        let _ = win.set_focus();
+        return Ok(());
+    }
+    let win = tauri::webview::WebviewWindowBuilder::new(
+        app,
+        "chat",
+        tauri::WebviewUrl::App("chat.html".into()),
+    )
+    .title("LeetVideo Chat")
+    .inner_size(w, h)
+    .position(x, y)
+    .decorations(false)
+    .transparent(true)
+    .always_on_top(true)
+    .resizable(true)
+    .skip_taskbar(true)
+    .build()
+    .map_err(err)?;
+    apply(&win)
+}
+fn close_chat_window(app: &AppHandle) {
+    if let Some(win) = app.get_webview_window("chat") {
+        let _ = win.close();
+    }
+}
+fn stop_chat(app: &AppHandle) {
+    if let Some(task) = app.state::<AppState>().chat_task.lock().unwrap().take() {
+        task.abort();
+    }
+}
+fn start_chat(app: &AppHandle) -> Result<(), String> {
+    let cfg = app.state::<AppState>().config.lock().unwrap().chat.clone();
+    let channel = cfg.channel.trim().to_string();
+    if channel.is_empty() {
+        return Err("chat channel is empty".into());
+    }
+    stop_chat(app);
+    let handle = tauri::async_runtime::spawn({
+        let app = app.clone();
+        async move {
+            let (tx, mut rx) = tokio::sync::mpsc::channel::<st_chat::ChatMessage>(256);
+            let runner = st_chat::run_chat(cfg.platform, channel, tx);
+            tokio::pin!(runner);
+            loop {
+                tokio::select! {
+                    res = &mut runner => {
+                        if let Err(e) = res {
+                            let _ = app.emit("chat-error", e.to_string());
+                        }
+                        break;
+                    }
+                    maybe = rx.recv() => match maybe {
+                        Some(msg) => {
+                            let _ = app.emit("chat-message", msg);
+                        }
+                        None => break,
+                    },
+                }
+            }
+        }
+    });
+    *app.state::<AppState>().chat_task.lock().unwrap() = Some(handle);
+    Ok(())
+}
+fn apply_chat_window(app: &AppHandle, cfg: &st_core::ChatConfig) {
+    if app.get_webview_window("chat").is_none() {
+        return;
+    }
+    if let Err(e) = open_chat_window(app, cfg) {
+        let _ = app.emit("chat-error", e);
+    }
+    if cfg.channel.trim().is_empty() {
+        stop_chat(app);
+    } else if let Err(e) = start_chat(app) {
+        let _ = app.emit("chat-error", e);
+    }
+}
+pub(crate) fn chat_stream_started(app: &AppHandle) -> Result<(), String> {
+    let cfg = app.state::<AppState>().config.lock().unwrap().chat.clone();
+    if !cfg.enabled {
+        return Ok(());
+    }
+    if cfg.channel.trim().is_empty() {
+        return Err("chat channel is empty".into());
+    }
+    open_chat_window(app, &cfg)?;
+    start_chat(app)?;
+    *app.state::<AppState>().chat_auto_opened.lock().unwrap() = true;
+    Ok(())
+}
+pub(crate) fn chat_stream_stopped(app: &AppHandle) {
+    let auto = std::mem::replace(
+        &mut *app.state::<AppState>().chat_auto_opened.lock().unwrap(),
+        false,
+    );
+    if auto {
+        stop_chat(app);
+        close_chat_window(app);
+    }
+}
+#[tauri::command]
+fn chat_overlay_open(app: AppHandle) -> Result<(), String> {
+    let cfg = app.state::<AppState>().config.lock().unwrap().chat.clone();
+    open_chat_window(&app, &cfg)?;
+    if !cfg.channel.trim().is_empty() {
+        start_chat(&app)?;
+    }
+    Ok(())
+}
+#[tauri::command]
+fn chat_overlay_close(app: AppHandle) -> Result<(), String> {
+    stop_chat(&app);
+    close_chat_window(&app);
+    *app.state::<AppState>().chat_auto_opened.lock().unwrap() = false;
     Ok(())
 }
 #[tauri::command]
@@ -2217,6 +2365,8 @@ pub fn run() {
             track_cancel: Arc::new(AtomicBool::new(false)),
             track_busy: Mutex::new(false),
             obs_client: Mutex::new(None),
+            chat_task: Mutex::new(None),
+            chat_auto_opened: Mutex::new(false),
         };
         tauri::Builder::default()
             .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
@@ -2336,6 +2486,8 @@ pub fn run() {
                 save_tracks_file,
                 add_track,
                 delete_track,
+                chat_overlay_open,
+                chat_overlay_close,
             ])
             .build(tauri::generate_context!())
     };

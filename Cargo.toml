@@ -4,6 +4,7 @@ members = [
     "crates/st-core",
     "crates/st-ai",
     "crates/st-obs",
+    "crates/st-chat",
     "crates/st-hotkeys",
     "crates/st-export",
     "crates/st-audio",
@@ -20,6 +21,7 @@ license = "LicenseRef-LeetVideo-Noncommercial-1.0"
 st-core = { path = "crates/st-core" }
 st-ai = { path = "crates/st-ai" }
 st-obs = { path = "crates/st-obs" }
+st-chat = { path = "crates/st-chat" }
 st-hotkeys = { path = "crates/st-hotkeys" }
 st-export = { path = "crates/st-export" }
 st-audio = { path = "crates/st-audio" }

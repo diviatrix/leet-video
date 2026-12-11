@@ -29,6 +29,8 @@ import type {
 export const api = {
   getConfig: () => invoke<Config>("get_config"),
   saveConfig: (config: Config) => invoke<void>("save_config", { config }),
+  chatOverlayOpen: () => invoke<void>("chat_overlay_open"),
+  chatOverlayClose: () => invoke<void>("chat_overlay_close"),
   appVersion: () => invoke<string>("app_version"),
   aiCheck: (settings: AiConfig) => invoke<string>("ai_check", { settings }),
   aiModels: (settings: AiConfig) => invoke<AiModel[]>("ai_models", { settings }),

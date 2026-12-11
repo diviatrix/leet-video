@@ -168,6 +168,7 @@ export interface Config {
   ui: UiConfig;
   window: WindowConfig;
   timeline: TimelineConfig;
+  chat: ChatConfig;
   ai: AiConfig;
   stt: SttConfig;
   data: DataConfig;
@@ -280,6 +281,23 @@ export interface TracksFile {
 export interface TrackSample {
   t: number;
   v: number;
+}
+export type ChatPlatform = "twitch" | "youtube";
+export interface ChatConfig {
+  enabled: boolean;
+  platform: ChatPlatform;
+  channel: string;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  opacity: number;
+}
+export interface ChatMessage {
+  platform: string;
+  author: string;
+  color: string;
+  text: string;
 }
 export interface TrackStatus {
   processed: boolean;

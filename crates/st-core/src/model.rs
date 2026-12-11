@@ -362,6 +362,61 @@ impl Default for TimelineConfig {
     }
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum ChatPlatform {
+    #[default]
+    Twitch,
+    Youtube,
+}
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ChatConfig {
+    #[serde(default)]
+    pub enabled: bool,
+    #[serde(default)]
+    pub platform: ChatPlatform,
+    #[serde(default)]
+    pub channel: String,
+    #[serde(default = "default_chat_x")]
+    pub x: f64,
+    #[serde(default = "default_chat_y")]
+    pub y: f64,
+    #[serde(default = "default_chat_w")]
+    pub w: f64,
+    #[serde(default = "default_chat_h")]
+    pub h: f64,
+    #[serde(default = "default_chat_opacity")]
+    pub opacity: f64,
+}
+impl Default for ChatConfig {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            platform: ChatPlatform::default(),
+            channel: String::new(),
+            x: default_chat_x(),
+            y: default_chat_y(),
+            w: default_chat_w(),
+            h: default_chat_h(),
+            opacity: default_chat_opacity(),
+        }
+    }
+}
+fn default_chat_x() -> f64 {
+    0.02
+}
+fn default_chat_y() -> f64 {
+    0.05
+}
+fn default_chat_w() -> f64 {
+    0.22
+}
+fn default_chat_h() -> f64 {
+    0.5
+}
+fn default_chat_opacity() -> f64 {
+    1.0
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "snake_case")]
 pub enum DynamicMode {
     Keyframes,
@@ -549,6 +604,8 @@ pub struct Config {
     #[serde(default)]
     pub timeline: TimelineConfig,
     #[serde(default)]
+    pub chat: ChatConfig,
+    #[serde(default)]
     pub ai: AiConfig,
     #[serde(default)]
     pub stt: SttConfig,
@@ -571,6 +628,7 @@ impl Default for Config {
             ui: UiConfig::default(),
             window: WindowConfig::default(),
             timeline: TimelineConfig::default(),
+            chat: ChatConfig::default(),
             ai: AiConfig::default(),
             stt: SttConfig::default(),
             data: DataConfig::default(),
@@ -1674,6 +1732,27 @@ mod tests {
         let back: ExportConfig = serde_json::from_str(&json).unwrap();
         assert_eq!(back.presets, full.presets);
         assert!(back.presets[0].default);
+    }
+    #[test]
+    fn chat_config_serde_defaults() {
+        let back: ChatConfig = serde_json::from_str("{}").unwrap();
+        assert!(!back.enabled);
+        assert_eq!(back.platform, ChatPlatform::Twitch);
+        assert!(back.channel.is_empty());
+        assert!((back.w - 0.22).abs() < f64::EPSILON);
+        assert!((back.opacity - 1.0).abs() < f64::EPSILON);
+        let cfg = ChatConfig {
+            enabled: true,
+            platform: ChatPlatform::Youtube,
+            channel: "video-id".into(),
+            x: 0.5,
+            y: 0.1,
+            w: 0.3,
+            h: 0.4,
+            opacity: 0.8,
+        };
+        let json = serde_json::to_string(&cfg).unwrap();
+        assert_eq!(serde_json::from_str::<ChatConfig>(&json).unwrap(), cfg);
     }
     #[test]
     fn transcript_file_progress_fields_default() {

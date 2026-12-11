@@ -542,14 +542,20 @@ async fn handle_obs_event(
             });
             Session::None
         }
-        ObsEvent::StreamStarted => match current {
-            Session::None => {
-                notice(app, "stream_started", &[]);
-                begin_stream(app)
+        ObsEvent::StreamStarted => {
+            if let Err(e) = crate::chat_stream_started(app) {
+                notice(app, "chat_start_failed", &[&e]);
             }
-            other => other,
-        },
+            match current {
+                Session::None => {
+                    notice(app, "stream_started", &[]);
+                    begin_stream(app)
+                }
+                other => other,
+            }
+        }
         ObsEvent::StreamStopped => {
+            crate::chat_stream_stopped(app);
             if matches!(current, Session::Stream { .. }) {
                 update_status(app, |s| {
                     s.streaming = false;
@@ -756,7 +762,7 @@ async fn add_marker(
     );
     Some(stem)
 }
-fn notice(app: &AppHandle, key: &str, args: &[&str]) {
+pub(crate) fn notice(app: &AppHandle, key: &str, args: &[&str]) {
     eprintln!("[tracker] {key} {args:?}");
     #[derive(Clone, Serialize)]
     struct Notice {

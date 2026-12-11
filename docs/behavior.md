@@ -293,6 +293,20 @@ The label above the list shows whether the ranking is AI-verified or
 signal-only. Long runs show staged progress (signals / AI review) and can be
 cancelled.
 
+### Chat overlay
+
+The **Chat** settings tab (schema.md → Chat) configures a live chat overlay
+for the stream: a frameless, transparent, always-on-top window that renders
+the Twitch or YouTube chat feed while streaming. With `chat.enabled` the
+overlay opens when OBS reports the stream start and closes when the stream
+stops; the Show/Hide buttons preview it outside of streams. Transparency is
+the panel background opacity, position and size are fractions of the screen
+and are re-applied live when the settings are saved. Twitch chat is read
+anonymously (read-only `justinfan` IRC login — no account or token); YouTube
+reads the live chat of the configured video via its public live chat feed.
+Connection errors appear inside the overlay and as a notice. A missing
+channel shows a hint instead of messages.
+
 ### Library
 
 The **Library** tab (right sidebar) manages the project media assets

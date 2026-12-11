@@ -22,6 +22,7 @@ rfd = "0.18"
 st-core.workspace = true
 st-ai.workspace = true
 st-obs.workspace = true
+st-chat.workspace = true
 st-hotkeys.workspace = true
 st-export.workspace = true
 st-audio.workspace = true

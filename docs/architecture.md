@@ -6,6 +6,7 @@
 |---|---|---|
 | Core | Rust (stable), tokio, serde | single language, cross-platform, reliability |
 | OBS connection | obs-websocket v5 (built into OBS 28+), own minimal client (`st-obs`) | recording events (file path), `GetRecordStatus` (timecode), `GetRecordDirectory`; no native plugin |
+| Live chat | `st-chat`: Twitch anonymous IRC over WebSocket + YouTube live chat polling | stream chat overlay without accounts or API keys |
 | Hotkeys | `st-hotkeys`: XGrabKey (Linux, like Guake: X server grabs, on Wayland — through XWayland) + XDG GlobalShortcuts portal (Wayland without XWayland) + `device_query` polling (Windows) | global hotkeys without DE registration; one code base for all OSes |
 | Input capture (APM) | `st-hotkeys::apm`: keyboard/mouse polling (`device_query`, 20 ms) + active window polling (X11 `_NET_ACTIVE_WINDOW` / Win32 `GetForegroundWindow`) for exclusions | counts actions in games; key filtering by DOM `KeyboardEvent.code` |
 | Microphone capture | `st-audio`: PulseAudio record stream (Linux; PipeWire via the pulse compat layer) / cpal+WASAPI (Windows) | per-second peak levels without extra rights or dependencies; when the toggle is off the microphone is never opened |
@@ -23,6 +24,7 @@ leet-video/
   crates/
     st-core/     # data models, JSON schemas, atomic read/write, paths, time
     st-obs/      # obs-websocket v5 client: hello/auth, recording events, GetRecordStatus
+    st-chat/     # live chat feeds: Twitch anonymous IRC, YouTube live chat polling
     st-hotkeys/  # global hotkeys (combo parsing, polling, events) + input capture for APM
     st-export/   # ffmpeg argument building, render queue, progress
     st-audio/    # microphone capture: device list, per-second level peaks
