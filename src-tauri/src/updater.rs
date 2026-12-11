@@ -219,9 +219,19 @@ pub async fn install(
             return Err(e);
         }
     };
-    let result = apply_update(packaging, &payload);
-    let _ = std::fs::remove_dir_all(&dir);
+    let restart = restart_target(packaging)?;
+    let pkg = packaging.to_string();
+    let payload_path = payload.clone();
+    let result = tauri::async_runtime::spawn_blocking(move || apply_update(&pkg, &payload_path))
+        .await
+        .map_err(|e| e.to_string())?;
+    if packaging != "nsis" {
+        let _ = std::fs::remove_dir_all(&dir);
+    }
     result?;
+    if let Some(target) = restart {
+        relaunch_after_exit(&target)?;
+    }
     app.exit(0);
     Ok(())
 }
@@ -245,6 +255,44 @@ fn extract_payload(tarball: &Path, dir: &Path, packaging: &str) -> Result<PathBu
     Err(format!("no update payload found in {}", tarball.display()))
 }
 
+fn restart_target(packaging: &str) -> Result<Option<PathBuf>, String> {
+    match packaging {
+        "appimage" => Ok(Some(
+            std::env::var_os("APPIMAGE")
+                .map(PathBuf::from)
+                .ok_or("the app is not running as an AppImage")?,
+        )),
+        "nsis" => Ok(None),
+        _ => Ok(Some(std::env::current_exe().map_err(|e| e.to_string())?)),
+    }
+}
+
+#[cfg(unix)]
+fn relaunch_after_exit(target: &Path) -> Result<(), String> {
+    spawn_after_exit(std::process::id(), target)
+}
+
+#[cfg(unix)]
+fn spawn_after_exit(pid: u32, target: &Path) -> Result<(), String> {
+    std::process::Command::new("sh")
+        .arg("-c")
+        .arg("while kill -0 \"$1\" 2>/dev/null; do sleep 0.2; done; exec \"$2\"")
+        .arg("st-relaunch")
+        .arg(pid.to_string())
+        .arg(target)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+#[cfg(windows)]
+fn relaunch_after_exit(_target: &Path) -> Result<(), String> {
+    Ok(())
+}
+
 fn apply_update(packaging: &str, payload: &Path) -> Result<(), String> {
     match packaging {
         "appimage" => {
@@ -260,9 +308,6 @@ fn apply_update(packaging: &str, payload: &Path) -> Result<(), String> {
                     .map_err(|e| e.to_string())?;
             }
             std::fs::rename(&staged, &current).map_err(|e| e.to_string())?;
-            std::process::Command::new(&current)
-                .spawn()
-                .map_err(|e| e.to_string())?;
         }
         "nsis" => {
             std::process::Command::new(payload)
@@ -272,20 +317,26 @@ fn apply_update(packaging: &str, payload: &Path) -> Result<(), String> {
                 .map_err(|e| e.to_string())?;
         }
         "deb" => {
-            std::process::Command::new("pkexec")
+            let status = std::process::Command::new("pkexec")
                 .args(["dpkg", "-i"])
                 .arg(payload)
                 .stdin(Stdio::null())
-                .spawn()
+                .status()
                 .map_err(|e| e.to_string())?;
+            if !status.success() {
+                return Err(format!("the package manager exited with {status}"));
+            }
         }
         "pacman" => {
-            std::process::Command::new("pkexec")
+            let status = std::process::Command::new("pkexec")
                 .args(["pacman", "-U", "--noconfirm", "--needed"])
                 .arg(payload)
                 .stdin(Stdio::null())
-                .spawn()
+                .status()
                 .map_err(|e| e.to_string())?;
+            if !status.success() {
+                return Err(format!("the package manager exited with {status}"));
+            }
         }
         other => return Err(format!("unsupported packaging: {other}")),
     }
@@ -332,5 +383,28 @@ mod tests {
         assert!(asset_suffix("deb").is_ok());
         assert!(asset_suffix("pacman").is_ok());
         assert!(asset_suffix("flatpak").is_err());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn relaunch_helper_runs_target_after_pid_exit() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = std::env::temp_dir().join(format!("st-relaunch-test-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let out = dir.join("ran");
+        let script = dir.join("target.sh");
+        std::fs::write(&script, format!("#!/bin/sh\ntouch {}\n", out.display())).unwrap();
+        std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+        spawn_after_exit(4_294_967, &script).unwrap();
+        let mut ok = false;
+        for _ in 0..50 {
+            if out.exists() {
+                ok = true;
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(ok);
     }
 }

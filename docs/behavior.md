@@ -213,8 +213,11 @@ default; **Beta** — also pre-releases; the choice is applied immediately and i
 not part of the Settings save) and the **Update** button, which
 downloads and installs the matching artifact into the current installation
 automatically: AppImage — replaced in place and the app restarts; Windows —
-the NSIS installer runs (silent) and the app quits; deb/pacman — the package
-is installed with privileges and the app quits. Nothing opens in the browser.
+the NSIS installer runs (silent) and launches the updated app when it
+finishes; deb/pacman — the package manager runs with a privileges prompt, the
+app waits for it and then restarts itself on the updated version. A failed
+install is reported in the dialog and the app stays open. Nothing opens in
+the browser.
 
 ### Video Dynamic
 
