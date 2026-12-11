@@ -22,7 +22,9 @@ LeetVideo connects to OBS Studio and builds a timeline of your stream or recordi
 - **Plug in any AI brain** — Local Ollama, or OpenAI, Claude, OpenRouter and any OpenAI-compatible server, with voice and image recognition.
 - **Cut your highlights** — Choose the moments you want, add them to the render queue, and export your clips together.
 
-<img width="1346" height="998" alt="image" src="https://github.com/user-attachments/assets/a875dec7-807f-4daf-98fd-a78d0f83b9b1" />
+<img width="1280" height="800" alt="image" src="https://github.com/user-attachments/assets/a875dec7-807f-4daf-98fd-a78d0f83b9b1" />
+<img width="1280" height="800" alt="image" src="https://github.com/user-attachments/assets/8ca7fb2f-80cb-408b-94c9-576bb409c5a0" />
+
 
 ---
 
