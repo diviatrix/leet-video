@@ -306,19 +306,20 @@ cancelled.
   are only shown/hidden (data is not changed, hidden markers cannot be
   dragged); hidden Highlights and Clips spans are not draggable either.
   Highlights shows the highlight spans, Clips — the crop queue spans (both in
-  the band over the heatmap). APM is a blue heatmap: bars grow
-  from the bottom edge of the timeline, the highest peak reaches the middle of
-  the timeline height, everything else scales against the peak — both height
-  and brightness; no actions — nothing. Mic is a **separate heatmap lane**
-  below the timeline (orange): bars grow from the bottom edge of the lane, the
-  louder the second — the higher the peak. Dyn is a third lane (violet) with
-  the visual dynamics of the video (see "Video Dynamic"): one bar per
-  keyframe interval; identical frames are not drawn. Every lane scales against
-  its highest sample at the current zoom level, so scrolling the timeline
-  never rebuilds and never rescales the heatmap.
-  Every heatmap height follows the timeline height: the lane heights are a
-  fifth of it each (min 16 px), and the APM peaks always reach the vertical
-  center of the timeline.
+  the marker band at the very bottom of the timeline). APM, Mic and Dyn are
+  heatmap sources drawn mixed in one lane pinned to the lower half of the
+  timeline height: bars grow from the top edge of the marker band and the
+  highest peak reaches the middle of the timeline; everything else scales
+  against the peak — both height and brightness. Mic (orange) is the
+  microphone loudness, Dyn (violet) — the visual dynamics of the video (see
+  "Video Dynamic"): one bar per keyframe interval; identical frames are not
+  drawn. Every source scales against its highest sample at the current zoom
+  level, so scrolling the timeline never rebuilds and never rescales the
+  heatmap. All layers are pinned to fixed lanes and never displace each
+  other: the ruler on top, the transcript text bars under it in the upper
+  half of the timeline height, the heatmap lane in the lower half and the
+  marker band at the bottom edge; every lane height follows the timeline
+  height.
 - **Transcript text bars** (Transcript toggle): one bar per speech phrase,
   placed on top of the timeline from just under the ruler to the middle of the
   timeline height (at most 50%), so the bars never overlap the APM heatmap.

@@ -40,6 +40,21 @@ interface Props {
 const TICK_STEPS = [0.1, 0.2, 0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 1800, 3600];
 const rootUnit = () =>
   (parseFloat(getComputedStyle(document.documentElement).fontSize) || 16) / 16;
+const timelineLayout = (h: number, u: number) => {
+  const rulerH = 26 * u;
+  const clipBand = 32 * u;
+  const clipTop = h - clipBand - 2;
+  const mid = h * 0.5;
+  return {
+    rulerH,
+    clipBand,
+    clipTop,
+    subsTop: rulerH,
+    subsBottom: mid,
+    heatBase: clipTop,
+    peakH: Math.max(6 * u, clipTop - mid),
+  };
+};
 export const hexToRgb = (hex: string): string => {
   const m = /^#?([0-9a-f]{6})$/i.exec(hex.trim());
   if (!m) return "255, 255, 255";
@@ -208,13 +223,14 @@ export default function Timeline(props: Props) {
     const dpr = window.devicePixelRatio || 1;
     const w = wrap.clientWidth;
     const h = wrap.clientHeight;
-    const base = h;
     const u = rootUnit();
-    const RULER_H = 26 * u;
-    const CLIP_BAND = 32 * u;
+    const lay = timelineLayout(h, u);
+    const base = lay.heatBase;
+    const RULER_H = lay.rulerH;
+    const CLIP_BAND = lay.clipBand;
     const MIN_TICK_PX = 80 * u;
     const APM_COL_PX = 4 * u;
-    const peakH = Math.max(6 * u, h * 0.5);
+    const peakH = lay.peakH;
     if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
       canvas.width = Math.round(w * dpr);
       canvas.height = Math.round(h * dpr);
@@ -239,7 +255,7 @@ export default function Timeline(props: Props) {
       ctx.fillStyle = "#8b98ad";
       ctx.fillText(fmtShort(t), x + 4, 16);
     }
-    const edgeBottom = h - CLIP_BAND - 2;
+    const edgeBottom = lay.clipTop;
     const drag = dragRef.current;
     if (inPoint !== null && outPoint !== null && outPoint > inPoint) {
       const x1 = timeToX(inPoint);
@@ -283,7 +299,7 @@ export default function Timeline(props: Props) {
       "#fbbf24",
       "OUT",
     );
-    const clipTop = h - CLIP_BAND - 2;
+    const clipTop = lay.clipTop;
     const drawTrack = (values: Float32Array, peak: number, color: string, floor: number) => {
       if (peak <= 0) return;
       const rgb = hexToRgb(color);
@@ -339,8 +355,8 @@ export default function Timeline(props: Props) {
     if (showMic) drawTrack(heat.mic, heat.peakMic, colors.mic, 0);
     if (showApm) drawTrack(heat.apm, heat.peakApm, colors.apm, 0);
     if (showTranscript && transcript.length > 0) {
-      const bandTop = RULER_H;
-      const bandH = Math.max(0, h * 0.5 - bandTop);
+      const bandTop = lay.subsTop;
+      const bandH = Math.max(0, lay.subsBottom - bandTop);
       const lineH = 13 * u;
       const maxRows = Math.max(1, Math.floor(bandH / lineH));
       const pad = 3 * u;
