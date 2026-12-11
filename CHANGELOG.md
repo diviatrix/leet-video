@@ -1,0 +1,26 @@
+# Changelog
+
+All notable changes per version. Every entry lists the tasks it includes. The
+Release workflow publishes the section of the released version as the GitHub
+release message (`scripts/release-notes.sh`).
+
+## 0.4.2 - 2026-12-11
+
+- Settings: the APM tab is renamed to Input, the toggle dots are centered in
+  their tracks, "Excluded applications" and "Keys" are section titles like the
+  APM heading, and the keys profile is selectable with a dropdown in the tab
+  itself (#43)
+- AI: the Transcribe model list is filtered to speech-to-text models — exact
+  capability metadata on OpenRouter, name-based detection on the other
+  providers (#44)
+- Timeline: the show filter gained Highlights, Transcript and Clips toggles,
+  and transcript phrases render as text bars in the top half of the timeline
+  with zoom-degrading text (#45)
+- Settings: the update channel survives the Settings save, and the playhead
+  highlights the matching row in the Transcript, Highlights and Clip queue
+  panels (#46)
+- Updater: the update actually installs now (the package manager is waited
+  for, the payload is kept alive, failures are reported) and the app relaunches
+  itself on the new version (#47)
+- Release: release notes are built from this changelog per version and become
+  the GitHub release message (#48)

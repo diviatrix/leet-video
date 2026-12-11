@@ -114,6 +114,13 @@ Launch parameters:
 | `tag` | release tag (default: `v<version>` from `Cargo.toml`) |
 | `release_type` | **`full`** — a full release (marked as latest) or **`pre-release`** — a pre-release (marked in GitHub as pre-release, does not become latest) |
 
+### Release notes
+
+Every version change adds a `CHANGELOG.md` section listing the changes with
+their task references (`#N`). `scripts/release-notes.sh <x.y.z>` prints the
+section of a version (a missing section is an error); `scripts/publish-release.sh`
+publishes exactly that section as the GitHub release message.
+
 ### Build environment (Docker)
 
 The runner only needs Docker: the workflow builds **one** build image
