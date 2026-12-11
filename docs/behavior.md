@@ -306,10 +306,11 @@ cancelled.
   "Highlights", "Transcript" and "Clips" (remembered between launches). Flags
   are only shown/hidden (data is not changed, hidden markers cannot be
   dragged); hidden Highlights and Clips spans are not draggable either.
-  Highlights shows the highlight spans, Clips — the crop queue spans (both in
-  the marker band at the very bottom of the timeline). APM, Mic and Dyn are
-  heatmap sources drawn mixed in one lane pinned to the lower half of the
-  timeline height: bars grow from the top edge of the marker band and the
+  Highlights shows the highlight spans drawn over the heatmap, Clips — the
+  crop queue spans in the marker band at the very bottom of the timeline.
+  APM, Mic and Dyn are heatmap sources drawn mixed in one lane pinned to the
+  lower half of the timeline height: bars grow from the bottom edge of the
+  timeline (the marker band and highlight spans are drawn over them) and the
   highest peak reaches the middle of the timeline; everything else scales
   against the peak — both height and brightness. Mic (orange) is the
   microphone loudness, Dyn (violet) — the visual dynamics of the video (see
@@ -318,9 +319,9 @@ cancelled.
   level, so scrolling the timeline never rebuilds and never rescales the
   heatmap. All layers are pinned to fixed lanes and never displace each
   other: the ruler on top, the transcript text bars under it in the upper
-  half of the timeline height, the heatmap lane in the lower half and the
-  marker band at the bottom edge; every lane height follows the timeline
-  height.
+  half of the timeline height, the heatmap lane filling the lower half up
+  from the bottom edge, and the marker band overlaid at the bottom edge;
+  every lane height follows the timeline height.
 - **Transcript text bars** (Transcript toggle): one bar per speech phrase,
   placed on top of the timeline from just under the ruler to the middle of the
   timeline height (at most 50%), so the bars never overlap the APM heatmap.
