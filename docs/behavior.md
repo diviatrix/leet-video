@@ -307,6 +307,19 @@ reads the live chat of the configured video via its public live chat feed.
 Connection errors appear inside the overlay and as a notice. A missing
 channel shows a hint instead of messages.
 
+### Starting a stream
+
+Clicking **Start stream** opens the stream settings dialog first (schema.md →
+Chat and the OBS connection block — nothing is invented client-side: the
+destination is read from OBS via `GetStreamSettings`/`GetVideoSettings`). The
+dialog shows the destination to check before going live — service, server,
+whether a stream key is set (the key itself is never fetched to the UI),
+canvas resolution and fps — plus the editable stream settings subset: the
+OBS connection (host/port/password) and the chat overlay (enabled, platform,
+channel). **Go live** saves the settings and starts the stream through OBS;
+**Cancel** closes without changes. Connection or start errors appear inside
+the dialog. Stopping a stream stays one click with no dialog.
+
 ### Library
 
 The **Library** tab (right sidebar) manages the project media assets

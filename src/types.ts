@@ -293,6 +293,16 @@ export interface ChatConfig {
   h: number;
   opacity: number;
 }
+export interface StreamSettingsInfo {
+  connected: boolean;
+  service: string;
+  server: string;
+  key_set: boolean;
+  width: number;
+  height: number;
+  fps: number;
+  error: string | null;
+}
 export interface ChatMessage {
   platform: string;
   author: string;

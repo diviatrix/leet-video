@@ -1380,9 +1380,64 @@ async fn obs_control(state: State<'_, AppState>, action: String) -> Result<(), S
         .map_err(|e| e.to_string())
 }
 #[tauri::command]
+async fn stream_settings(state: State<'_, AppState>) -> Result<StreamSettingsInfo, String> {
+    let client = { state.obs_client.lock().unwrap().clone() };
+    let mut info = StreamSettingsInfo {
+        connected: false,
+        service: String::new(),
+        server: String::new(),
+        key_set: false,
+        width: 0,
+        height: 0,
+        fps: 0.0,
+        error: Some("OBS is not connected".into()),
+    };
+    let Some(client) = client else {
+        return Ok(info);
+    };
+    info.connected = true;
+    info.error = None;
+    match client.call("GetStreamSettings", None).await {
+        Ok(d) => {
+            info.service = d["streamSettings"]["service"]
+                .as_str()
+                .unwrap_or_default()
+                .to_string();
+            info.server = d["streamSettings"]["server"]
+                .as_str()
+                .unwrap_or_default()
+                .to_string();
+            info.key_set = !d["streamSettings"]["key"]
+                .as_str()
+                .unwrap_or_default()
+                .is_empty();
+        }
+        Err(e) => info.error = Some(e.to_string()),
+    }
+    if let Ok(d) = client.call("GetVideoSettings", None).await {
+        info.width = d["baseWidth"].as_u64().unwrap_or(0) as u32;
+        info.height = d["baseHeight"].as_u64().unwrap_or(0) as u32;
+        let num = d["fpsNumerator"].as_f64().unwrap_or(0.0);
+        let den = d["fpsDenominator"].as_f64().unwrap_or(1.0);
+        info.fps = if den > 0.0 { num / den } else { 0.0 };
+    }
+    Ok(info)
+}
+#[tauri::command]
 fn show_notification(app: AppHandle, title: String, body: String) {
     use tauri_plugin_notification::NotificationExt;
     let _ = app.notification().builder().title(title).body(body).show();
+}
+#[derive(Serialize)]
+pub struct StreamSettingsInfo {
+    pub connected: bool,
+    pub service: String,
+    pub server: String,
+    pub key_set: bool,
+    pub width: u32,
+    pub height: u32,
+    pub fps: f64,
+    pub error: Option<String>,
 }
 #[derive(Serialize)]
 pub struct DepsStatus {
@@ -2488,6 +2543,7 @@ pub fn run() {
                 delete_track,
                 chat_overlay_open,
                 chat_overlay_close,
+                stream_settings,
             ])
             .build(tauri::generate_context!())
     };

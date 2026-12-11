@@ -9,6 +9,7 @@ import MarkerList from "./MarkerList";
 import ClipQueue from "./ClipQueue";
 import LibraryPanel from "./LibraryPanel";
 import Settings from "./Settings";
+import StreamDialog from "./StreamDialog";
 import FfmpegPrompt from "./FfmpegPrompt";
 import RecordPrompt from "./RecordPrompt";
 import VideoDynamic from "./VideoDynamic";
@@ -128,6 +129,7 @@ export default function App() {
   const [currentFlag, setCurrentFlag] = useState<string>("");
   const [status, setStatus] = useState<TrackerStatus | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [streamDialog, setStreamDialog] = useState(false);
   const [settingsTab, setSettingsTab] = useState<string | undefined>(undefined);
   const [rendering, setRendering] = useState(false);
   const [renderProgress, setRenderProgress] = useState<RenderProgress | null>(null);
@@ -438,6 +440,11 @@ export default function App() {
     } catch (e) {
       setNotice(String(e));
     }
+  }, []);
+  const confirmStream = useCallback(async (draft: Config) => {
+    await api.saveConfig(draft);
+    setConfig(draft);
+    await api.obsControl("start_stream");
   }, []);
   useEffect(() => {
     api.updateCheck().then(setUpdateInfo).catch(() => {});
@@ -868,7 +875,10 @@ export default function App() {
           className={status?.streaming ? "rec" : ""}
           title={t("app.stream_tip")}
           disabled={!status?.obs_connected}
-          onClick={() => void obsAction(status?.streaming ? "stop_stream" : "start_stream")}
+          onClick={() => {
+            if (status?.streaming) void obsAction("stop_stream");
+            else setStreamDialog(true);
+          }}
         >
           {status?.streaming ? t("app.stop_stream") : t("app.start_stream")}
         </button>
@@ -1357,6 +1367,14 @@ export default function App() {
               saved.flags.some((f) => f.id === cur) ? cur : (saved.flags[0]?.id ?? ""),
             );
           }}
+        />
+      )}
+      {streamDialog && config && (
+        <StreamDialog
+          t={t}
+          config={config}
+          onClose={() => setStreamDialog(false)}
+          onConfirm={confirmStream}
         />
       )}
       {ffmpegPrompt && (
