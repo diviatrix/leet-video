@@ -159,7 +159,7 @@ export default function App() {
       }),
       listen<{ stem: string }>("timeline-updated", (e) => {
         const p = projectRef.current;
-        if (!p || stem(p.timeline_path) !== e.payload.stem) return;
+        if (!p || stem(p.video_path ?? p.timeline_path) !== e.payload.stem) return;
         api
           .loadTimeline(p.timeline_path)
           .then((tl) => {

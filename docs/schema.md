@@ -262,26 +262,53 @@ Settings of the visual dynamics analysis (see section 5).
 
 ---
 
-## 2. Timeline — `<stem>.json`
+## Project — `<stem>/`
 
-**Location:**
-- video recording — **in the same folder as the video file** (same logic as an
-  OBS recording);
-- stream without recording — `~/Documents/leet-video/` (Linux: XDG
-  Documents; Windows: My Documents).
-
-File name:
-- recording — **the video file stem** (`2025-06-11_20-30-00.mkv` →
-  `2025-06-11_20-30-00.json`);
-- stream without recording — **the stream start timestamp**
-  `YYYYMMDD-HHMMSS.json` (local time).
-
-Lookup when opening a project: the video folder first, then
-`~/Documents/leet-video/`.
+Every data file of one video lives in a subfolder next to that video:
+`<video dir>/<stem>/`, where `<stem>` is the video file name without
+extension. Opening a video creates the folder and migrates legacy
+side-by-side files (`<stem>.json`, `<stem>.clips.json`,
+`<stem>.transcript.json`, `<stem>.highlights.json`, `<stem>.vdyn` — from the
+video folder or `~/Documents/leet-video/`) into it. Recordings create the
+project on stop (or on start, when the video file name is already known).
 
 ```json
 {
   "version": 1,
+  "video_file": "stream.mkv"
+}
+```
+
+| Field | Type | Description |
+|---|---|---|
+| `version` | int | current: **1** |
+| `video_file` | string | the video file name in the parent folder |
+
+| File | Contents |
+|---|---|
+| `project.json` | the manifest (above) |
+| `timeline.json` | section 2 (legacy name `<stem>.json`) |
+| `clips.json` | section 3 (legacy name `<stem>.clips.json`) |
+| `transcript.json` | section 4 (legacy name `<stem>.transcript.json`) |
+| `dynamics.vdyn` | section 5 (legacy name `<stem>.vdyn`) |
+| `highlights.json` | section 6 (legacy name `<stem>.highlights.json`) |
+
+---
+
+## 2. Timeline — `<stem>/timeline.json`
+
+**Location:** the project folder `<stem>/` next to the video file (see
+"Project" above). A stream without recording writes a session file named by
+the stream start timestamp (`YYYYMMDD-HHMMSS.json`) in
+`~/Documents/leet-video/` (Linux: XDG Documents; Windows: My Documents).
+
+Opening a project looks in the project folder; legacy side-by-side files
+(`<stem>.json` in the video folder or `~/Documents/leet-video/`) are migrated
+into the project folder on first open.
+
+```json
+{
+  "version": 2,
   "created": "2025-06-11T20:30:00Z",
   "source": {
     "kind": "recording",
@@ -311,7 +338,7 @@ Lookup when opening a project: the video folder first, then
 
 | Field | Type | Description |
 |---|---|---|
-| `version` | int | current: **1** |
+| `version` | int | current: **2** |
 | `created` | datetime | file creation moment |
 | `source.kind` | string | `recording` \| `stream` |
 | `source.video_file` | string \| null | video file name; null for a stream without recording and for provisional files of an ongoing recording (filled on stop, see behavior.md) |
@@ -360,13 +387,13 @@ other sessions are never lost).
 
 ---
 
-## 3. Clip queue — `<stem>.clips.json`
+## 3. Clip queue — `<stem>/clips.json`
 
-**Location:** next to the timeline, same folder.
+**Location:** the project folder, next to the timeline.
 
 ```json
 {
-  "version": 1,
+  "version": 2,
   "clips": [
     {
       "id": "b2c1d4e5-1111-4222-8333-444455556666",
@@ -383,7 +410,7 @@ other sessions are never lost).
 
 | Field | Type | Description |
 |---|---|---|
-| `version` | int | current: **1** |
+| `version` | int | current: **2** |
 | `clips[].id` | uuid | stable id |
 | `clips[].name` | string | clip name → output file name |
 | `clips[].in` / `clips[].out` | float64 | boundaries, seconds; `out > in` |
@@ -428,7 +455,7 @@ editor's stale copy**, samples missing from disk are kept.
 
 ---
 
-## 4. Transcript — `<stem>.transcript.json`
+## 4. Transcript — `<stem>/transcript.json`
 
 Speech recognition result for a session (see behavior.md → "Text Timeline").
 Produced by the Transcribe job from the session video — via the local engines
@@ -439,7 +466,7 @@ recognition; pauses divide phrases, see `stt.pause_secs`), with phrase offsets a
 
 ```json
 {
-  "version": 1,
+  "version": 2,
   "lang": "en",
   "transcribed_secs": 1200.0,
   "finished": false,
@@ -452,7 +479,7 @@ recognition; pauses divide phrases, see `stt.pause_secs`), with phrase offsets a
 
 | Field | Type | Description |
 |---|---|---|
-| `version` | int | current: **1** |
+| `version` | int | current: **2** |
 | `lang` | string | language code (may be empty) |
 | `transcribed_secs` | float | seconds of source audio processed so far (chunk boundary or full duration; optional, default 0 — resume point) |
 | `finished` | bool | `true` after a complete run; optional, default `false` (partial: offers Start/Proceed) |
@@ -462,14 +489,14 @@ recognition; pauses divide phrases, see `stt.pause_secs`), with phrase offsets a
 
 ---
 
-## 5. Video Dynamic working file — `<stem>.vdyn`
+## 5. Video Dynamic working file — `<stem>/dynamics.vdyn`
 
 Visual dynamics analysis of the video (see behavior.md → "Video Dynamic").
 Derived data cache — safe to delete, the file is rebuilt by reprocessing.
 
-**Location:** in the same folder as the video file. Name: the video stem with
-the `.vdyn` extension. Not written atomically (a partially written file fails
-the size check on read and is rebuilt).
+**Location:** the project folder next to the video file
+(`<stem>/dynamics.vdyn`). Not written atomically (a partially written file
+fails the size check on read and is rebuilt).
 
 **Contents:** keyframes only — grayscale matrices (wide side 8..=128 px,
 aspect kept, the short side clamped to ≥ 8) plus their timestamps. No audio,
@@ -508,14 +535,14 @@ small changes → small `d`, scene cuts → large `d`. The last keyframe produce
 no sample. Samples are sorted by `t`; the heatmap draws each sample over its
 interval.
 
-## 6. Highlights — `<stem>.highlights.json`
+## 6. Highlights — `<stem>/highlights.json`
 
-Working result of highlight detection (behavior.md → Highlights). Written next
-to the video, fully rewritten on every generation.
+Working result of highlight detection (behavior.md → Highlights). Written in
+the project folder next to the video, fully rewritten on every generation.
 
 ```json
 {
-  "version": 1,
+  "version": 2,
   "generated_at": "2026-08-18T12:00:00Z",
   "ai_used": true,
   "items": [
@@ -532,7 +559,7 @@ to the video, fully rewritten on every generation.
 
 | Field | Type | Description |
 | --- | --- | --- |
-| `version` | int | Schema version (current: 1). |
+| `version` | int | Schema version (current: 2). |
 | `generated_at` | ISO 8601 | Generation timestamp. |
 | `ai_used` | bool | `true` when at least one item was scored by the AI vision pass; `false` — signal ranking only. |
 | `items[]` | array | Highlight items sorted by `start` ascending. |

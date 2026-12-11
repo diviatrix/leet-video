@@ -1,4 +1,6 @@
-use crate::model::{ClipsFile, Config, DataConfig, HighlightsFile, Timeline, TranscriptFile};
+use crate::model::{
+    ClipsFile, Config, DataConfig, HighlightsFile, ProjectManifest, Timeline, TranscriptFile,
+};
 use serde::de::DeserializeOwned;
 use serde::Serialize;
 use std::collections::HashSet;
@@ -52,14 +54,50 @@ pub fn video_stem(video: &Path) -> String {
         .map(|s| s.to_string_lossy().into_owned())
         .unwrap_or_default()
 }
-pub fn timeline_path(dir: &Path, stem: &str) -> PathBuf {
-    dir.join(format!("{stem}.json"))
+pub const PROJECT_MANIFEST_FILE: &str = "project.json";
+pub const TIMELINE_FILE: &str = "timeline.json";
+pub const CLIPS_FILE: &str = "clips.json";
+pub const TRANSCRIPT_FILE: &str = "transcript.json";
+pub const HIGHLIGHTS_FILE: &str = "highlights.json";
+pub const DYNAMICS_FILE: &str = "dynamics.vdyn";
+pub fn project_dir(video: &Path) -> PathBuf {
+    let dir = video
+        .parent()
+        .map(Path::to_path_buf)
+        .unwrap_or_else(|| PathBuf::from("."));
+    dir.join(video_stem(video))
 }
-pub fn clips_path(dir: &Path, stem: &str) -> PathBuf {
-    dir.join(format!("{stem}.clips.json"))
+pub fn manifest_path(dir: &Path) -> PathBuf {
+    dir.join(PROJECT_MANIFEST_FILE)
 }
-pub fn transcript_path(dir: &Path, stem: &str) -> PathBuf {
-    dir.join(format!("{stem}.transcript.json"))
+pub fn timeline_path(dir: &Path) -> PathBuf {
+    dir.join(TIMELINE_FILE)
+}
+pub fn clips_path(dir: &Path) -> PathBuf {
+    dir.join(CLIPS_FILE)
+}
+pub fn transcript_path(dir: &Path) -> PathBuf {
+    dir.join(TRANSCRIPT_FILE)
+}
+pub fn transcript_path_for_timeline(timeline: &Path) -> PathBuf {
+    let dir = timeline
+        .parent()
+        .map(Path::to_path_buf)
+        .unwrap_or_else(|| PathBuf::from("."));
+    let is_project = timeline
+        .file_name()
+        .map(|name| name == TIMELINE_FILE)
+        .unwrap_or(false)
+        || manifest_path(&dir).exists();
+    if is_project {
+        transcript_path(&dir)
+    } else {
+        let stem = timeline
+            .file_stem()
+            .map(|s| s.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        dir.join(format!("{stem}.transcript.json"))
+    }
 }
 pub fn models_dir() -> Result<PathBuf> {
     Ok(tracker_dir()?.join("models"))
@@ -79,8 +117,75 @@ pub fn session_json_dir(data: &DataConfig, video_dir: Option<&Path>) -> Result<P
     }
     data_dir(data)
 }
-pub fn highlights_path(dir: &Path, stem: &str) -> PathBuf {
-    dir.join(format!("{stem}.highlights.json"))
+pub fn highlights_path(dir: &Path) -> PathBuf {
+    dir.join(HIGHLIGHTS_FILE)
+}
+pub fn dynamics_path(dir: &Path) -> PathBuf {
+    dir.join(DYNAMICS_FILE)
+}
+pub fn load_manifest(dir: &Path) -> Result<Option<ProjectManifest>> {
+    load_json::<ProjectManifest>(&manifest_path(dir))
+}
+pub fn save_manifest(dir: &Path, manifest: &ProjectManifest) -> Result<()> {
+    save_json(&manifest_path(dir), manifest)
+}
+pub fn move_file(from: &Path, to: &Path) -> Result<()> {
+    if let Some(dir) = to.parent() {
+        fs::create_dir_all(dir).map_err(|e| io_err(dir, e))?;
+    }
+    if fs::rename(from, to).is_ok() {
+        return Ok(());
+    }
+    fs::copy(from, to).map_err(|e| io_err(to, e))?;
+    fs::remove_file(from).map_err(|e| io_err(from, e))?;
+    Ok(())
+}
+pub fn migrate_legacy_project_files(video: &Path, dir: &Path) -> Result<()> {
+    let stem = video_stem(video);
+    let parent = video
+        .parent()
+        .map(Path::to_path_buf)
+        .unwrap_or_else(|| PathBuf::from("."));
+    let pairs = [
+        (format!("{stem}.json"), TIMELINE_FILE),
+        (format!("{stem}.clips.json"), CLIPS_FILE),
+        (format!("{stem}.transcript.json"), TRANSCRIPT_FILE),
+        (format!("{stem}.highlights.json"), HIGHLIGHTS_FILE),
+        (format!("{stem}.vdyn"), DYNAMICS_FILE),
+    ];
+    for (legacy_name, project_name) in pairs {
+        let target = dir.join(project_name);
+        if target.exists() {
+            continue;
+        }
+        let mut sources = vec![parent.clone()];
+        if let Ok(td) = tracker_dir() {
+            if td != parent {
+                sources.push(td);
+            }
+        }
+        for source_dir in sources {
+            let source = source_dir.join(&legacy_name);
+            if source.exists() {
+                move_file(&source, &target)?;
+                break;
+            }
+        }
+    }
+    Ok(())
+}
+pub fn ensure_project_dir(video: &Path) -> Result<PathBuf> {
+    let dir = project_dir(video);
+    fs::create_dir_all(&dir).map_err(|e| io_err(&dir, e))?;
+    migrate_legacy_project_files(video, &dir)?;
+    if !manifest_path(&dir).exists() {
+        let video_file = video
+            .file_name()
+            .map(|s| s.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        save_manifest(&dir, &ProjectManifest::new(video_file))?;
+    }
+    Ok(dir)
 }
 pub fn load_transcript(path: &Path) -> Result<Option<TranscriptFile>> {
     load_json(path)
@@ -94,36 +199,21 @@ pub fn load_highlights(path: &Path) -> Result<Option<HighlightsFile>> {
 pub fn save_highlights(path: &Path, highlights: &HighlightsFile) -> Result<()> {
     save_json(path, highlights)
 }
-#[derive(Debug, Default, Clone)]
+#[derive(Debug, Clone)]
 pub struct ProjectFiles {
+    pub dir: PathBuf,
     pub timeline: Option<PathBuf>,
     pub clips: Option<PathBuf>,
 }
-pub fn resolve_project_files(video: &Path) -> ProjectFiles {
-    let stem = video_stem(video);
-    let mut files = ProjectFiles::default();
-    let mut dirs_to_try: Vec<PathBuf> = Vec::new();
-    if let Some(parent) = video.parent() {
-        dirs_to_try.push(parent.to_path_buf());
-    }
-    if let Ok(td) = tracker_dir() {
-        dirs_to_try.push(td);
-    }
-    for dir in dirs_to_try {
-        if files.timeline.is_none() {
-            let p = timeline_path(&dir, &stem);
-            if p.exists() {
-                files.timeline = Some(p);
-            }
-        }
-        if files.clips.is_none() {
-            let p = clips_path(&dir, &stem);
-            if p.exists() {
-                files.clips = Some(p);
-            }
-        }
-    }
-    files
+pub fn resolve_project_files(video: &Path) -> Result<ProjectFiles> {
+    let dir = ensure_project_dir(video)?;
+    let timeline = timeline_path(&dir);
+    let clips = clips_path(&dir);
+    Ok(ProjectFiles {
+        dir,
+        timeline: timeline.exists().then_some(timeline),
+        clips: clips.exists().then_some(clips),
+    })
 }
 pub fn atomic_write(path: &Path, bytes: &[u8]) -> Result<()> {
     let dir = path.parent().unwrap_or_else(|| Path::new("."));
@@ -193,7 +283,9 @@ pub fn save_clips(path: &Path, clips: &ClipsFile) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::{HighlightItem, Marker, SourceInfo, SourceKind};
+    use crate::model::{
+        HighlightItem, Marker, ProjectManifest, SourceInfo, SourceKind, PROJECT_MANIFEST_VERSION,
+    };
     fn source() -> SourceInfo {
         SourceInfo {
             kind: SourceKind::Recording,
@@ -284,21 +376,26 @@ mod tests {
         assert_eq!(reloaded, merged);
     }
     #[test]
-    fn resolve_finds_files_beside_video() {
+    fn resolve_migrates_files_beside_video() {
         let dir = tempfile::tempdir().unwrap();
-        let video = dir.path().join("movie.mkv");
+        let stem = format!("st-test-{}", std::process::id());
+        let video = dir.path().join(format!("{stem}.mkv"));
         fs::write(&video, b"").unwrap();
         let mut tl = Timeline::new(source());
         tl.add_marker(Marker::new(0.5, "a"));
-        save_json(&timeline_path(dir.path(), "movie"), &tl).unwrap();
-        let files = resolve_project_files(&video);
+        save_json(&dir.path().join(format!("{stem}.json")), &tl).unwrap();
+        let files = resolve_project_files(&video).unwrap();
+        assert_eq!(files.dir, project_dir(&video));
         assert!(files.timeline.is_some());
         assert!(files.clips.is_none());
+        assert!(!dir.path().join(format!("{stem}.json")).exists());
+        let migrated = load_timeline(&files.timeline.unwrap()).unwrap().unwrap();
+        assert_eq!(migrated.markers.len(), 1);
     }
     #[test]
     fn highlights_round_trip() {
-        let dir = std::env::temp_dir();
-        let path = highlights_path(&dir, "hl-test");
+        let dir = tempfile::tempdir().unwrap();
+        let path = highlights_path(dir.path());
         let file = HighlightsFile::new(
             vec![HighlightItem {
                 start: 1.0,
@@ -312,10 +409,109 @@ mod tests {
         save_highlights(&path, &file).unwrap();
         let loaded = load_highlights(&path).unwrap().unwrap();
         assert_eq!(loaded, file);
-        std::fs::remove_file(&path).unwrap();
     }
     #[test]
     fn video_stem_strips_extension() {
         assert_eq!(video_stem(Path::new("/a/b/2025-06-11.mkv")), "2025-06-11");
+    }
+    #[test]
+    fn project_dir_and_file_helpers() {
+        let dir = project_dir(Path::new("/videos/stream.mkv"));
+        assert_eq!(dir, Path::new("/videos/stream"));
+        assert_eq!(
+            timeline_path(&dir),
+            Path::new("/videos/stream/timeline.json")
+        );
+        assert_eq!(clips_path(&dir), Path::new("/videos/stream/clips.json"));
+        assert_eq!(
+            transcript_path(&dir),
+            Path::new("/videos/stream/transcript.json")
+        );
+        assert_eq!(
+            highlights_path(&dir),
+            Path::new("/videos/stream/highlights.json")
+        );
+        assert_eq!(
+            dynamics_path(&dir),
+            Path::new("/videos/stream/dynamics.vdyn")
+        );
+        assert_eq!(
+            manifest_path(&dir),
+            Path::new("/videos/stream/project.json")
+        );
+    }
+    #[test]
+    fn ensure_project_dir_migrates_legacy_files() {
+        let tmp = tempfile::tempdir().unwrap();
+        let stem = format!("st-test-{}", std::process::id());
+        let video = tmp.path().join(format!("{stem}.mkv"));
+        let legacy = [
+            (format!("{stem}.json"), TIMELINE_FILE),
+            (format!("{stem}.clips.json"), CLIPS_FILE),
+            (format!("{stem}.transcript.json"), TRANSCRIPT_FILE),
+            (format!("{stem}.highlights.json"), HIGHLIGHTS_FILE),
+            (format!("{stem}.vdyn"), DYNAMICS_FILE),
+        ];
+        for (name, _) in &legacy {
+            fs::write(tmp.path().join(name), format!("data:{name}")).unwrap();
+        }
+        let dir = ensure_project_dir(&video).unwrap();
+        for (name, target) in &legacy {
+            assert!(dir.join(target).exists(), "{target} migrated");
+            assert!(!tmp.path().join(name).exists(), "{name} removed");
+        }
+        assert_eq!(
+            fs::read_to_string(dir.join(TIMELINE_FILE)).unwrap(),
+            format!("data:{stem}.json")
+        );
+        let manifest = load_manifest(&dir).unwrap().unwrap();
+        assert_eq!(manifest.version, PROJECT_MANIFEST_VERSION);
+        assert_eq!(manifest.video_file, format!("{stem}.mkv"));
+        let stamp = fs::read_to_string(manifest_path(&dir)).unwrap();
+        ensure_project_dir(&video).unwrap();
+        assert_eq!(fs::read_to_string(manifest_path(&dir)).unwrap(), stamp);
+    }
+    #[test]
+    fn migration_keeps_existing_project_files() {
+        let tmp = tempfile::tempdir().unwrap();
+        let stem = format!("st-test-{}", std::process::id());
+        let video = tmp.path().join(format!("{stem}.mkv"));
+        fs::write(tmp.path().join(format!("{stem}.json")), "legacy").unwrap();
+        let dir = ensure_project_dir(&video).unwrap();
+        fs::write(dir.join(TIMELINE_FILE), "project").unwrap();
+        fs::write(tmp.path().join(format!("{stem}.json")), "legacy-again").unwrap();
+        fs::write(
+            tmp.path().join(format!("{stem}.clips.json")),
+            "legacy-clips",
+        )
+        .unwrap();
+        ensure_project_dir(&video).unwrap();
+        assert_eq!(
+            fs::read_to_string(dir.join(TIMELINE_FILE)).unwrap(),
+            "project"
+        );
+        assert_eq!(
+            fs::read_to_string(dir.join(CLIPS_FILE)).unwrap(),
+            "legacy-clips"
+        );
+        assert!(tmp.path().join(format!("{stem}.json")).exists());
+    }
+    #[test]
+    fn transcript_path_for_timeline_project_and_legacy() {
+        assert_eq!(
+            transcript_path_for_timeline(Path::new("/videos/stream/timeline.json")),
+            Path::new("/videos/stream/transcript.json")
+        );
+        assert_eq!(
+            transcript_path_for_timeline(Path::new("/videos/stream.json")),
+            Path::new("/videos/stream.transcript.json")
+        );
+    }
+    #[test]
+    fn manifest_roundtrip() {
+        let tmp = tempfile::tempdir().unwrap();
+        let manifest = ProjectManifest::new("v.mkv");
+        save_manifest(tmp.path(), &manifest).unwrap();
+        assert_eq!(load_manifest(tmp.path()).unwrap(), Some(manifest));
     }
 }

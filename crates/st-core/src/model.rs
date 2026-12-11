@@ -2,6 +2,8 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 pub const SCHEMA_VERSION: u32 = 1;
+pub const PROJECT_SCHEMA_VERSION: u32 = 2;
+pub const PROJECT_MANIFEST_VERSION: u32 = 1;
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ObsConfig {
     pub host: String,
@@ -537,7 +539,7 @@ pub struct MicSample {
     pub t: f64,
     pub l: f32,
 }
-pub const TRANSCRIPT_VERSION: u32 = 1;
+pub const TRANSCRIPT_VERSION: u32 = 2;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct TranscriptSegment {
@@ -591,6 +593,19 @@ impl TranscriptFile {
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ProjectManifest {
+    pub version: u32,
+    pub video_file: String,
+}
+impl ProjectManifest {
+    pub fn new(video_file: impl Into<String>) -> Self {
+        Self {
+            version: PROJECT_MANIFEST_VERSION,
+            video_file: video_file.into(),
+        }
+    }
+}
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Timeline {
     pub version: u32,
@@ -605,7 +620,7 @@ pub struct Timeline {
 impl Timeline {
     pub fn new(source: SourceInfo) -> Self {
         Self {
-            version: SCHEMA_VERSION,
+            version: PROJECT_SCHEMA_VERSION,
             created: Utc::now(),
             source,
             markers: Vec::new(),
@@ -717,7 +732,7 @@ pub struct ClipsFile {
 impl Default for ClipsFile {
     fn default() -> Self {
         Self {
-            version: SCHEMA_VERSION,
+            version: PROJECT_SCHEMA_VERSION,
             clips: Vec::new(),
         }
     }
@@ -743,7 +758,7 @@ pub struct HighlightsFile {
 impl HighlightsFile {
     pub fn new(items: Vec<HighlightItem>, ai_used: bool) -> Self {
         Self {
-            version: SCHEMA_VERSION,
+            version: PROJECT_SCHEMA_VERSION,
             generated_at: Utc::now(),
             ai_used,
             items,

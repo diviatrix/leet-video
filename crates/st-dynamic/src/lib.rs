@@ -96,6 +96,9 @@ pub fn dyn_samples(file: &VdynFile) -> Vec<DynSample> {
     out
 }
 pub fn write_vdyn(path: &Path, file: &VdynFile) -> std::io::Result<()> {
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir)?;
+    }
     let mut buf: Vec<u8> = Vec::with_capacity(
         HEADER_LEN as usize + file.frames.len() * (8 + file.width as usize * file.height as usize),
     );
@@ -176,7 +179,7 @@ fn progress_at(t: f64, duration: f64) -> u32 {
     ((t / duration).clamp(0.0, 1.0) * 100.0) as u32
 }
 pub fn vdyn_path(video: &Path) -> PathBuf {
-    video.with_extension("vdyn")
+    st_core::project_dir(video).join(st_core::DYNAMICS_FILE)
 }
 pub async fn analyze(
     video: &Path,

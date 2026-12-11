@@ -4,8 +4,7 @@ mod updater;
 use serde::Serialize;
 use st_core::{
     self, config_path, load_or_create_config, resolve_project_files, save_json,
-    save_timeline_merged, tracker_dir, video_stem, Clip, ClipsFile, Config, FlagDef, FlagSetFile,
-    Timeline,
+    save_timeline_merged, video_stem, Clip, ClipsFile, Config, FlagDef, FlagSetFile, Timeline,
 };
 use st_export::{clip_output_name, render_queue, unique_output_path, RenderJob, RenderProgress};
 use std::collections::HashSet;
@@ -197,16 +196,7 @@ async fn probe_duration(ffprobe: &Path, media: &Path) -> Result<f64, String> {
 }
 
 fn transcript_for(timeline: &str) -> PathBuf {
-    let timeline_path = PathBuf::from(timeline);
-    let dir = timeline_path
-        .parent()
-        .map(Path::to_path_buf)
-        .unwrap_or_else(|| PathBuf::from("."));
-    let stem = timeline_path
-        .file_stem()
-        .map(|s| s.to_string_lossy().into_owned())
-        .unwrap_or_default();
-    st_core::transcript_path(&dir, &stem)
+    st_core::transcript_path_for_timeline(Path::new(timeline))
 }
 
 #[tauri::command]
@@ -614,41 +604,20 @@ fn load_project(path: String) -> Result<ProjectDto, String> {
         .map(|e| e.eq_ignore_ascii_case("json"))
         .unwrap_or(false);
     if is_json {
-        let timeline = st_core::load_timeline(&p).map_err(err)?;
-        let clips_path = p
-            .parent()
-            .unwrap_or_else(|| Path::new("."))
-            .join(format!("{}.clips.json", video_stem(&p)));
-        let clips = st_core::load_clips(&clips_path).map_err(err)?;
-        let video_path = timeline
-            .as_ref()
-            .and_then(|tl| tl.source.video_file.clone())
-            .and_then(|name| {
-                let candidate = p.parent()?.join(&name);
-                candidate
-                    .exists()
-                    .then(|| candidate.to_string_lossy().into_owned())
-            });
-        return Ok(ProjectDto {
-            known_marker_ids: timeline
-                .as_ref()
-                .map(|tl| tl.markers.iter().map(|m| m.id).collect())
-                .unwrap_or_default(),
-            video_path,
-            timeline_path: p.to_string_lossy().into_owned(),
-            timeline,
-            clips_path: clips_path.to_string_lossy().into_owned(),
-            clips,
-        });
+        return load_json_project(&p);
     }
-    let files = resolve_project_files(&p);
-    let timeline_path = files.timeline.unwrap_or_else(|| default_timeline_path(&p));
-    let clips_path = files.clips.unwrap_or_else(|| {
-        timeline_path
-            .parent()
-            .unwrap_or_else(|| Path::new("."))
-            .join(format!("{}.clips.json", video_stem(&p)))
-    });
+    load_video_project(&p)
+}
+fn load_video_project(video: &Path) -> Result<ProjectDto, String> {
+    let files = resolve_project_files(video).map_err(err)?;
+    let timeline_path = files
+        .timeline
+        .clone()
+        .unwrap_or_else(|| st_core::timeline_path(&files.dir));
+    let clips_path = files
+        .clips
+        .clone()
+        .unwrap_or_else(|| st_core::clips_path(&files.dir));
     let timeline = st_core::load_timeline(&timeline_path).map_err(err)?;
     let clips = st_core::load_clips(&clips_path).map_err(err)?;
     Ok(ProjectDto {
@@ -656,23 +625,64 @@ fn load_project(path: String) -> Result<ProjectDto, String> {
             .as_ref()
             .map(|tl| tl.markers.iter().map(|m| m.id).collect())
             .unwrap_or_default(),
-        video_path: Some(p.to_string_lossy().into_owned()),
+        video_path: Some(video.to_string_lossy().into_owned()),
         timeline_path: timeline_path.to_string_lossy().into_owned(),
         timeline,
         clips_path: clips_path.to_string_lossy().into_owned(),
         clips,
     })
 }
-fn default_timeline_path(video: &Path) -> PathBuf {
-    let name = format!("{}.json", video_stem(video));
-    if let Some(parent) = video.parent() {
-        if !parent.as_os_str().is_empty() {
-            return parent.join(name);
+fn load_json_project(p: &Path) -> Result<ProjectDto, String> {
+    let timeline = st_core::load_timeline(p).map_err(err)?;
+    let dir = p
+        .parent()
+        .map(Path::to_path_buf)
+        .unwrap_or_else(|| PathBuf::from("."));
+    let is_project = p
+        .file_name()
+        .map(|name| name == st_core::TIMELINE_FILE)
+        .unwrap_or(false)
+        || st_core::manifest_path(&dir).exists();
+    let video_name = st_core::load_manifest(&dir)
+        .map_err(err)?
+        .map(|manifest| manifest.video_file)
+        .filter(|name| !name.is_empty())
+        .or_else(|| {
+            timeline
+                .as_ref()
+                .and_then(|tl| tl.source.video_file.clone())
+        });
+    let video_path = video_name.and_then(|name| {
+        let mut candidates = vec![dir.join(&name)];
+        if let Some(parent) = dir.parent() {
+            candidates.push(parent.join(&name));
         }
+        candidates.into_iter().find(|candidate| candidate.exists())
+    });
+    if let Some(video) = video_path {
+        return load_video_project(&video);
     }
-    tracker_dir()
-        .unwrap_or_else(|_| PathBuf::from("."))
-        .join(name)
+    let clips_path = if is_project {
+        st_core::clips_path(&dir)
+    } else {
+        let stem = p
+            .file_stem()
+            .map(|s| s.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        dir.join(format!("{stem}.clips.json"))
+    };
+    let clips = st_core::load_clips(&clips_path).map_err(err)?;
+    Ok(ProjectDto {
+        known_marker_ids: timeline
+            .as_ref()
+            .map(|tl| tl.markers.iter().map(|m| m.id).collect())
+            .unwrap_or_default(),
+        video_path: None,
+        timeline_path: p.to_string_lossy().into_owned(),
+        timeline,
+        clips_path: clips_path.to_string_lossy().into_owned(),
+        clips,
+    })
 }
 #[tauri::command]
 fn save_timeline_file(
@@ -731,8 +741,7 @@ async fn render_clips_inner(
     let settings = state.config.lock().unwrap().export.clone();
     let stem = video_stem(&input);
     let subtitles = if settings.subtitles.enabled {
-        let dir = input.parent().unwrap_or_else(|| Path::new("."));
-        st_core::load_transcript(&st_core::transcript_path(dir, &stem))
+        st_core::load_transcript(&st_core::transcript_path(&st_core::project_dir(&input)))
             .map_err(err)?
             .map(|file| file.segments)
             .unwrap_or_default()
@@ -1213,11 +1222,7 @@ fn transcript_delete(timeline: String) -> Result<(), String> {
 #[tauri::command]
 fn highlights_delete(video: String, start: f64) -> Result<(), String> {
     let video_path = PathBuf::from(&video);
-    let dir = video_path
-        .parent()
-        .ok_or_else(|| format!("bad video path: {video}"))?;
-    let stem = st_core::video_stem(&video_path);
-    let path = st_core::highlights_path(dir, &stem);
+    let path = st_core::highlights_path(&st_core::project_dir(&video_path));
     let mut file = st_core::load_highlights(&path)
         .map_err(err)?
         .ok_or_else(|| "no highlights".to_string())?;
@@ -1227,11 +1232,7 @@ fn highlights_delete(video: String, start: f64) -> Result<(), String> {
 #[tauri::command]
 fn highlights_move(video: String, start: f64, delta: f64) -> Result<(), String> {
     let video_path = PathBuf::from(&video);
-    let dir = video_path
-        .parent()
-        .ok_or_else(|| format!("bad video path: {video}"))?;
-    let stem = st_core::video_stem(&video_path);
-    let path = st_core::highlights_path(dir, &stem);
+    let path = st_core::highlights_path(&st_core::project_dir(&video_path));
     let mut file = st_core::load_highlights(&path)
         .map_err(err)?
         .ok_or_else(|| "no highlights".to_string())?;
@@ -1246,18 +1247,16 @@ fn highlights_move(video: String, start: f64, delta: f64) -> Result<(), String> 
 #[tauri::command]
 fn load_highlights(video: String) -> Result<HighlightsDto, String> {
     let video_path = PathBuf::from(&video);
-    let dir = video_path
-        .parent()
-        .ok_or_else(|| format!("bad video path: {video}"))?;
-    let stem = st_core::video_stem(&video_path);
     Ok(
-        st_core::load_highlights(&st_core::highlights_path(dir, &stem))
-            .map_err(err)?
-            .map(HighlightsDto::from)
-            .unwrap_or(HighlightsDto {
-                ai_used: false,
-                items: Vec::new(),
-            }),
+        st_core::load_highlights(&st_core::highlights_path(&st_core::project_dir(
+            &video_path,
+        )))
+        .map_err(err)?
+        .map(HighlightsDto::from)
+        .unwrap_or(HighlightsDto {
+            ai_used: false,
+            items: Vec::new(),
+        }),
     )
 }
 #[tauri::command]
@@ -1391,11 +1390,11 @@ async fn highlights_generate(
         kept = rejected.into_iter().take(3).collect();
     }
     let file = st_core::HighlightsFile::new(kept, ai_used);
-    let dir = video_path
-        .parent()
-        .ok_or_else(|| format!("bad video path: {video}"))?;
-    let stem = st_core::video_stem(&video_path);
-    st_core::save_highlights(&st_core::highlights_path(dir, &stem), &file).map_err(err)?;
+    st_core::save_highlights(
+        &st_core::highlights_path(&st_core::project_dir(&video_path)),
+        &file,
+    )
+    .map_err(err)?;
     emit_highlight_progress(&app, "done", total, total);
     Ok(HighlightsDto::from(file))
 }

@@ -31,10 +31,12 @@ One application, two modes, running simultaneously:
 
 ### Recording session
 
-- **Recording starts** → determine the output file stem → open/create
-  `<stem>.json` **in the video file folder** (if the folder is unknown — in
-  `~/Documents/leet-video/`), fill in `source`. The file name comes in the
-  `RecordStateChanged.outputPath` event.
+- **Recording starts** → determine the output file stem → open/create the
+  project timeline `<stem>/timeline.json` next to the video (the project
+  folder `<stem>/` with `project.json` is created on the way). If the video
+  file name is not known yet — a provisional `rec-<timestamp>.json` in
+  `~/Documents/leet-video/`, finalized into the project on stop (see Edge
+  cases). The file name comes in the `RecordStateChanged.outputPath` event.
 - **Flag hotkey** → request `GetRecordStatus` → `t = outputDuration / 1000`
   (active recording time, pauses already excluded, request precision ≪ 0.1 s)
   → atomically append the marker.
@@ -90,7 +92,7 @@ One application, two modes, running simultaneously:
 ### APM (action recording)
 
 User actions (keyboard, mouse) are written into the same timeline file
-(`<stem>.json` → `apm[]`, format — schema.md → "APM sample").
+(`<stem>/timeline.json` → `apm[]`, format — schema.md → "APM sample").
 
 - **Input capture** (`st-hotkeys::apm`) — keyboard and mouse polling every
   20 ms, only key/button press edges count (holding/repeat does not).
@@ -125,7 +127,7 @@ User actions (keyboard, mouse) are written into the same timeline file
 ### Microphone activity
 
 Microphone activity (audio level) is written into the same timeline file
-(`<stem>.json` → `mic[]`, format — schema.md → "Microphone sample").
+(`<stem>/timeline.json` → `mic[]`, format — schema.md → "Microphone sample").
 
 - **Toggle** (`config.mic.enabled`): when **off the microphone is not opened
   at all** — the app never listens. On — the app listens to the selected
@@ -227,12 +229,12 @@ the browser.
 A separate **Video Dynamic** block appears when a video is opened (right
 panel). It runs the visual dynamics analysis of the video:
 
-1. **Frame sampling.** A working file `<stem>.vdyn` is created next to the
-   video (format — schema.md → section 5): sampled frame timestamps and
-   grayscale matrices (wide side 8..=128 px) — every Nth frame by default, or
-   keyframes only. Frames are decoded, scaled and converted to grayscale in a
-   single streaming pass with no intermediate files. The video itself is never
-   modified.
+1. **Frame sampling.** A working file `<stem>/dynamics.vdyn` is created in
+   the project folder next to the video (format — schema.md → section 5):
+   sampled frame timestamps and grayscale matrices (wide side 8..=128 px) —
+   every Nth frame by default, or keyframes only. Frames are decoded, scaled
+   and converted to grayscale in a single streaming pass with no intermediate
+   files. The video itself is never modified.
 2. **Matrix comparison.** Neighboring keyframe matrices are compared (mean
    absolute pixel difference, 0..=1). No visual change → 0, small change →
    small value, scene cut → large value.
@@ -262,7 +264,7 @@ The **Highlights** tab (right sidebar) finds the best moments of an opened
 video automatically:
 
 1. **Signal candidates** (always): sustained activity windows (±12 s) ranked
-   across three channels — video dynamics from `<stem>.vdyn`, input intensity
+   across three channels — video dynamics from `<stem>/dynamics.vdyn`, input intensity
    (APM) from the tracker timeline and speech density/exclamation cues from the
    transcript (when it exists) — plus user markers, which always get a window.
    Candidates are spaced apart and their number scales with the video length
@@ -277,7 +279,7 @@ video automatically:
    three are kept. Failures degrade to signal ranking — the run never fails
    because of AI.
 
-The result is saved to `<stem>.highlights.json` (schema.md → section 6).
+The result is saved to `<stem>/highlights.json` (schema.md → section 6).
 Click a highlight row to seek and set In/Out; the flag button adds a marker at
 the segment start. Highlight spans are drawn on the timeline over the heatmap.
 The entry under the playhead is highlighted in the list.
@@ -289,11 +291,17 @@ cancelled.
 
 1. The user opens a video file (dialog, `rfd`). The video starts playing;
    media errors go to the log (`[ui-error]`) and are shown in the UI.
-2. The app looks for `<stem>.clips.json` and `<stem>.json` nearby (the video
-   folder first, then `~/Documents/leet-video/`). Found — open, not found
-   — an empty project.
-3. Manual JSON open: if a timeline file is selected, the video is looked up by
-   `source.video_file` next to it.
+2. The app creates or opens the project folder `<stem>/` next to the video
+   (schema.md → "Project"). On first open the folder is created with
+   `project.json` and legacy side-by-side files (`<stem>.json`,
+   `<stem>.clips.json`, `<stem>.transcript.json`, `<stem>.highlights.json`,
+   `<stem>.vdyn` from the video folder or `~/Documents/leet-video/`) are
+   migrated into it; an existing project is opened as-is. Not found — an
+   empty project.
+3. Manual JSON open: if a timeline file is selected, the video is looked up
+   by the manifest `video_file` or `source.video_file` next to it (or one
+   level up); when found, the same project flow runs and legacy files
+   migrate.
 
 ### Timeline
 
@@ -371,7 +379,7 @@ cancelled.
 - The render report contains "Open folder" with the result (on Windows the
   folder opens with the file selected).
 - **Auto-subtitles** (Settings → Video): with "burn subtitles from transcript"
-  on, the spoken phrases from `<stem>.transcript.json` are burned into the
+  on, the spoken phrases from `<stem>/transcript.json` are burned into the
   rendered clips as captions — per clip, with the phrase times shifted to the
   clip start. Caption size (2–20% of the frame height) and position
   (bottom/top) are set in the same place. fast_copy cannot burn subtitles —
@@ -396,15 +404,15 @@ concrete ✓/✗ marks are colored** — green ✓ and red ✗; labels stay neut
 | Situation | Behavior |
 |---|---|
 | OBS restarted during a recording | reconnect; a new recording = a new session; the capture engines (hotkeys, APM, microphone) survive the disconnect, samples from the gap are dropped |
-| App restarted in the middle of a recording | bind to the running recording: file name unknown → provisional stem `rec-<timestamp>.json` in the recording folder (`GetRecordDirectory`); on stop the file is renamed to the real stem, `source.video_file` is filled, markers are merged with the existing file by id |
-| Recording file renamed manually | the timeline is not found — an empty project opens; the JSON is not deleted |
-| Video opened without JSON | empty timeline; markers are added manually; saving creates `<stem>.json` |
-| JSON without video | opened by `source.video_file`; if the file is missing — markers only |
+| App restarted in the middle of a recording | bind to the running recording: file name unknown → provisional stem `rec-<timestamp>.json` in the recording folder (`GetRecordDirectory`); on stop the data moves into the project `<stem>/timeline.json`, `source.video_file` is filled, markers are merged with the existing file by id |
+| Recording file renamed manually | the timeline is not found — an empty project opens; the project folder is not deleted |
+| Video opened without JSON | empty timeline; markers are added manually; saving creates `<stem>/timeline.json` |
+| JSON without video | opened by the manifest `video_file` or `source.video_file`; if the file is missing — markers only |
 | Hotkey pressed with no active recording | the marker is not saved (nowhere to put it), the UI does not crash |
 | APM action outside a recording/stream or during a pause | not written |
 | Microphone level outside a recording/stream or during a pause | not written (the microphone itself keeps running and the meter keeps working) |
 | Selected microphone disappeared (unplugged) | capture stops silently, no samples are written; choosing another device or re-enabling the toggle restarts it |
-| The video file changed after processing | the `.vdyn` cache is stale (size/mtime mismatch) — the block shows "Not processed", the next run rebuilds it |
+| The video file changed after processing | the `dynamics.vdyn` cache is stale (size/mtime mismatch) — the block shows "Not processed", the next run rebuilds it |
 | Video Dynamic cancelled | decoding stops, no working file is written, the block shows "Cancelled" |
 | Remux (mkv→mp4) | matched by stem — no collisions |
 | Edit conflicts (tracker + editor) | atomic writes via rename; the tracker only appends markers and APM samples, the editor rewrites the whole file — on save the editor re-reads the file and merges markers (by `id`) and APM samples (by `t`) added by the tracker |
@@ -456,7 +464,7 @@ Flow: Transcribe (editor → Transcript) extracts session audio with FFmpeg
 silences divide phrases (phrase pause, `stt.pause_secs`, default 1.2 s;
 phrases run about 5 s–1 min, continuous speech is capped at 60 s) — and
 sends every phrase as one recognition request to the transcription model,
-writing `<stem>.transcript.json` next to the timeline after every phrase
+writing `<stem>/transcript.json` next to the timeline after every phrase
 (schema.md → section 4), so the transcript fills phrase by phrase during the
 run and the app stays responsive. Stop ends the run and keeps the processed
 phrases; after a stop or a failure with saved progress the tab offers Start

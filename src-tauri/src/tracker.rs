@@ -565,18 +565,14 @@ async fn handle_obs_event(
 fn begin_recording(app: &AppHandle, video_path: &str) -> Session {
     let video = PathBuf::from(video_path);
     let stem = video_stem(&video);
-    let cfg = app.state::<AppState>().config.lock().unwrap().clone();
-    let dir = match st_core::session_json_dir(
-        &cfg.data,
-        video.parent().filter(|p| !p.as_os_str().is_empty()),
-    ) {
+    let dir = match st_core::ensure_project_dir(&video) {
         Ok(d) => d,
         Err(e) => {
             update_status(app, |s| s.error = Some(e.to_string()));
             return Session::None;
         }
     };
-    let path = dir.join(format!("{stem}.json"));
+    let path = st_core::timeline_path(&dir);
     if let Err(e) = ensure_timeline(
         &path,
         Some(
@@ -639,13 +635,9 @@ fn finalize_provisional(app: &AppHandle, timeline_path: &Path, video_path: Optio
     };
     let video = PathBuf::from(video_path);
     let real_stem = video_stem(&video);
-    let cfg = app.state::<AppState>().config.lock().unwrap().clone();
-    let target = st_core::session_json_dir(
-        &cfg.data,
-        video.parent().filter(|p| !p.as_os_str().is_empty()),
-    )
-    .map(|d| d.join(format!("{real_stem}.json")))
-    .unwrap_or_else(|_| timeline_path.to_path_buf());
+    let target = st_core::ensure_project_dir(&video)
+        .map(|dir| st_core::timeline_path(&dir))
+        .unwrap_or_else(|_| timeline_path.to_path_buf());
     let Ok(Some(mut tl)) = st_core::load_timeline(timeline_path) else {
         return;
     };
