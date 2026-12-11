@@ -42,10 +42,10 @@ Stream Tracker connects to OBS Studio and builds a timeline of your stream or re
 
 ## 🔮 Plans
 
-What's cooking for the next versions:
+**Mission: make the easiest and most powerful free AI video editor tool for
+content creators.**
 
-- **🧠 AI Highlight Detection** — Neural networks will automatically find and highlight the best moments straight from the footage. The analysis runs in layers: first the existing signal sources — APM, microphone, and video dynamics — narrow down the candidates, then the original frames are analyzed on top of them to decide what genuinely is an action/highlight moment.
-- **📝 AI Text Timeline** — Speech recognition builds a full text timeline of your stream, so you can **edit and crop clips by text**: select a phrase — get the clip. Local processing by default — modern speech models run comfortably even on CPU, so your audio never has to leave your machine.
+What's next is planned on the [project board](https://github.com/users/diviatrix/projects/3) — the Backlog column is the roadmap.
 
 ## Installation
 
