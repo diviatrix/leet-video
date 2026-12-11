@@ -2,25 +2,42 @@ import { useState, type ReactNode } from "react";
 import Tabs from "./Tabs";
 import type { TFn } from "./i18n";
 
-type TabId = "markers" | "dynamics" | "tracks" | "transcript" | "highlights" | "export";
+type TabId =
+  | "markers"
+  | "dynamics"
+  | "tracks"
+  | "library"
+  | "transcript"
+  | "highlights"
+  | "export";
 
 interface Props {
   t: TFn;
   markers: ReactNode;
   dynamics: ReactNode;
   tracks: ReactNode;
+  library: ReactNode;
   transcript: ReactNode;
   highlights: ReactNode;
   exporter: ReactNode;
 }
 
-const TABS: TabId[] = ["markers", "dynamics", "tracks", "transcript", "highlights", "export"];
+const TABS: TabId[] = [
+  "markers",
+  "dynamics",
+  "tracks",
+  "library",
+  "transcript",
+  "highlights",
+  "export",
+];
 
 export default function SidebarTabs({
   t,
   markers,
   dynamics,
   tracks,
+  library,
   transcript,
   highlights,
   exporter,
@@ -39,6 +56,7 @@ export default function SidebarTabs({
         {tab === "markers" && markers}
         {tab === "dynamics" && dynamics}
         {tab === "tracks" && tracks}
+        {tab === "library" && library}
         {tab === "transcript" && transcript}
         {tab === "highlights" && highlights}
         {tab === "export" && exporter}

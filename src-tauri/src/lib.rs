@@ -1084,6 +1084,19 @@ async fn export_project(project_dir: String, video_path: String) -> Result<Optio
                 .map_err(err)?;
         }
     }
+    let assets = st_core::assets_dir(&dir);
+    if assets.is_dir() {
+        for entry in std::fs::read_dir(&assets).map_err(err)? {
+            let entry = entry.map_err(err)?;
+            if !entry.file_type().map_err(err)?.is_file() {
+                continue;
+            }
+            let name = entry.file_name().to_string_lossy().into_owned();
+            builder
+                .append_path_with_name(entry.path(), format!("{stem_name}/assets/{name}"))
+                .map_err(err)?;
+        }
+    }
     if let Some(mut tracks) = tracks {
         for track in &mut tracks.tracks {
             if !track.file.trim().is_empty() {
@@ -1949,6 +1962,20 @@ async fn track_cancel(state: State<'_, AppState>) -> Result<(), String> {
     Ok(())
 }
 #[tauri::command]
+fn library_list(project_dir: String) -> Result<Vec<st_core::AssetItem>, String> {
+    st_core::list_assets(Path::new(&project_dir)).map_err(err)
+}
+#[tauri::command]
+fn library_import(project_dir: String, src: String) -> Result<Vec<st_core::AssetItem>, String> {
+    st_core::import_asset(Path::new(&project_dir), Path::new(&src)).map_err(err)?;
+    st_core::list_assets(Path::new(&project_dir)).map_err(err)
+}
+#[tauri::command]
+fn library_delete(project_dir: String, name: String) -> Result<Vec<st_core::AssetItem>, String> {
+    st_core::delete_asset(Path::new(&project_dir), &name).map_err(err)?;
+    st_core::list_assets(Path::new(&project_dir)).map_err(err)
+}
+#[tauri::command]
 async fn track_process(
     app: AppHandle,
     state: State<'_, AppState>,
@@ -2173,6 +2200,9 @@ pub fn run() {
                 render_full_video,
                 export_project,
                 import_project,
+                library_list,
+                library_import,
+                library_delete,
                 cancel_render,
                 get_startup_path,
                 log_error,

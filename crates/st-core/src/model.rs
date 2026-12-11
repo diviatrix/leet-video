@@ -27,6 +27,20 @@ pub struct FlagDef {
     pub hotkey: String,
 }
 pub const FLAG_SET_VERSION: u32 = 1;
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum AssetKind {
+    Image,
+    Audio,
+    Video,
+    Other,
+}
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AssetItem {
+    pub name: String,
+    pub kind: AssetKind,
+    pub size: u64,
+}
 pub const DEFAULT_FLAG_SET_JSON: &str = include_str!("../default-flags.json");
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct FlagSetFile {

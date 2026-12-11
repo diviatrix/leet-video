@@ -7,6 +7,7 @@ import TranscriptPanel from "./TranscriptPanel";
 import HighlightsPanel from "./HighlightsPanel";
 import MarkerList from "./MarkerList";
 import ClipQueue from "./ClipQueue";
+import LibraryPanel from "./LibraryPanel";
 import Settings from "./Settings";
 import FfmpegPrompt from "./FfmpegPrompt";
 import RecordPrompt from "./RecordPrompt";
@@ -1134,6 +1135,13 @@ export default function App() {
               ) : (
                 <div className="dim pad">{t("sidebar.open_video")}</div>
               )
+            }
+            library={
+              <LibraryPanel
+                t={t}
+                projectDir={project?.project_dir ?? null}
+                onNotice={setNotice}
+              />
             }
             transcript={
               project ? (

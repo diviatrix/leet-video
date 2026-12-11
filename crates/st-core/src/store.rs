@@ -29,6 +29,10 @@ pub enum StoreError {
         #[source]
         source: serde_json::Error,
     },
+    #[error("invalid asset name: {0}")]
+    BadAssetName(String),
+    #[error("asset not found: {0}")]
+    AssetNotFound(String),
 }
 type Result<T> = std::result::Result<T, StoreError>;
 fn io_err(path: &Path, source: std::io::Error) -> StoreError {
@@ -302,6 +306,101 @@ pub fn save_timeline_merged(
 pub fn load_clips(path: &Path) -> Result<Option<ClipsFile>> {
     load_json::<ClipsFile>(path)
 }
+pub fn assets_dir(dir: &Path) -> PathBuf {
+    dir.join("assets")
+}
+pub fn asset_kind(name: &str) -> crate::model::AssetKind {
+    let ext = Path::new(name)
+        .extension()
+        .map(|e| e.to_string_lossy().to_lowercase())
+        .unwrap_or_default();
+    match ext.as_str() {
+        "png" | "jpg" | "jpeg" | "webp" | "gif" | "bmp" => crate::model::AssetKind::Image,
+        "mp3" | "wav" | "flac" | "ogg" | "m4a" | "aac" | "opus" => crate::model::AssetKind::Audio,
+        "mp4" | "mkv" | "mov" | "webm" | "avi" | "m4v" | "flv" => crate::model::AssetKind::Video,
+        _ => crate::model::AssetKind::Other,
+    }
+}
+pub fn list_assets(dir: &Path) -> Result<Vec<crate::model::AssetItem>> {
+    let assets = assets_dir(dir);
+    if !assets.exists() {
+        return Ok(Vec::new());
+    }
+    let mut out = Vec::new();
+    for entry in fs::read_dir(&assets).map_err(|e| io_err(&assets, e))? {
+        let entry = entry.map_err(|e| io_err(&assets, e))?;
+        let file_type = entry.file_type().map_err(|e| io_err(&assets, e))?;
+        if !file_type.is_file() {
+            continue;
+        }
+        let name = entry.file_name().to_string_lossy().into_owned();
+        let size = entry.metadata().map_err(|e| io_err(&assets, e))?.len();
+        out.push(crate::model::AssetItem {
+            kind: asset_kind(&name),
+            name,
+            size,
+        });
+    }
+    out.sort_by(|a, b| a.name.cmp(&b.name));
+    Ok(out)
+}
+fn asset_dest_name(assets: &Path, name: &str) -> String {
+    let base = Path::new(name)
+        .file_name()
+        .map(|s| s.to_string_lossy().into_owned())
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| "asset".into());
+    if !assets.join(&base).exists() {
+        return base;
+    }
+    let stem_part = Path::new(&base)
+        .file_stem()
+        .map(|s| s.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "asset".into());
+    let ext = Path::new(&base)
+        .extension()
+        .map(|e| format!(".{}", e.to_string_lossy()))
+        .unwrap_or_default();
+    (2..)
+        .map(|i| format!("{stem_part}_{i}{ext}"))
+        .find(|candidate| !assets.join(candidate).exists())
+        .unwrap_or(base)
+}
+pub fn import_asset(dir: &Path, src: &Path) -> Result<crate::model::AssetItem> {
+    if !src.is_file() {
+        return Err(StoreError::BadAssetName(src.to_string_lossy().into_owned()));
+    }
+    let assets = assets_dir(dir);
+    fs::create_dir_all(&assets).map_err(|e| io_err(&assets, e))?;
+    let src_name = src
+        .file_name()
+        .map(|s| s.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let name = asset_dest_name(&assets, &src_name);
+    let dest = assets.join(&name);
+    fs::copy(src, &dest).map_err(|e| io_err(&dest, e))?;
+    let size = fs::metadata(&dest).map_err(|e| io_err(&dest, e))?.len();
+    Ok(crate::model::AssetItem {
+        kind: asset_kind(&name),
+        name,
+        size,
+    })
+}
+pub fn delete_asset(dir: &Path, name: &str) -> Result<()> {
+    let base = Path::new(name)
+        .file_name()
+        .map(|s| s.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    if base != name || name.contains("..") {
+        return Err(StoreError::BadAssetName(name.to_string()));
+    }
+    let path = assets_dir(dir).join(&base);
+    if !path.is_file() {
+        return Err(StoreError::AssetNotFound(name.to_string()));
+    }
+    fs::remove_file(&path).map_err(|e| io_err(&path, e))?;
+    Ok(())
+}
 pub fn save_clips(path: &Path, clips: &ClipsFile) -> Result<()> {
     save_json(path, clips)
 }
@@ -319,6 +418,36 @@ mod tests {
             stream_started_at: None,
             recording_started_at: None,
         }
+    }
+    #[test]
+    fn assets_import_list_delete() {
+        let dir = tempfile::tempdir().unwrap();
+        let project = dir.path().join("v");
+        fs::create_dir_all(&project).unwrap();
+        let src = dir.path().join("logo.png");
+        fs::write(&src, b"img").unwrap();
+        let item = import_asset(&project, &src).unwrap();
+        assert_eq!(item.name, "logo.png");
+        assert_eq!(item.kind, crate::model::AssetKind::Image);
+        assert_eq!(item.size, 3);
+        let dup = import_asset(&project, &src).unwrap();
+        assert_eq!(dup.name, "logo_2.png");
+        let list = list_assets(&project).unwrap();
+        assert_eq!(list.len(), 2);
+        assert_eq!(list[0].name, "logo.png");
+        assert!(delete_asset(&project, "../logo.png").is_err());
+        delete_asset(&project, "logo.png").unwrap();
+        assert!(delete_asset(&project, "logo.png").is_err());
+        let list = list_assets(&project).unwrap();
+        assert_eq!(list.len(), 1);
+        assert_eq!(list[0].name, "logo_2.png");
+    }
+    #[test]
+    fn asset_kind_by_extension() {
+        assert_eq!(asset_kind("a.GIF"), crate::model::AssetKind::Image);
+        assert_eq!(asset_kind("b.flac"), crate::model::AssetKind::Audio);
+        assert_eq!(asset_kind("c.mkv"), crate::model::AssetKind::Video);
+        assert_eq!(asset_kind("d.txt"), crate::model::AssetKind::Other);
     }
     #[test]
     fn atomic_write_creates_and_replaces() {

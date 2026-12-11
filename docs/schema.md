@@ -302,6 +302,7 @@ project on stop (or on start, when the video file name is already known).
 | `project.json` | the manifest (above) |
 | `timeline.json` | section 2 (legacy name `<stem>.json`) |
 | `clips.json` | section 3 (legacy name `<stem>.clips.json`) |
+| `assets/` | section 8 (imported library media) |
 | `transcript.json` | section 4 (legacy name `<stem>.transcript.json`) |
 | `dynamics.vdyn` | section 5 (legacy name `<stem>.vdyn`) |
 | `tracks.json` | section 7 (created on first open) |
@@ -685,3 +686,14 @@ the catalog entry:
 A model counts as downloaded only when **all** files of its catalog entry are
 present. Downloads go through the shared downloader (`.part` + rename,
 retries); the catalog stores file names, sizes and HTTPS URLs per entry.
+
+## 8. Assets — `<stem>/assets/`
+
+Imported media files for the library (images, audio, video). No metadata
+file: the folder is the library; a file kind is derived from its extension
+(`image`: png/jpg/jpeg/webp/gif/bmp, `audio`: mp3/wav/flac/ogg/m4a/aac/opus,
+`video`: mp4/mkv/mov/webm/avi/m4v/flv, everything else — `other`). Import
+copies the source into the folder (a name collision gets the suffix `_2`,
+`_3`, …). The whole folder is included in the portable project archive as
+`<stem>/assets/`. References to assets from other project files are relative
+paths like `assets/<name>`.

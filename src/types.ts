@@ -14,6 +14,12 @@ export interface FlagSetFile {
   flags: FlagDef[];
 }
 export type SubtitlePosition = "bottom" | "top";
+export type AssetKind = "image" | "audio" | "video" | "other";
+export interface AssetItem {
+  name: string;
+  kind: AssetKind;
+  size: number;
+}
 export interface SubtitleConfig {
   enabled: boolean;
   size: number;

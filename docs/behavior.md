@@ -293,6 +293,16 @@ The label above the list shows whether the ranking is AI-verified or
 signal-only. Long runs show staged progress (signals / AI review) and can be
 cancelled.
 
+### Library
+
+The **Library** tab (right sidebar) manages the project media assets
+(schema.md → section 8): import copies images, audio or video into
+`<stem>/assets/`, the list shows kind, name and size with per-row delete.
+Rows are draggable (drag & drop onto the timeline is filled in by the
+overlays and sounds features). Importing the same file again creates a
+copy with a numeric suffix; nothing outside the assets folder can be
+deleted.
+
 ### Tracks
 
 The **Tracks** tab (right sidebar) manages the timeline layers (schema.md →
