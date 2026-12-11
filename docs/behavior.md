@@ -40,7 +40,8 @@ One application, two modes, running simultaneously:
   → atomically append the marker.
 - **Pause/resume** — nothing is written; timestamps are already based on active
   time.
-- **Recording stops** → the session closes, the file is finalized.
+- **Recording stops** → the session closes, the file is finalized and the app
+  offers to open the finished video.
 - **`RecordFileChanged`** (recording restart or remux) → a new session with a
   new stem.
 - Starting again with the same file name → the file is extended (markers are

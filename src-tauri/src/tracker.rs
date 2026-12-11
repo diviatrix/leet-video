@@ -36,10 +36,21 @@ pub struct TrackerStatus {
 struct TimelineUpdated {
     stem: String,
 }
+#[derive(Debug, Clone, Serialize)]
+struct RecordFinished {
+    video: String,
+}
 enum Session {
     None,
-    Recording { path: PathBuf, provisional: bool },
-    Stream { path: PathBuf, started: Instant },
+    Recording {
+        path: PathBuf,
+        video: Option<PathBuf>,
+        provisional: bool,
+    },
+    Stream {
+        path: PathBuf,
+        started: Instant,
+    },
 }
 enum SessionEnd {
     Restart,
@@ -501,12 +512,29 @@ async fn handle_obs_event(
             begin_recording(app, &path)
         }
         ObsEvent::RecordStopped { path } => {
+            let session_video = match &current {
+                Session::Recording { video, .. } => video.clone(),
+                _ => None,
+            };
             if let Session::Recording {
                 path: timeline_path,
                 provisional: true,
+                ..
             } = &current
             {
                 finalize_provisional(app, timeline_path, path.as_deref());
+            }
+            let video = path
+                .filter(|p| !p.trim().is_empty())
+                .map(PathBuf::from)
+                .or(session_video);
+            if let Some(video) = video {
+                let _ = app.emit(
+                    "record-finished",
+                    RecordFinished {
+                        video: video.to_string_lossy().into_owned(),
+                    },
+                );
             }
             update_status(app, |s| {
                 s.recording = false;
@@ -569,6 +597,7 @@ fn begin_recording(app: &AppHandle, video_path: &str) -> Session {
     let _ = app.emit("timeline-updated", TimelineUpdated { stem: stem.clone() });
     Session::Recording {
         path,
+        video: Some(video),
         provisional: false,
     }
 }
@@ -600,6 +629,7 @@ async fn begin_provisional_recording(app: &AppHandle, client: &ObsClient) -> Ses
     let _ = app.emit("timeline-updated", TimelineUpdated { stem });
     Session::Recording {
         path,
+        video: None,
         provisional: true,
     }
 }

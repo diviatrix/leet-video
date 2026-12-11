@@ -247,6 +247,8 @@
   "prompt.download": "Yes — download",
   "prompt.decline": "No",
   "prompt.downloading": "Downloading FFmpeg…",
+  "prompt.record_title": "Recording finished",
+  "prompt.record_body": "Saved as {0}. Open it in the app?",
   "app.lock_on": "Markers are locked — dragging is disabled (click to unlock)",
   "app.lock_off": "Markers are unlocked — dragging is enabled (click to lock)",
   "apm.profile_custom": "custom",

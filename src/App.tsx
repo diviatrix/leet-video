@@ -9,6 +9,7 @@ import MarkerList from "./MarkerList";
 import ClipQueue from "./ClipQueue";
 import Settings from "./Settings";
 import FfmpegPrompt from "./FfmpegPrompt";
+import RecordPrompt from "./RecordPrompt";
 import VideoDynamic from "./VideoDynamic";
 import { makeT } from "./i18n";
 import { IconIn, IconOut, IconScissors } from "./icons";
@@ -110,6 +111,7 @@ export default function App() {
   const [dynError, setDynError] = useState<string | null>(null);
   const [dynCancelled, setDynCancelled] = useState(false);
   const [ffmpegPrompt, setFfmpegPrompt] = useState(false);
+  const [recordPrompt, setRecordPrompt] = useState<string | null>(null);
   const [updateInfo, setUpdateInfo] = useState<UpdateInfo | null>(null);
   const projectRef = useRef<ProjectDto | null>(null);
   projectRef.current = project;
@@ -194,6 +196,7 @@ export default function App() {
         }
       }),
       listen("app-hidden", () => videoRef.current?.pause()),
+      listen<{ video: string }>("record-finished", (e) => setRecordPrompt(e.payload.video)),
     ];
     return () => {
       unsubs.forEach((u) => u.then((un) => un()));
@@ -1080,6 +1083,18 @@ export default function App() {
           t={t}
           onDecline={declineFfmpegPrompt}
           onInstalled={ffmpegInstalled}
+        />
+      )}
+      {recordPrompt && (
+        <RecordPrompt
+          t={t}
+          video={recordPrompt}
+          onDismiss={() => setRecordPrompt(null)}
+          onOpen={() => {
+            const path = recordPrompt;
+            setRecordPrompt(null);
+            if (path) void openProject(path);
+          }}
         />
       )}
     </div>
