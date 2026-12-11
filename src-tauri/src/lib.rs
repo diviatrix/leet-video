@@ -56,10 +56,13 @@ fn get_config(state: State<AppState>) -> Config {
     state.config.lock().unwrap().clone()
 }
 #[tauri::command]
-fn save_config(state: State<AppState>, config: Config) -> Result<(), String> {
+fn save_config(state: State<AppState>, mut config: Config) -> Result<(), String> {
     let path = config_path().map_err(err)?;
+    let mut current = state.config.lock().unwrap();
+    config.update = current.update.clone();
     save_json(&path, &config).map_err(err)?;
-    *state.config.lock().unwrap() = config;
+    *current = config;
+    drop(current);
     let _ = state.restart_tx.send(());
     Ok(())
 }

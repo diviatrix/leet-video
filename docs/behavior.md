@@ -209,7 +209,8 @@ On startup the app checks GitHub Releases for a newer build of the configured
 channel. When one exists, a toast at the top of the editor offers the update;
 clicking it opens Settings → Help. The Help tab shows the current and the
 available versions, the update channel (**Release** — stable releases only,
-default; **Beta** — also pre-releases) and the **Update** button, which
+default; **Beta** — also pre-releases; the choice is applied immediately and is
+not part of the Settings save) and the **Update** button, which
 downloads and installs the matching artifact into the current installation
 automatically: AppImage — replaced in place and the app restarts; Windows —
 the NSIS installer runs (silent) and the app quits; deb/pacman — the package
@@ -270,6 +271,7 @@ video automatically:
 The result is saved to `<stem>.highlights.json` (schema.md → section 6).
 Click a highlight row to seek and set In/Out; the flag button adds a marker at
 the segment start. Highlight spans are drawn on the timeline over the heatmap.
+The entry under the playhead is highlighted in the list.
 The label above the list shows whether the ranking is AI-verified or
 signal-only. Long runs show staged progress (signals / AI review) and can be
 cancelled.
@@ -331,7 +333,8 @@ cancelled.
   from a marker (±N seconds around it). In/Out are clip boundaries, not a crop.
   Crop is set with the frame over the preview (in source pixels) or numeric
   fields in the queue.
-- The clip queue is a list with enable/disable, rename, delete. The right panel
+- The clip queue is a list with enable/disable, rename, delete; the row under
+  the playhead is highlighted. The right panel
   width (markers/queue) is adjusted by dragging its left edge and is
   remembered.
 - **"Render"** → `st-export` runs the queue through ffmpeg: frame-accurate
@@ -430,7 +433,8 @@ phrases; after a stop or a failure with saved progress the tab offers Start
 (from scratch) and Proceed (resume from the saved phrase).
 
 Editing by text: the transcript panel (right sidebar → Transcript) lists
-phrases with timestamps and a text filter. Clicking a phrase sets the in/out
+phrases with timestamps and a text filter; the phrase under the playhead is
+highlighted in the list. Clicking a phrase sets the in/out
 points to the phrase bounds and jumps the video to its start. The phrase box
 turns into an editor in place (Enter or blur saves, Escape cancels) and the
 rows are deletable; the whole transcript can be deleted (two-step confirm). Rows are multi-selectable; the selection can be added to

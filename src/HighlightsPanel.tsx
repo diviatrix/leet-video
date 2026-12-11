@@ -10,6 +10,7 @@ interface Props {
   t: TFn;
   timelinePath: string;
   videoPath: string;
+  currentTime: number;
   onPickPhrase: (start: number, end: number) => void;
   onAddMarker: (t: number) => void;
   onChanged: (items: HighlightItem[]) => void;
@@ -19,6 +20,7 @@ export default function HighlightsPanel({
   t,
   timelinePath,
   videoPath,
+  currentTime,
   onPickPhrase,
   onAddMarker,
   onChanged,
@@ -101,7 +103,12 @@ export default function HighlightsPanel({
           <div className="transcript-list">
             {items.map((h, i) => (
               <div className="hl-row" key={`${h.start}-${i}`}>
-                <button type="button" className="transcript-row" onClick={() => onPickPhrase(h.start, h.end)}>
+                <button
+                  type="button"
+                  className="transcript-row"
+                  data-current={(h.start <= currentTime && currentTime < h.end) || undefined}
+                  onClick={() => onPickPhrase(h.start, h.end)}
+                >
                   <span className="transcript-time">{fmtShort(h.start)}</span>
                   <span>{h.reason}</span>
                   <span className="dim">{Math.round(h.score * 100)}%</span>

@@ -939,6 +939,7 @@ export default function App() {
                   t={t}
                   timelinePath={project.timeline_path}
                   videoPath={project.video_path ?? null}
+                  currentTime={currentTime}
                   defaultLanguage={config.stt.language}
                   sttEngine={config.stt.engine}
                   defaultModel={config.stt.model}
@@ -983,6 +984,7 @@ export default function App() {
                   t={t}
                   timelinePath={project.timeline_path}
                   videoPath={project.video_path}
+                  currentTime={currentTime}
                   onPickPhrase={pickPhrase}
                   onAddMarker={(tt) => addMarker(tt, currentFlag)}
                   onChanged={setHighlights}
@@ -994,6 +996,7 @@ export default function App() {
             exporter={
               <ClipQueue
                 t={t}
+                currentTime={currentTime}
                 clips={clipsFile.clips}
                 rendering={rendering}
                 progress={renderProgress}

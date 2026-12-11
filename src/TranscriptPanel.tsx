@@ -18,6 +18,7 @@ interface Props {
   t: TFn;
   timelinePath: string;
   videoPath: string | null;
+  currentTime: number;
   defaultLanguage: string;
   sttEngine: string;
   defaultModel: string;
@@ -31,6 +32,7 @@ export default function TranscriptPanel({
   t,
   timelinePath,
   videoPath,
+  currentTime,
   defaultLanguage,
   sttEngine,
   defaultModel,
@@ -284,6 +286,7 @@ export default function TranscriptPanel({
                 key={`${s.start}-${i}`}
                 className="transcript-row"
                 data-selected={selected.has(s.start) || undefined}
+                data-current={(s.start <= currentTime && currentTime < s.end) || undefined}
               >
                 <input
                   type="checkbox"

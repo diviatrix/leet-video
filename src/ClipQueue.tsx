@@ -4,6 +4,7 @@ import type { Clip, RenderProgress, RenderReport } from "./types";
 import { fmtHms, parseHms } from "./time";
 interface Props {
   t: TFn;
+  currentTime: number;
   clips: Clip[];
   rendering: boolean;
   progress: RenderProgress | null;
@@ -54,7 +55,11 @@ export default function ClipQueue(props: Props) {
       <div className="panel-body">
         {clips.length === 0 && <div className="dim pad">{t("clips.empty")}</div>}
         {clips.map((clip) => (
-          <div key={clip.id} className={"row clip-row" + (clip.enabled ? "" : " disabled")}>
+          <div
+            key={clip.id}
+            className={"row clip-row" + (clip.enabled ? "" : " disabled")}
+            data-current={(props.currentTime >= clip.in && props.currentTime < clip.out) || undefined}
+          >
             <input
               type="checkbox"
               checked={clip.enabled}
