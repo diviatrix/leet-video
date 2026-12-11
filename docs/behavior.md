@@ -391,6 +391,13 @@ with overlays and texts.
   from a marker (±N seconds around it). In/Out are clip boundaries, not a crop.
   Crop is set with the frame over the preview (in source pixels) or numeric
   fields in the queue.
+- Every clip has **audio edits** (the audio row of the queue): volume
+  (0–200%), mute, replacing the audio with another file (it plays from the
+  clip start), and event ducking — the clip audio stays at full volume within
+  N seconds around each marker and drops to the duck level between events
+  (e.g. turn the music down at key moments and silence it elsewhere; the
+  events are the timeline markers). Audio edits require a re-encode (fast
+  copy is rejected for such clips).
 - The clip queue is a list with enable/disable, rename, delete; the row under
   the playhead is highlighted. The right panel
   width (markers/queue) is adjusted by dragging its left edge and is

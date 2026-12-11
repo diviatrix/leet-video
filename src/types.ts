@@ -217,6 +217,16 @@ export interface Crop {
   w: number;
   h: number;
 }
+export interface ClipDuck {
+  level: number;
+  window: number;
+}
+export interface ClipAudio {
+  volume: number;
+  mute: boolean;
+  replace: string | null;
+  duck: ClipDuck | null;
+}
 export interface Clip {
   id: string;
   name: string;
@@ -224,6 +234,7 @@ export interface Clip {
   out: number;
   crop: Crop | null;
   flag: string | null;
+  audio: ClipAudio;
   enabled: boolean;
 }
 export interface ClipsFile {

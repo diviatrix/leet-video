@@ -875,8 +875,60 @@ pub struct Clip {
     pub crop: Option<Crop>,
     #[serde(default)]
     pub flag: Option<String>,
+    #[serde(default)]
+    pub audio: ClipAudio,
     #[serde(default = "default_true")]
     pub enabled: bool,
+}
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ClipAudio {
+    #[serde(default = "default_volume")]
+    pub volume: f64,
+    #[serde(default)]
+    pub mute: bool,
+    #[serde(default)]
+    pub replace: Option<String>,
+    #[serde(default)]
+    pub duck: Option<ClipDuck>,
+}
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ClipDuck {
+    #[serde(default = "default_duck_level")]
+    pub level: f64,
+    #[serde(default = "default_duck_window")]
+    pub window: f64,
+}
+fn default_volume() -> f64 {
+    1.0
+}
+fn default_duck_level() -> f64 {
+    0.2
+}
+fn default_duck_window() -> f64 {
+    3.0
+}
+impl Default for ClipAudio {
+    fn default() -> Self {
+        Self {
+            volume: default_volume(),
+            mute: false,
+            replace: None,
+            duck: None,
+        }
+    }
+}
+impl Default for ClipDuck {
+    fn default() -> Self {
+        Self {
+            level: default_duck_level(),
+            window: default_duck_window(),
+        }
+    }
+}
+impl ClipAudio {
+    pub fn is_default(&self) -> bool {
+        *self == Self::default()
+    }
 }
 fn default_true() -> bool {
     true
@@ -890,6 +942,7 @@ impl Clip {
             out_point,
             crop: None,
             flag: None,
+            audio: ClipAudio::default(),
             enabled: true,
         }
     }
@@ -1359,6 +1412,27 @@ mod tests {
         let json = serde_json::to_string(&cfg).unwrap();
         let back: TimelineConfig = serde_json::from_str(&json).unwrap();
         assert_eq!(back, cfg);
+    }
+    #[test]
+    fn clip_audio_serde_defaults() {
+        let old = r#"{"id":"4b2b46b8-1c60-4b01-9a15-9c5319b2ac13","name":"kill","in":120.0,"out":127.5,"flag":null,"enabled":true}"#;
+        let clip: Clip = serde_json::from_str(old).unwrap();
+        assert!(clip.audio.is_default());
+        let mut clip = Clip::new("c", 0.0, 5.0);
+        clip.audio = ClipAudio {
+            volume: 0.5,
+            mute: false,
+            replace: Some("/m/take2.wav".into()),
+            duck: Some(ClipDuck {
+                level: 0.1,
+                window: 2.0,
+            }),
+        };
+        assert!(!clip.audio.is_default());
+        let json = serde_json::to_string(&clip).unwrap();
+        let back: Clip = serde_json::from_str(&json).unwrap();
+        assert_eq!(back.audio, clip.audio);
+        assert_eq!(back.audio.duck.as_ref().unwrap().window, 2.0);
     }
     #[test]
     fn export_watermark_serde_defaults() {

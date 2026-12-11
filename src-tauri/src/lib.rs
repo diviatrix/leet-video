@@ -847,6 +847,10 @@ async fn render_clips_inner(
     };
     let project_dir = st_core::project_dir(&input);
     let (audio_layers, video_layers) = track_layers(&project_dir);
+    let events: Vec<f64> = st_core::load_timeline(&st_core::timeline_path(&project_dir))
+        .map_err(err)?
+        .map(|t| t.markers.into_iter().map(|m| m.t).collect())
+        .unwrap_or_default();
     let out_dir = if settings.dir.trim().is_empty() {
         input
             .parent()
@@ -871,6 +875,7 @@ async fn render_clips_inner(
             audio_layers: audio_layers.clone(),
             video_layers: video_layers.clone(),
             watermark: watermark.clone().map(Into::into),
+            events: events.clone(),
         });
     }
     if jobs.is_empty() {
@@ -963,6 +968,11 @@ async fn render_full_video_inner(
         Vec::new()
     };
     let (audio_layers, video_layers) = track_layers(&st_core::project_dir(&input));
+    let events: Vec<f64> =
+        st_core::load_timeline(&st_core::timeline_path(&st_core::project_dir(&input)))
+            .map_err(err)?
+            .map(|t| t.markers.into_iter().map(|m| m.t).collect())
+            .unwrap_or_default();
     let mut taken = HashSet::new();
     let name = clip_output_name(&stem, &clip, settings.container);
     let output = unique_output_path(&out_dir, &name, &mut taken);
@@ -975,6 +985,7 @@ async fn render_full_video_inner(
         audio_layers,
         video_layers,
         watermark: watermark.map(Into::into),
+        events,
     }];
     let cancel = state.render_cancel.clone();
     let progress = {

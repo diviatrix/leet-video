@@ -1,6 +1,6 @@
 import { api } from "./api";
 import type { TFn } from "./i18n";
-import type { Clip, RenderProgress, RenderReport } from "./types";
+import type { Clip, ClipAudio, RenderProgress, RenderReport } from "./types";
 import { fmtHms, parseHms } from "./time";
 interface Props {
   t: TFn;
@@ -31,6 +31,12 @@ export default function ClipQueue(props: Props) {
         crop[field] = value;
         return { ...c, crop };
       }),
+    );
+  const patchAudio = (id: string, update: Partial<ClipAudio>) =>
+    props.onChange(
+      clips.map((c) =>
+        c.id === id ? { ...c, audio: { ...c.audio, ...update } } : c,
+      ),
     );
   const timeField = (clip: Clip, key: "in" | "out") => (
     <input
@@ -111,6 +117,86 @@ export default function ClipQueue(props: Props) {
                 />
                 {t("clips.crop_enabled")}
               </label>
+            </div>
+            <div className="audio-row">
+              <span className="dim">{t("clips.audio")}</span>
+              <label>
+                {t("clips.audio_volume", Math.round(clip.audio.volume * 100))}
+                <input
+                  type="range"
+                  min={0}
+                  max={200}
+                  value={Math.round(clip.audio.volume * 100)}
+                  disabled={clip.audio.mute}
+                  onChange={(e) => patchAudio(clip.id, { volume: Number(e.target.value) / 100 })}
+                />
+              </label>
+              <label>
+                <input
+                  type="checkbox"
+                  checked={clip.audio.mute}
+                  onChange={(e) => patchAudio(clip.id, { mute: e.target.checked })}
+                />
+                {t("clips.audio_mute")}
+              </label>
+              <label>
+                <input
+                  type="checkbox"
+                  checked={clip.audio.duck !== null}
+                  onChange={(e) =>
+                    patchAudio(clip.id, {
+                      duck: e.target.checked ? { level: 0.2, window: 3 } : null,
+                    })
+                  }
+                />
+                {t("clips.audio_duck")}
+              </label>
+              {clip.audio.duck && (
+                <>
+                  <label>
+                    {t("clips.audio_duck_level", Math.round(clip.audio.duck.level * 100))}
+                    <input
+                      type="range"
+                      min={0}
+                      max={100}
+                      value={Math.round(clip.audio.duck.level * 100)}
+                      onChange={(e) =>
+                        patchAudio(clip.id, {
+                          duck: { ...clip.audio.duck!, level: Number(e.target.value) / 100 },
+                        })
+                      }
+                    />
+                  </label>
+                  <label>
+                    {t("clips.audio_duck_window", clip.audio.duck.window)}
+                    <input
+                      type="range"
+                      min={0}
+                      max={10}
+                      step={0.5}
+                      value={clip.audio.duck.window}
+                      onChange={(e) =>
+                        patchAudio(clip.id, {
+                          duck: { ...clip.audio.duck!, window: Number(e.target.value) },
+                        })
+                      }
+                    />
+                  </label>
+                </>
+              )}
+              <button
+                onClick={() => {
+                  if (clip.audio.replace) {
+                    patchAudio(clip.id, { replace: null });
+                    return;
+                  }
+                  void api.pickFile("audio").then((path) => {
+                    if (path) patchAudio(clip.id, { replace: path });
+                  });
+                }}
+              >
+                {clip.audio.replace ? t("clips.audio_replace_clear") : t("clips.audio_replace")}
+              </button>
             </div>
           </div>
         ))}

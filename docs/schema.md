@@ -417,6 +417,12 @@ other sessions are never lost).
       "out": 127.5,
       "crop": { "x": 100, "y": 0, "w": 720, "h": 1280 },
       "flag": "kill",
+      "audio": {
+        "volume": 1.0,
+        "mute": false,
+        "replace": null,
+        "duck": { "level": 0.2, "window": 3.0 }
+      },
       "enabled": true
     }
   ]
@@ -431,6 +437,7 @@ other sessions are never lost).
 | `clips[].in` / `clips[].out` | float64 | boundaries, seconds; `out > in` |
 | `clips[].crop` | object \| null | crop rectangle in source pixels; null = full frame |
 | `clips[].flag` | string \| null | optional flag reference (for filters/naming) |
+| `clips[].audio` | object | optional per-clip audio edit (missing = untouched audio): `volume` (gain 0..=2, default 1.0), `mute` (bool), `replace` (path to a media file whose audio replaces the clip audio from the clip start; the timeline markers inside the clip become the ducking events), `duck` (object \| null) with `level` (gain outside event windows 0..=1) and `window` (seconds kept at full volume around each marker) |
 | `clips[].enabled` | bool | false = skip on render |
 
 ### Render

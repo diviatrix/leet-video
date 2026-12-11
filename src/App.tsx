@@ -525,6 +525,7 @@ export default function App() {
       out: outT,
       crop: null,
       flag: null,
+      audio: { volume: 1, mute: false, replace: null, duck: null },
       enabled: true,
     };
     void persistClips([...clips, clip]);
@@ -1160,6 +1161,7 @@ export default function App() {
                       out: p.end,
                       crop: null,
                       flag: null,
+                      audio: { volume: 1, mute: false, replace: null, duck: null },
                       enabled: true,
                     }));
                     persistClips([...clips, ...added]);

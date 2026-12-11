@@ -25,6 +25,8 @@ pub enum ExportError {
     LayersWithFastCopy { name: String },
     #[error("clip '{name}': watermark is not available in fast_copy mode (re-encode required)")]
     WatermarkWithFastCopy { name: String },
+    #[error("clip '{name}': audio edits are not available in fast_copy mode (re-encode required)")]
+    AudioEditWithFastCopy { name: String },
     #[error("clip '{name}': out ({out}) must be greater than in ({in_point})")]
     BadRange {
         name: String,
@@ -62,6 +64,42 @@ pub struct RenderJob {
     pub audio_layers: Vec<PathBuf>,
     pub video_layers: Vec<VideoLayer>,
     pub watermark: Option<WatermarkJob>,
+    pub events: Vec<f64>,
+}
+pub fn duck_windows(
+    audio: &st_core::ClipAudio,
+    events: &[f64],
+    in_point: f64,
+    duration: f64,
+) -> Vec<(f64, f64)> {
+    let Some(duck) = &audio.duck else {
+        return Vec::new();
+    };
+    let w = duck.window.max(0.0);
+    let mut out: Vec<(f64, f64)> = events
+        .iter()
+        .map(|t| (t - in_point - w, t - in_point + w))
+        .filter(|(a, b)| *b > 0.0 && *a < duration)
+        .map(|(a, b)| (a.max(0.0), b.min(duration)))
+        .collect();
+    out.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
+    out
+}
+pub fn audio_volume_expr(audio: &st_core::ClipAudio, windows: &[(f64, f64)]) -> String {
+    if audio.mute {
+        return "0".into();
+    }
+    match &audio.duck {
+        Some(duck) if !windows.is_empty() => {
+            let win: String = windows
+                .iter()
+                .map(|(a, b)| format!("between(t,{a:.3},{b:.3})"))
+                .collect::<Vec<_>>()
+                .join("+");
+            format!("{:.4}*if({win},1,{:.4})", audio.volume, duck.level)
+        }
+        _ => format!("{:.4}", audio.volume),
+    }
 }
 pub fn clip_output_name(stem: &str, clip: &Clip, container: Container) -> String {
     let ext = match container {
@@ -250,6 +288,11 @@ pub fn build_ffmpeg_args(
             name: clip.name.clone(),
         });
     }
+    if job.settings.fast_copy && !clip.audio.is_default() {
+        return Err(ExportError::AudioEditWithFastCopy {
+            name: clip.name.clone(),
+        });
+    }
     let duration = clip.duration();
     let mut args: Vec<String> = vec![
         "-hide_banner".into(),
@@ -281,6 +324,9 @@ pub fn build_ffmpeg_args(
     }
     if let Some(wm) = &job.watermark {
         args.extend(["-i".into(), wm.image.to_string_lossy().into_owned()]);
+    }
+    if let Some(path) = &clip.audio.replace {
+        args.extend(["-i".into(), path.clone()]);
     }
     if job.settings.fast_copy {
         args.extend(["-c".into(), "copy".into()]);
@@ -343,17 +389,43 @@ pub fn build_ffmpeg_args(
                 args.extend(["-vf".into(), vf.join(",")]);
             }
         }
-        let audio_out: String = if job.audio_layers.is_empty() {
+        let audio_edit = !clip.audio.is_default();
+        let audio_out: String = if job.audio_layers.is_empty() && !audio_edit {
             "0:a:0?".into()
         } else {
-            let inputs: String = (0..=job.audio_layers.len())
-                .map(|i| format!("[{i}:a]"))
-                .collect();
-            filters.push(format!(
-                "{inputs}amix=inputs={}:duration=first:normalize=0[a]",
-                job.audio_layers.len() + 1
-            ));
-            "[a]".into()
+            let primary_src = match &clip.audio.replace {
+                Some(_) => {
+                    let idx = 1
+                        + job.audio_layers.len()
+                        + job.video_layers.len()
+                        + usize::from(job.watermark.is_some());
+                    format!("[{idx}:a]")
+                }
+                None => "[0:a]".to_string(),
+            };
+            let mut primary_label = primary_src.clone();
+            if audio_edit {
+                let windows = duck_windows(&clip.audio, &job.events, clip.in_point, duration);
+                let expr = audio_volume_expr(&clip.audio, &windows);
+                filters.push(format!(
+                    "{primary_src}volume=volume='{expr}':eval=frame[pa]"
+                ));
+                primary_label = "[pa]".to_string();
+            }
+            if job.audio_layers.is_empty() {
+                primary_label
+            } else {
+                let mut labels = vec![primary_label];
+                for i in 0..job.audio_layers.len() {
+                    labels.push(format!("[{}:a]", i + 1));
+                }
+                let count = labels.len();
+                filters.push(format!(
+                    "{}amix=inputs={count}:duration=first:normalize=0[a]",
+                    labels.concat()
+                ));
+                "[a]".to_string()
+            }
         };
         if !filters.is_empty() {
             args.extend(["-filter_complex".into(), filters.join(";")]);
@@ -637,6 +709,7 @@ mod tests {
             audio_layers: Vec::new(),
             video_layers: Vec::new(),
             watermark: None,
+            events: Vec::new(),
         }
     }
     #[test]
@@ -981,6 +1054,69 @@ mod tests {
         assert!(matches!(
             build_ffmpeg_args(&job, None, None),
             Err(ExportError::WatermarkWithFastCopy { .. })
+        ));
+    }
+    #[test]
+    fn duck_windows_and_volume_expr() {
+        let audio = st_core::ClipAudio {
+            volume: 1.0,
+            mute: false,
+            replace: None,
+            duck: Some(st_core::ClipDuck {
+                level: 0.2,
+                window: 2.0,
+            }),
+        };
+        let w = duck_windows(&audio, &[10.0, 20.0], 5.0, 30.0);
+        assert_eq!(w, vec![(3.0, 7.0), (13.0, 17.0)]);
+        let expr = audio_volume_expr(&audio, &w);
+        assert_eq!(
+            expr,
+            "1.0000*if(between(t,3.000,7.000)+between(t,13.000,17.000),1,0.2000)"
+        );
+        let mut muted = audio.clone();
+        muted.mute = true;
+        assert_eq!(audio_volume_expr(&muted, &w), "0");
+        let plain = st_core::ClipAudio {
+            volume: 0.5,
+            ..st_core::ClipAudio::default()
+        };
+        assert_eq!(audio_volume_expr(&plain, &[]), "0.5000");
+    }
+    #[test]
+    fn args_clip_audio_replace_and_duck() {
+        let mut clip = Clip::new("c", 10.0, 20.0);
+        clip.audio = st_core::ClipAudio {
+            volume: 1.0,
+            mute: false,
+            replace: Some("/m/take2.wav".into()),
+            duck: Some(st_core::ClipDuck {
+                level: 0.2,
+                window: 1.0,
+            }),
+        };
+        let mut job = job(clip, ExportConfig::default());
+        job.events = vec![12.0];
+        let args = build_ffmpeg_args(&job, None, None).unwrap();
+        let s = args.join(" ");
+        assert!(s.contains("-i /m/take2.wav"));
+        assert!(s.contains(
+            "[1:a]volume=volume='1.0000*if(between(t,1.000,3.000),1,0.2000)':eval=frame[pa]"
+        ));
+        assert!(s.contains("-map [pa]"));
+    }
+    #[test]
+    fn args_fast_copy_rejects_audio_edits() {
+        let mut clip = Clip::new("c", 0.0, 5.0);
+        clip.audio.mute = true;
+        let cfg = ExportConfig {
+            fast_copy: true,
+            ..Default::default()
+        };
+        let job = job(clip, cfg);
+        assert!(matches!(
+            build_ffmpeg_args(&job, None, None),
+            Err(ExportError::AudioEditWithFastCopy { .. })
         ));
     }
     #[test]
