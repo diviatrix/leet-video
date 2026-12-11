@@ -4,6 +4,12 @@ All notable changes per version. Every entry lists the tasks it includes. The
 Release workflow publishes the section of the released version as the GitHub
 release message (`scripts/release-notes.sh`).
 
+## 0.4.5 - 2026-12-11
+
+- UI locales are one JSON file per language under `src/locales/`: adding a
+  language is dropping a new file there (#65); Russian gains the missing
+  `app.play`/`app.pause` strings
+
 ## 0.4.4 - 2026-12-11
 
 - Rebrand: the application is LeetVideo and the repository is

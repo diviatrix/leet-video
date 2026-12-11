@@ -2660,7 +2660,7 @@ checksum = "7a79a3332a6609480d7d0c9eab957bca6b455b91bb84e66d19f5ff66294b85b8"
 
 [[package]]
 name = "leet-video"
-version = "0.4.4"
+version = "0.4.5"
 dependencies = [
  "chrono",
  "flate2",
@@ -4736,7 +4736,7 @@ dependencies = [
 
 [[package]]
 name = "st-ai"
-version = "0.4.4"
+version = "0.4.5"
 dependencies = [
  "reqwest",
  "serde",
@@ -4748,7 +4748,7 @@ dependencies = [
 
 [[package]]
 name = "st-audio"
-version = "0.4.4"
+version = "0.4.5"
 dependencies = [
  "cpal",
  "libpulse-binding",
@@ -4759,7 +4759,7 @@ dependencies = [
 
 [[package]]
 name = "st-core"
-version = "0.4.4"
+version = "0.4.5"
 dependencies = [
  "chrono",
  "dirs",
@@ -4772,7 +4772,7 @@ dependencies = [
 
 [[package]]
 name = "st-dynamic"
-version = "0.4.4"
+version = "0.4.5"
 dependencies = [
  "st-core",
  "tempfile",
@@ -4782,7 +4782,7 @@ dependencies = [
 
 [[package]]
 name = "st-export"
-version = "0.4.4"
+version = "0.4.5"
 dependencies = [
  "serde",
  "serde_json",
@@ -4794,11 +4794,11 @@ dependencies = [
 
 [[package]]
 name = "st-highlight"
-version = "0.4.4"
+version = "0.4.5"
 
 [[package]]
 name = "st-hotkeys"
-version = "0.4.4"
+version = "0.4.5"
 dependencies = [
  "device_query",
  "futures-util",
@@ -4813,7 +4813,7 @@ dependencies = [
 
 [[package]]
 name = "st-obs"
-version = "0.4.4"
+version = "0.4.5"
 dependencies = [
  "base64 0.22.1",
  "futures-util",
@@ -4828,7 +4828,7 @@ dependencies = [
 
 [[package]]
 name = "st-stt"
-version = "0.4.4"
+version = "0.4.5"
 dependencies = [
  "sherpa-onnx",
  "st-core",
