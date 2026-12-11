@@ -4,6 +4,12 @@ All notable changes per version. Every entry lists the tasks it includes. The
 Release workflow publishes the section of the released version as the GitHub
 release message (`scripts/release-notes.sh`).
 
+## 0.4.6 - 2026-12-11
+
+- Updater: a failed authentication of the privileges prompt is reported as an
+  authentication failure and is distinct from a package manager error; the
+  package manager is resolved to an absolute path before the run (#66)
+
 ## 0.4.5 - 2026-12-11
 
 - UI locales are one JSON file per language under `src/locales/`: adding a
