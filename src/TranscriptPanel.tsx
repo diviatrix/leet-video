@@ -24,6 +24,7 @@ interface Props {
   defaultModel: string;
   onModelChange: (id: string) => void;
   onPickPhrase: (start: number, end: number) => void;
+  onSegmentsChange: (segments: TranscriptSegment[]) => void;
   onAddPhrases: (phrases: TranscriptSegment[]) => void;
   onDeletePhraseCrops: (phrases: TranscriptSegment[]) => void;
 }
@@ -38,6 +39,7 @@ export default function TranscriptPanel({
   defaultModel,
   onModelChange,
   onPickPhrase,
+  onSegmentsChange,
   onAddPhrases,
   onDeletePhraseCrops,
 }: Props) {
@@ -58,6 +60,10 @@ export default function TranscriptPanel({
   const reload = () => {
     api.loadTranscript(timelinePath).then(setTranscript).catch(() => setTranscript(null));
   };
+
+  useEffect(() => {
+    onSegmentsChange(transcript?.segments ?? []);
+  }, [transcript, onSegmentsChange]);
 
   useEffect(() => {
     reload();

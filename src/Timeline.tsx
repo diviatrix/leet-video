@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import type { ApmSample, Clip, DynSample, FlagDef, Marker, MicSample } from "./types";
+import type { ApmSample, Clip, DynSample, FlagDef, Marker, MicSample, TranscriptSegment } from "./types";
 import { fmtShort } from "./time";
 interface Props {
   height: number;
@@ -13,10 +13,14 @@ interface Props {
   mic: MicSample[];
   dynamic: DynSample[];
   highlights: { start: number; end: number }[];
+  transcript: TranscriptSegment[];
   showFlags: boolean;
   showApm: boolean;
   showMic: boolean;
   showDynamic: boolean;
+  showHighlights: boolean;
+  showTranscript: boolean;
+  showClips: boolean;
   markersLocked: boolean;
   inPoint: number | null;
   outPoint: number | null;
@@ -189,10 +193,14 @@ export default function Timeline(props: Props) {
       mic,
       dynamic,
       highlights,
+      transcript,
       showFlags,
       showApm,
       showMic,
       showDynamic,
+      showHighlights,
+      showTranscript,
+      showClips,
       heatStyle,
       heatOpacity,
       colors,
@@ -239,7 +247,7 @@ export default function Timeline(props: Props) {
       ctx.fillStyle = "rgba(56,189,248,0.16)";
       ctx.fillRect(x1, RULER_H, x2 - x1, h - RULER_H);
     }
-    for (const [i, hl] of highlights.entries()) {
+    if (showHighlights) for (const [i, hl] of highlights.entries()) {
       const shift = drag && drag.mode === "hl" && drag.index === i ? drag.delta : 0;
       const hx1 = timeToX(hl.start + shift);
       const hx2 = timeToX(hl.end + shift);
@@ -330,7 +338,78 @@ export default function Timeline(props: Props) {
     if (showDynamic) drawTrack(heat.dyn, heat.peakDyn, colors.dyn, DYN_FLOOR);
     if (showMic) drawTrack(heat.mic, heat.peakMic, colors.mic, 0);
     if (showApm) drawTrack(heat.apm, heat.peakApm, colors.apm, 0);
-    for (const clip of clips) {
+    if (showTranscript && transcript.length > 0) {
+      const bandTop = RULER_H;
+      const bandH = Math.max(0, h * 0.5 - bandTop);
+      const lineH = 13 * u;
+      const maxRows = Math.max(1, Math.floor(bandH / lineH));
+      const pad = 3 * u;
+      ctx.font = `${(11 * u).toFixed(2)}px sans-serif`;
+      const charW = ctx.measureText("M").width;
+      const wrapRows = (text: string, maxW: number): string[] => {
+        const rows: string[] = [];
+        let line = "";
+        const push = () => {
+          if (line) rows.push(line);
+          line = "";
+        };
+        for (const word of text.split(/\s+/).filter(Boolean)) {
+          if (line && ctx.measureText(line + " " + word).width <= maxW) {
+            line += " " + word;
+            continue;
+          }
+          if (line) push();
+          if (ctx.measureText(word).width <= maxW) {
+            line = word;
+            continue;
+          }
+          let chunk = "";
+          for (const ch of word) {
+            if (chunk && ctx.measureText(chunk + ch).width > maxW) {
+              rows.push(chunk);
+              chunk = ch;
+            } else {
+              chunk += ch;
+            }
+          }
+          line = chunk;
+        }
+        push();
+        return rows;
+      };
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(0, bandTop, w, bandH);
+      ctx.clip();
+      for (const seg of transcript) {
+        const x1 = timeToX(seg.start);
+        const x2 = timeToX(seg.end);
+        if (x2 < 0 || x1 > w || bandH <= 0) continue;
+        const bw = x2 - x1;
+        ctx.fillStyle = "rgba(139,152,173,0.12)";
+        ctx.fillRect(x1, bandTop, bw, bandH);
+        ctx.strokeStyle = "rgba(139,152,173,0.35)";
+        ctx.lineWidth = u;
+        ctx.strokeRect(x1, bandTop, bw, bandH);
+        const innerW = bw - pad * 2;
+        const rowChars = Math.floor(innerW / charW);
+        if (rowChars < 1) continue;
+        const full = wrapRows(seg.text, innerW);
+        const rows =
+          full.length <= maxRows
+            ? full
+            : rowChars >= 4
+              ? full.slice(0, maxRows)
+              : [seg.text.trim()[0]];
+        ctx.fillStyle = "#c8d2e0";
+        for (let r = 0; r < rows.length; r++) {
+          ctx.fillText(rows[r], x1 + pad, bandTop + lineH * r + 10 * u);
+        }
+      }
+      ctx.restore();
+      ctx.lineWidth = u;
+    }
+    if (showClips) for (const clip of clips) {
       const drag = dragRef.current;
       const shift = drag && drag.mode === "clip" && drag.id === clip.id ? drag.delta : 0;
       const x1 = timeToX(clip.in + shift);
@@ -476,7 +555,8 @@ export default function Timeline(props: Props) {
     const u = rootUnit();
     const bandTop = h - 32 * u - 2 * u;
     if (y < bandTop) return null;
-    const { clips, viewStart, pxPerSec } = propsRef.current;
+    const { clips, viewStart, pxPerSec, showClips } = propsRef.current;
+    if (!showClips) return null;
     for (let i = clips.length - 1; i >= 0; i--) {
       const clip = clips[i];
       const x1 = (clip.in - viewStart) * pxPerSec;
@@ -493,7 +573,8 @@ export default function Timeline(props: Props) {
     const u = rootUnit();
     const bandTop = h - 32 * u - 2 * u;
     if (y < bandTop) return null;
-    const { highlights, viewStart, pxPerSec } = propsRef.current;
+    const { highlights, viewStart, pxPerSec, showHighlights } = propsRef.current;
+    if (!showHighlights) return null;
     for (let i = highlights.length - 1; i >= 0; i--) {
       const hl = highlights[i];
       const x1 = (hl.start - viewStart) * pxPerSec;

@@ -25,6 +25,7 @@ import type {
   Timeline as TimelineFile,
   TrackerStatus,
   HighlightItem,
+  TranscriptSegment,
   UpdateInfo,
 } from "./types";
 import { basename, fmtHms, stem } from "./time";
@@ -70,6 +71,13 @@ export default function App() {
   const [showDynamic, setShowDynamic] = useState(
     () => localStorage.getItem("showDynamic") !== "0",
   );
+  const [showHighlights, setShowHighlights] = useState(
+    () => localStorage.getItem("showHighlights") !== "0",
+  );
+  const [showTranscript, setShowTranscript] = useState(
+    () => localStorage.getItem("showTranscript") !== "0",
+  );
+  const [showClips, setShowClips] = useState(() => localStorage.getItem("showClips") !== "0");
   const [dynSamples, setDynSamples] = useState<DynSample[]>([]);
   const [dynStale, setDynStale] = useState(false);
   const [videoPlaying, setVideoPlaying] = useState(false);
@@ -85,6 +93,18 @@ export default function App() {
       .then((h) => setHighlights(h.items))
       .catch(() => setHighlights([]));
   }, [project?.video_path]);
+  const [transcriptSegments, setTranscriptSegments] = useState<TranscriptSegment[]>([]);
+  useEffect(() => {
+    const path = project?.timeline_path;
+    if (!path) {
+      setTranscriptSegments([]);
+      return;
+    }
+    api
+      .loadTranscript(path)
+      .then((f) => setTranscriptSegments(f?.segments ?? []))
+      .catch(() => setTranscriptSegments([]));
+  }, [project?.timeline_path]);
   const [dynProcessing, setDynProcessing] = useState(false);
   const [dynProgress, setDynProgress] = useState<DynamicProgress | null>(null);
   const [dynError, setDynError] = useState<string | null>(null);
@@ -337,8 +357,11 @@ export default function App() {
     localStorage.setItem("showApm", showApm ? "1" : "0");
     localStorage.setItem("showMic", showMic ? "1" : "0");
     localStorage.setItem("showDynamic", showDynamic ? "1" : "0");
+    localStorage.setItem("showHighlights", showHighlights ? "1" : "0");
+    localStorage.setItem("showTranscript", showTranscript ? "1" : "0");
+    localStorage.setItem("showClips", showClips ? "1" : "0");
     localStorage.setItem("markersLocked", markersLocked ? "1" : "0");
-  }, [showFlags, showApm, showMic, showDynamic, markersLocked]);
+  }, [showFlags, showApm, showMic, showDynamic, showHighlights, showTranscript, showClips, markersLocked]);
   const persistTimeline = useCallback(async (next: TimelineFile) => {
     const p = projectRef.current;
     if (!p) return;
@@ -804,6 +827,30 @@ export default function App() {
               />
               <span className="track-key" data-track="dyn">{t("app.dynamic")}</span>
             </label>
+            <label>
+              <input
+                type="checkbox"
+                checked={showHighlights}
+                onChange={(e) => setShowHighlights(e.target.checked)}
+              />
+              <span className="track-key" data-track="highlights">{t("app.highlights")}</span>
+            </label>
+            <label>
+              <input
+                type="checkbox"
+                checked={showTranscript}
+                onChange={(e) => setShowTranscript(e.target.checked)}
+              />
+              <span className="track-key" data-track="transcript">{t("app.transcript")}</span>
+            </label>
+            <label>
+              <input
+                type="checkbox"
+                checked={showClips}
+                onChange={(e) => setShowClips(e.target.checked)}
+              />
+              <span className="track-key" data-track="clips">{t("app.clips")}</span>
+            </label>
             <button
               type="button"
               className={markersLocked ? "icon-btn locked" : "icon-btn"}
@@ -844,10 +891,14 @@ export default function App() {
             mic={project?.timeline?.mic ?? []}
             dynamic={dynSamples}
             highlights={highlights}
+            transcript={transcriptSegments}
             showFlags={showFlags}
             showApm={showApm}
             showMic={showMic}
             showDynamic={showDynamic}
+            showHighlights={showHighlights}
+            showTranscript={showTranscript}
+            showClips={showClips}
             markersLocked={markersLocked}
             inPoint={inPoint}
             outPoint={outPoint}
@@ -949,6 +1000,7 @@ export default function App() {
                     void api.saveConfig(next).catch(() => {});
                   }}
                   onPickPhrase={pickPhrase}
+                  onSegmentsChange={setTranscriptSegments}
                   onAddPhrases={(phrases) => {
                     const clips = projectRef.current?.clips?.clips ?? [];
                     const added = phrases.map((p, i) => ({

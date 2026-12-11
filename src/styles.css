@@ -43,6 +43,9 @@
   --track-apm: #38bdf8;
   --track-mic: #fb923c;
   --track-dyn: #a78bfa;
+  --track-highlights: #fbbf24;
+  --track-transcript: #8b98ad;
+  --track-clips: #22c55e;
 }
 * {
   box-sizing: border-box;
@@ -871,6 +874,15 @@ button.rec {
 }
 .track-key[data-track="dyn"] {
   color: var(--track-dyn);
+}
+.track-key[data-track="highlights"] {
+  color: var(--track-highlights);
+}
+.track-key[data-track="transcript"] {
+  color: var(--track-transcript);
+}
+.track-key[data-track="clips"] {
+  color: var(--track-clips);
 }
 .mark-ok {
   color: var(--ok);
