@@ -27,6 +27,12 @@ pub struct AiModel {
     pub name: Option<String>,
     pub price_in: Option<String>,
     pub price_out: Option<String>,
+    #[serde(default)]
+    pub stt: bool,
+}
+pub(crate) fn stt_name_hint(id: &str) -> bool {
+    let id = id.to_ascii_lowercase();
+    id.contains("whisper") || id.contains("transcribe") || id.contains("stt") || id.contains("asr")
 }
 #[derive(Debug, Clone)]
 pub struct ChatMessage {
@@ -366,11 +372,13 @@ pub(crate) mod openai {
             .iter()
             .filter_map(|m| {
                 let id = m["id"].as_str()?.to_string();
+                let stt = stt_name_hint(&id);
                 Some(AiModel {
                     id,
                     name: None,
                     price_in: None,
                     price_out: None,
+                    stt,
                 })
             })
             .collect())
@@ -385,13 +393,17 @@ pub(crate) mod openrouter {
             .iter()
             .filter_map(|m| {
                 let id = m["id"].as_str()?.to_string();
+                let modality_stt = m["architecture"]["input_modalities"]
+                    .as_array()
+                    .is_some_and(|a| a.iter().any(|v| v.as_str() == Some("audio")));
                 Some(AiModel {
-                    id,
+                    id: id.clone(),
                     name: m["name"].as_str().map(str::to_string),
                     price_in: m["pricing"]["prompt"].as_str().and_then(price_per_million),
                     price_out: m["pricing"]["completion"]
                         .as_str()
                         .and_then(price_per_million),
+                    stt: modality_stt || stt_name_hint(&id),
                 })
             })
             .collect())
@@ -455,6 +467,7 @@ pub(crate) mod claude {
                     name: m["display_name"].as_str().map(str::to_string),
                     price_in: None,
                     price_out: None,
+                    stt: false,
                 })
             })
             .collect())
@@ -494,11 +507,13 @@ pub(crate) mod ollama {
             .iter()
             .filter_map(|m| {
                 let id = m["name"].as_str()?.to_string();
+                let stt = stt_name_hint(&id);
                 Some(AiModel {
                     id,
                     name: None,
                     price_in: None,
                     price_out: None,
+                    stt,
                 })
             })
             .collect())
@@ -608,6 +623,37 @@ mod tests {
         assert_eq!(price_per_million("0.000003").unwrap(), "$3.00/M");
         assert_eq!(price_per_million("0").unwrap(), "$0.00/M");
         assert!(price_per_million("free").is_none());
+    }
+    #[test]
+    fn openrouter_stt_flag_from_modalities() {
+        let body = r#"{"data":[
+            {"id":"google/gemini-2.5-flash","name":"Gemini","architecture":{"input_modalities":["text","audio","image"]},"pricing":{"prompt":"0.3","completion":"2.5"}},
+            {"id":"openai/gpt-4o","name":"GPT-4o","architecture":{"input_modalities":["text","image"]},"pricing":{"prompt":"2.5","completion":"10"}}
+        ]}"#;
+        let models = openrouter::models_reply(body).unwrap();
+        assert!(models[0].stt);
+        assert!(!models[1].stt);
+    }
+    #[test]
+    fn openai_stt_flag_from_name() {
+        let body = r#"{"data":[{"id":"whisper-1"},{"id":"gpt-4o-transcribe"},{"id":"gpt-4o"}]}"#;
+        let models = openai::models_reply(body).unwrap();
+        assert!(models[0].stt);
+        assert!(models[1].stt);
+        assert!(!models[2].stt);
+    }
+    #[test]
+    fn claude_models_have_no_stt() {
+        let body = r#"{"data":[{"id":"claude-sonnet-4","display_name":"Sonnet 4"}]}"#;
+        let models = claude::models_reply(body).unwrap();
+        assert!(!models[0].stt);
+    }
+    #[test]
+    fn ollama_stt_flag_from_name() {
+        let body = r#"{"models":[{"name":"llama3:latest"},{"name":"whisper-large-v3"}]}"#;
+        let models = ollama::models_reply(body).unwrap();
+        assert!(!models[0].stt);
+        assert!(models[1].stt);
     }
     #[test]
     fn openai_body_with_image_has_data_url() {

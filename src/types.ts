@@ -82,6 +82,7 @@ export interface AiModel {
   name: string | null;
   price_in: string | null;
   price_out: string | null;
+  stt: boolean;
 }
 export interface AiConfig {
   provider: AiProvider;

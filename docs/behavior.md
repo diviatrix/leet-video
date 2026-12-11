@@ -396,7 +396,10 @@ selection in Settings → AI):
 whisper.cpp for the Whisper family, sherpa-onnx for the Parakeet, Paraformer
 and Qwen3-ASR families; **AI Provider** — the configured AI inference provider
 with a separately selected transcription model (Settings → AI; the
-transcription API is OpenAI-compatible).
+transcription API is OpenAI-compatible). The transcription model list is
+filtered to speech-to-text models: exact capability metadata on OpenRouter
+(audio input modality), name-based detection on the other providers (ids like
+`whisper*` / `*transcribe*`); any id can still be typed manually.
 Off by default.
 
 Local models: a catalog across four families — Whisper (tiny…large-v3,

@@ -438,7 +438,7 @@ export default function Settings({ t, config, initialTab, onClose, onSaved }: Pr
                 <ModelPicker
                   t={t}
                   value={draft.ai.transcribe_model}
-                  models={aiModels}
+                  models={aiModels.filter((m) => m.stt)}
                   onChange={(transcribe_model) =>
                     setDraft({ ...draft, ai: { ...draft.ai, transcribe_model } })
                   }
