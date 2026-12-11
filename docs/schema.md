@@ -440,6 +440,23 @@ other sessions are never lost).
   outline, `subtitles.size`% of the frame height, `subtitles.position`
   top/bottom with a 3% margin. Not compatible with `fast_copy` (re-encode is
   required); clips without a transcript render without captions.
+- **Track layers** (section 7): unmuted audio tracks are mixed into the
+  rendered audio (`amix`, every layer aligned at the timeline start); unmuted
+  video tracks are overlaid in list z-order — a `tracks[].crop` selects a
+  source region placed at the same x/y over the base video, without a crop
+  the layer covers the full frame. Applies to the clip queue and the
+  whole-video export alike. `fast_copy` cannot compose layers (re-encode is
+  required).
+- **Whole-video export**: the full timeline renders into
+  `<stem>_full.<container>` with the same compositing, subtitles and quality
+  settings; the duration is detected with `ffprobe`.
+- **Portable project** (`<stem>-project.tar.gz`): the video file, the layer
+  media files and the project data (`project.json`, `timeline.json`,
+  `clips.json`, `transcript.json`, `highlights.json`, `tracks.json` with media
+  references rewritten to archive-relative names). Derived caches
+  (`dynamics.vdyn`, `track-cache/`) are not archived. Import extracts the
+  layout (video + `<stem>/` + media) into a chosen folder and opens the
+  video.
 
 ---
 
@@ -608,6 +625,7 @@ Created on first open with just the primary track.
 | `tracks[].kind` | string | `video` or `audio` |
 | `tracks[].file` | string | layer source file; absolute or relative to the video folder; may be empty (a lane without a source) |
 | `tracks[].muted` | bool | muted tracks are excluded from the export; the primary track cannot be muted |
+| `tracks[].crop` | object \| null | optional source region `{x, y, w, h}` placed at the same x/y over the base video (video layers only); `null` = full frame |
 
 ### Track analysis caches — `<stem>/track-cache/`
 

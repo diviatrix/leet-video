@@ -1,6 +1,6 @@
 use st_core::timefmt::parse_hms;
 use st_core::{
-    Clip, Codec, Container, ExportConfig, SubtitleConfig, SubtitlePosition, TranscriptSegment,
+    Clip, Codec, Container, Crop, ExportConfig, SubtitleConfig, SubtitlePosition, TranscriptSegment,
 };
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -21,9 +21,7 @@ pub enum ExportError {
     CropWithFastCopy { name: String },
     #[error("clip '{name}': subtitles are not available in fast_copy mode (re-encode required)")]
     SubtitlesWithFastCopy { name: String },
-    #[error(
-        "clip '{name}': audio layers are not available in fast_copy mode (re-encode required)"
-    )]
+    #[error("clip '{name}': layers are not available in fast_copy mode (re-encode required)")]
     LayersWithFastCopy { name: String },
     #[error("clip '{name}': out ({out}) must be greater than in ({in_point})")]
     BadRange {
@@ -40,6 +38,11 @@ pub enum ExportError {
 }
 type Result<T> = std::result::Result<T, ExportError>;
 #[derive(Debug, Clone)]
+pub struct VideoLayer {
+    pub path: PathBuf,
+    pub crop: Option<Crop>,
+}
+#[derive(Debug, Clone)]
 pub struct RenderJob {
     pub input: PathBuf,
     pub output: PathBuf,
@@ -47,6 +50,7 @@ pub struct RenderJob {
     pub settings: ExportConfig,
     pub subtitles: Vec<TranscriptSegment>,
     pub audio_layers: Vec<PathBuf>,
+    pub video_layers: Vec<VideoLayer>,
 }
 pub fn clip_output_name(stem: &str, clip: &Clip, container: Container) -> String {
     let ext = match container {
@@ -225,7 +229,7 @@ pub fn build_ffmpeg_args(
             name: clip.name.clone(),
         });
     }
-    if job.settings.fast_copy && !job.audio_layers.is_empty() {
+    if job.settings.fast_copy && (!job.audio_layers.is_empty() || !job.video_layers.is_empty()) {
         return Err(ExportError::LayersWithFastCopy {
             name: clip.name.clone(),
         });
@@ -251,34 +255,85 @@ pub fn build_ffmpeg_args(
             layer.to_string_lossy().into_owned(),
         ]);
     }
+    for layer in &job.video_layers {
+        args.extend([
+            "-ss".into(),
+            format!("{:.3}", clip.in_point),
+            "-i".into(),
+            layer.path.to_string_lossy().into_owned(),
+        ]);
+    }
     if job.settings.fast_copy {
         args.extend(["-c".into(), "copy".into()]);
     } else {
-        let mut vf: Vec<String> = Vec::new();
-        if let Some(crop) = &clip.crop {
-            vf.push(format!("crop={}:{}:{}:{}", crop.w, crop.h, crop.x, crop.y));
+        let video_complex = !job.video_layers.is_empty();
+        let mut filters: Vec<String> = Vec::new();
+        let mut video_out = String::from("0:v:0");
+        if video_complex {
+            let mut cur: String = match &clip.crop {
+                Some(crop) => {
+                    filters.push(format!(
+                        "[0:v]crop={}:{}:{}:{}[base]",
+                        crop.w, crop.h, crop.x, crop.y
+                    ));
+                    "[base]".into()
+                }
+                None => "[0:v]".into(),
+            };
+            for (i, layer) in job.video_layers.iter().enumerate() {
+                let input = 1 + job.audio_layers.len() + i;
+                let (src, ox, oy) = match &layer.crop {
+                    Some(c) => {
+                        let label = format!("[l{i}]");
+                        filters.push(format!(
+                            "[{input}:v]crop={}:{}:{}:{}{label}",
+                            c.w, c.h, c.x, c.y
+                        ));
+                        (label, c.x, c.y)
+                    }
+                    None => (format!("[{input}:v]"), 0, 0),
+                };
+                let out = format!("[v{i}]");
+                filters.push(format!("{cur}{src}overlay={ox}:{oy}{out}"));
+                cur = out;
+            }
+            if let Some(path) = ass {
+                filters.push(format!("{cur}{}[vsub]", ass_filter(path)));
+                cur = "[vsub]".into();
+            }
+            video_out = cur;
+        } else {
+            let mut vf: Vec<String> = Vec::new();
+            if let Some(crop) = &clip.crop {
+                vf.push(format!("crop={}:{}:{}:{}", crop.w, crop.h, crop.x, crop.y));
+            }
+            if let Some(path) = ass {
+                vf.push(ass_filter(path));
+            }
+            if !vf.is_empty() {
+                args.extend(["-vf".into(), vf.join(",")]);
+            }
         }
-        if let Some(path) = ass {
-            vf.push(ass_filter(path));
-        }
-        if !vf.is_empty() {
-            args.extend(["-vf".into(), vf.join(",")]);
-        }
-        if !job.audio_layers.is_empty() {
+        let audio_out: String = if job.audio_layers.is_empty() {
+            "0:a:0?".into()
+        } else {
             let inputs: String = (0..=job.audio_layers.len())
                 .map(|i| format!("[{i}:a]"))
                 .collect();
-            args.extend([
-                "-filter_complex".into(),
-                format!(
-                    "{inputs}amix=inputs={}:duration=first:normalize=0[a]",
-                    job.audio_layers.len() + 1
-                ),
-                "-map".into(),
-                "0:v:0".into(),
-                "-map".into(),
-                "[a]".into(),
-            ]);
+            filters.push(format!(
+                "{inputs}amix=inputs={}:duration=first:normalize=0[a]",
+                job.audio_layers.len() + 1
+            ));
+            "[a]".into()
+        };
+        if !filters.is_empty() {
+            args.extend(["-filter_complex".into(), filters.join(";")]);
+            if video_complex {
+                args.extend(["-map".into(), video_out]);
+            } else {
+                args.extend(["-map".into(), "0:v:0".into()]);
+            }
+            args.extend(["-map".into(), audio_out]);
         }
         args.extend(codec_args(
             job.settings.codec,
@@ -375,6 +430,31 @@ pub async fn probe_video_bitrate_kbps(input: &Path) -> Option<u32> {
         }
     }
     None
+}
+pub async fn probe_duration_secs(input: &Path) -> Option<f64> {
+    let ffprobe = find_ffprobe().ok()?;
+    let output = tool_command(&ffprobe)
+        .args([
+            "-v",
+            "error",
+            "-show_entries",
+            "format=duration",
+            "-of",
+            "default=nw=1:nk=1",
+        ])
+        .arg(input)
+        .stdin(Stdio::null())
+        .output()
+        .await
+        .ok()?;
+    if !output.status.success() {
+        return None;
+    }
+    String::from_utf8_lossy(&output.stdout)
+        .trim()
+        .parse::<f64>()
+        .ok()
+        .filter(|d| *d > 0.0)
 }
 #[derive(Debug, Clone)]
 pub struct RenderProgress {
@@ -526,6 +606,7 @@ mod tests {
             settings: cfg,
             subtitles: Vec::new(),
             audio_layers: Vec::new(),
+            video_layers: Vec::new(),
         }
     }
     #[test]
@@ -744,6 +825,88 @@ mod tests {
         };
         let mut job = job(clip, cfg);
         job.audio_layers = vec![PathBuf::from("/m/b.mp3")];
+        assert!(matches!(
+            build_ffmpeg_args(&job, None, None),
+            Err(ExportError::LayersWithFastCopy { .. })
+        ));
+    }
+    #[test]
+    fn args_overlay_video_layers_with_crops() {
+        let clip = Clip::new("c", 5.0, 15.0);
+        let mut job = job(clip, ExportConfig::default());
+        job.audio_layers = vec![PathBuf::from("/m/a.mp3")];
+        job.video_layers = vec![
+            VideoLayer {
+                path: PathBuf::from("/m/cam.mp4"),
+                crop: Some(Crop {
+                    x: 10,
+                    y: 20,
+                    w: 320,
+                    h: 240,
+                }),
+            },
+            VideoLayer {
+                path: PathBuf::from("/m/ov.png"),
+                crop: None,
+            },
+        ];
+        let s = build_ffmpeg_args(&job, None, None).unwrap().join(" ");
+        assert!(s.contains("-ss 5.000 -i /m/a.mp3"));
+        assert!(s.contains("-ss 5.000 -i /m/cam.mp4"));
+        assert!(s.contains("-ss 5.000 -i /m/ov.png"));
+        assert!(s.contains("[2:v]crop=320:240:10:20[l0]"));
+        assert!(s.contains("[0:v][l0]overlay=10:20[v0]"));
+        assert!(s.contains("[v0][3:v]overlay=0:0[v1]"));
+        assert!(s.contains("[0:a][1:a]amix=inputs=2:duration=first:normalize=0[a]"));
+        assert!(s.contains("-map [v1] -map [a]"));
+        assert!(!s.contains("-vf"));
+    }
+    #[test]
+    fn args_video_layers_map_audio_optional() {
+        let clip = Clip::new("c", 0.0, 5.0);
+        let mut job = job(clip, ExportConfig::default());
+        job.video_layers = vec![VideoLayer {
+            path: PathBuf::from("/m/ov.mp4"),
+            crop: None,
+        }];
+        let s = build_ffmpeg_args(&job, None, None).unwrap().join(" ");
+        assert!(s.contains("[0:v][1:v]overlay=0:0[v0]"));
+        assert!(s.contains("-map [v0] -map 0:a:0?"));
+    }
+    #[test]
+    fn args_video_layers_with_clip_crop_and_subtitles() {
+        let mut clip = Clip::new("c", 0.0, 5.0);
+        clip.crop = Some(Crop {
+            x: 1,
+            y: 2,
+            w: 3,
+            h: 4,
+        });
+        let mut job = job(clip, ExportConfig::default());
+        job.video_layers = vec![VideoLayer {
+            path: PathBuf::from("/m/ov.mp4"),
+            crop: None,
+        }];
+        let s = build_ffmpeg_args(&job, None, Some(Path::new("/tmp/x.ass")))
+            .unwrap()
+            .join(" ");
+        assert!(s.contains("[0:v]crop=3:4:1:2[base]"));
+        assert!(s.contains("[base][1:v]overlay=0:0[v0]"));
+        assert!(s.contains("[v0]ass='/tmp/x.ass'[vsub]"));
+        assert!(s.contains("-map [vsub] -map 0:a:0?"));
+    }
+    #[test]
+    fn args_fast_copy_rejects_video_layers() {
+        let clip = Clip::new("c", 0.0, 5.0);
+        let cfg = ExportConfig {
+            fast_copy: true,
+            ..Default::default()
+        };
+        let mut job = job(clip, cfg);
+        job.video_layers = vec![VideoLayer {
+            path: PathBuf::from("/m/ov.mp4"),
+            crop: None,
+        }];
         assert!(matches!(
             build_ffmpeg_args(&job, None, None),
             Err(ExportError::LayersWithFastCopy { .. })

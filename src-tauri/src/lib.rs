@@ -753,52 +753,7 @@ async fn render_clips(
     *state.render_busy.lock().unwrap() = false;
     result
 }
-async fn render_clips_inner(
-    app: AppHandle,
-    state: &AppState,
-    video_path: String,
-    clips: Vec<Clip>,
-) -> Result<RenderReportDto, String> {
-    let input = PathBuf::from(&video_path);
-    if !input.exists() {
-        return Err(format!("video file not found: {video_path}"));
-    }
-    let settings = state.config.lock().unwrap().export.clone();
-    let stem = video_stem(&input);
-    let subtitles = if settings.subtitles.enabled {
-        st_core::load_transcript(&st_core::transcript_path(&st_core::project_dir(&input)))
-            .map_err(err)?
-            .map(|file| file.segments)
-            .unwrap_or_default()
-    } else {
-        Vec::new()
-    };
-    let project_dir = st_core::project_dir(&input);
-    let audio_layers: Vec<PathBuf> = st_core::load_tracks(&project_dir)
-        .ok()
-        .flatten()
-        .map(|tracks| {
-            tracks
-                .tracks
-                .into_iter()
-                .skip(1)
-                .filter(|t| {
-                    t.kind == st_core::TrackKind::Audio && !t.muted && !t.file.trim().is_empty()
-                })
-                .map(|t| track_media(&project_dir, &t.file))
-                .filter(|p| p.exists())
-                .collect()
-        })
-        .unwrap_or_default();
-    let out_dir = if settings.dir.trim().is_empty() {
-        input
-            .parent()
-            .unwrap_or_else(|| Path::new("."))
-            .join("clips")
-    } else {
-        PathBuf::from(&settings.dir)
-    };
-    std::fs::create_dir_all(&out_dir).map_err(err)?;
+async fn ensure_ffmpeg(app: &AppHandle) -> Result<(), String> {
     if st_export::find_ffmpeg().is_err() {
         #[derive(Clone, Serialize)]
         struct Notice {
@@ -821,6 +776,64 @@ async fn render_clips_inner(
             },
         );
     }
+    Ok(())
+}
+fn track_layers(project_dir: &Path) -> (Vec<PathBuf>, Vec<st_export::VideoLayer>) {
+    let Some(tracks) = st_core::load_tracks(project_dir).ok().flatten() else {
+        return (Vec::new(), Vec::new());
+    };
+    let mut audio = Vec::new();
+    let mut video = Vec::new();
+    for track in tracks.tracks.into_iter().skip(1) {
+        if track.muted || track.file.trim().is_empty() {
+            continue;
+        }
+        let media = track_media(project_dir, &track.file);
+        if !media.exists() {
+            continue;
+        }
+        match track.kind {
+            st_core::TrackKind::Audio => audio.push(media),
+            st_core::TrackKind::Video => video.push(st_export::VideoLayer {
+                path: media,
+                crop: track.crop,
+            }),
+        }
+    }
+    (audio, video)
+}
+async fn render_clips_inner(
+    app: AppHandle,
+    state: &AppState,
+    video_path: String,
+    clips: Vec<Clip>,
+) -> Result<RenderReportDto, String> {
+    let input = PathBuf::from(&video_path);
+    if !input.exists() {
+        return Err(format!("video file not found: {video_path}"));
+    }
+    let settings = state.config.lock().unwrap().export.clone();
+    let stem = video_stem(&input);
+    let subtitles = if settings.subtitles.enabled {
+        st_core::load_transcript(&st_core::transcript_path(&st_core::project_dir(&input)))
+            .map_err(err)?
+            .map(|file| file.segments)
+            .unwrap_or_default()
+    } else {
+        Vec::new()
+    };
+    let project_dir = st_core::project_dir(&input);
+    let (audio_layers, video_layers) = track_layers(&project_dir);
+    let out_dir = if settings.dir.trim().is_empty() {
+        input
+            .parent()
+            .unwrap_or_else(|| Path::new("."))
+            .join("clips")
+    } else {
+        PathBuf::from(&settings.dir)
+    };
+    std::fs::create_dir_all(&out_dir).map_err(err)?;
+    ensure_ffmpeg(&app).await?;
     let mut taken = HashSet::new();
     let mut jobs = Vec::new();
     for clip in clips.iter().filter(|c| c.enabled) {
@@ -833,6 +846,7 @@ async fn render_clips_inner(
             settings: settings.clone(),
             subtitles: subtitles.clone(),
             audio_layers: audio_layers.clone(),
+            video_layers: video_layers.clone(),
         });
     }
     if jobs.is_empty() {
@@ -870,6 +884,250 @@ async fn render_clips_inner(
         errors: report.errors,
         cancelled: report.cancelled,
     })
+}
+#[tauri::command]
+async fn render_full_video(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    video_path: String,
+) -> Result<RenderReportDto, String> {
+    {
+        let mut busy = state.render_busy.lock().unwrap();
+        if *busy {
+            return Err("render already running".into());
+        }
+        *busy = true;
+    }
+    state.render_cancel.store(false, Ordering::SeqCst);
+    let result = render_full_video_inner(app, state.inner(), video_path).await;
+    *state.render_busy.lock().unwrap() = false;
+    result
+}
+async fn render_full_video_inner(
+    app: AppHandle,
+    state: &AppState,
+    video_path: String,
+) -> Result<RenderReportDto, String> {
+    let input = PathBuf::from(&video_path);
+    if !input.exists() {
+        return Err(format!("video file not found: {video_path}"));
+    }
+    let settings = state.config.lock().unwrap().export.clone();
+    let stem = video_stem(&input);
+    let out_dir = if settings.dir.trim().is_empty() {
+        input
+            .parent()
+            .unwrap_or_else(|| Path::new("."))
+            .join("clips")
+    } else {
+        PathBuf::from(&settings.dir)
+    };
+    std::fs::create_dir_all(&out_dir).map_err(err)?;
+    ensure_ffmpeg(&app).await?;
+    let duration = st_export::probe_duration_secs(&input)
+        .await
+        .ok_or_else(|| "cannot detect the video duration".to_string())?;
+    let clip = Clip::new("full", 0.0, duration);
+    let subtitles = if settings.subtitles.enabled {
+        st_core::load_transcript(&st_core::transcript_path(&st_core::project_dir(&input)))
+            .map_err(err)?
+            .map(|file| file.segments)
+            .unwrap_or_default()
+    } else {
+        Vec::new()
+    };
+    let (audio_layers, video_layers) = track_layers(&st_core::project_dir(&input));
+    let mut taken = HashSet::new();
+    let name = clip_output_name(&stem, &clip, settings.container);
+    let output = unique_output_path(&out_dir, &name, &mut taken);
+    let jobs = vec![RenderJob {
+        input,
+        output,
+        clip,
+        settings,
+        subtitles,
+        audio_layers,
+        video_layers,
+    }];
+    let cancel = state.render_cancel.clone();
+    let progress = {
+        let app = app.clone();
+        move |p: RenderProgress| {
+            let _ = app.emit(
+                "render-progress",
+                RenderProgressDto {
+                    clip_index: p.clip_index,
+                    clip_count: p.clip_count,
+                    clip_name: p.clip_name.clone(),
+                    seconds_done: p.seconds_done,
+                    duration: p.duration,
+                },
+            );
+        }
+    };
+    let report = render_queue(jobs, cancel, &progress)
+        .await
+        .map_err(|e| e.to_string())?;
+    Ok(RenderReportDto {
+        outputs: report
+            .outputs
+            .iter()
+            .map(|p| p.to_string_lossy().into_owned())
+            .collect(),
+        errors: report.errors,
+        cancelled: report.cancelled,
+    })
+}
+fn project_archive_name(video: &Path) -> String {
+    format!("{}-project.tar.gz", video_stem(video))
+}
+#[tauri::command]
+async fn export_project(project_dir: String, video_path: String) -> Result<Option<String>, String> {
+    let dir = PathBuf::from(&project_dir);
+    let video = PathBuf::from(&video_path);
+    let Some(file) = rfd::AsyncFileDialog::new()
+        .set_title("Export project")
+        .set_file_name(project_archive_name(&video))
+        .add_filter("Project archive", &["tar.gz", "tgz"])
+        .save_file()
+        .await
+    else {
+        return Ok(None);
+    };
+    let dest = file.path().to_path_buf();
+    let video_name = video
+        .file_name()
+        .map(|s| s.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let stem_name = dir
+        .file_name()
+        .map(|s| s.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let mut builder = tar::Builder::new(flate2::write::GzEncoder::new(
+        std::fs::File::create(&dest).map_err(err)?,
+        flate2::Compression::fast(),
+    ));
+    builder
+        .append_path_with_name(&video, &video_name)
+        .map_err(err)?;
+    let mut archived: Vec<String> = vec![video_name.clone()];
+    let tracks = st_core::load_tracks(&dir).ok().flatten();
+    if let Some(tracks) = &tracks {
+        for track in tracks.tracks.iter().skip(1) {
+            if track.file.trim().is_empty() {
+                continue;
+            }
+            let media = track_media(&dir, &track.file);
+            if !media.exists() {
+                continue;
+            }
+            let base = media
+                .file_name()
+                .map(|s| s.to_string_lossy().into_owned())
+                .unwrap_or_default();
+            if base.is_empty() || archived.contains(&base) {
+                continue;
+            }
+            builder.append_path_with_name(&media, &base).map_err(err)?;
+            archived.push(base);
+        }
+    }
+    for name in [
+        st_core::PROJECT_MANIFEST_FILE,
+        st_core::TIMELINE_FILE,
+        st_core::CLIPS_FILE,
+        st_core::TRANSCRIPT_FILE,
+        st_core::HIGHLIGHTS_FILE,
+    ] {
+        let path = dir.join(name);
+        if path.exists() {
+            builder
+                .append_path_with_name(&path, format!("{stem_name}/{name}"))
+                .map_err(err)?;
+        }
+    }
+    if let Some(mut tracks) = tracks {
+        for track in &mut tracks.tracks {
+            if !track.file.trim().is_empty() {
+                track.file = Path::new(&track.file)
+                    .file_name()
+                    .map(|s| s.to_string_lossy().into_owned())
+                    .unwrap_or_else(|| track.file.clone());
+            }
+        }
+        let data = serde_json::to_vec_pretty(&tracks).map_err(err)?;
+        let mut header = tar::Header::new_gnu();
+        header.set_size(data.len() as u64);
+        header.set_mode(0o644);
+        builder
+            .append_data(
+                &mut header,
+                format!("{stem_name}/tracks.json"),
+                data.as_slice(),
+            )
+            .map_err(err)?;
+    }
+    builder.into_inner().map_err(err)?.finish().map_err(err)?;
+    Ok(Some(dest.to_string_lossy().into_owned()))
+}
+fn extract_project(archive: &Path, target: &Path) -> Result<String, String> {
+    let file = std::fs::File::open(archive).map_err(err)?;
+    let mut tar = tar::Archive::new(flate2::read::GzDecoder::new(file));
+    let mut stem_name: Option<String> = None;
+    for entry in tar.entries().map_err(err)? {
+        let mut entry = entry.map_err(err)?;
+        let path = entry.path().map_err(err)?.into_owned();
+        let mut parts = path.components();
+        let first = parts
+            .next()
+            .map(|c| c.as_os_str().to_string_lossy().into_owned())
+            .unwrap_or_default();
+        let second = parts.next();
+        if parts.next().is_none()
+            && second
+                .map(|c| c.as_os_str() == std::ffi::OsStr::new(st_core::PROJECT_MANIFEST_FILE))
+                .unwrap_or(false)
+        {
+            stem_name = Some(first);
+        }
+        entry.unpack_in(target).map_err(err)?;
+    }
+    let stem_name = stem_name.ok_or_else(|| "project.json not found in the archive".to_string())?;
+    let manifest = st_core::load_manifest(&target.join(&stem_name))
+        .map_err(err)?
+        .ok_or_else(|| "the project manifest is empty".to_string())?;
+    let video = target.join(&manifest.video_file);
+    if !video.exists() {
+        return Err(format!(
+            "video file not found in the archive: {}",
+            manifest.video_file
+        ));
+    }
+    Ok(video.to_string_lossy().into_owned())
+}
+#[tauri::command]
+async fn import_project() -> Result<Option<String>, String> {
+    let Some(archive) = rfd::AsyncFileDialog::new()
+        .set_title("Import project")
+        .add_filter("Project archive", &["tar.gz", "tgz"])
+        .pick_file()
+        .await
+    else {
+        return Ok(None);
+    };
+    let Some(target) = rfd::AsyncFileDialog::new()
+        .set_title("Import into folder")
+        .pick_folder()
+        .await
+    else {
+        return Ok(None);
+    };
+    let archive_path = archive.path().to_path_buf();
+    let target_dir = target.path().to_path_buf();
+    let video = tokio::task::spawn_blocking(move || extract_project(&archive_path, &target_dir))
+        .await
+        .map_err(|e| e.to_string())??;
+    Ok(Some(video))
 }
 #[tauri::command]
 fn cancel_render(state: State<AppState>) {
@@ -1869,6 +2127,9 @@ pub fn run() {
                 tracker_status,
                 hotkeys_supported,
                 render_clips,
+                render_full_video,
+                export_project,
+                import_project,
                 cancel_render,
                 get_startup_path,
                 log_error,

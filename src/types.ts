@@ -208,6 +208,7 @@ export interface Track {
   kind: TrackKind;
   file: string;
   muted: boolean;
+  crop: Crop | null;
 }
 export interface TracksFile {
   version: number;

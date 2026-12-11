@@ -61,6 +61,11 @@ export const api = {
   hotkeysSupported: () => invoke<boolean>("hotkeys_supported"),
   renderClips: (videoPath: string, clips: Clip[]) =>
     invoke<RenderReport>("render_clips", { videoPath, clips }),
+  renderFullVideo: (videoPath: string) =>
+    invoke<RenderReport>("render_full_video", { videoPath }),
+  exportProject: (projectDir: string, videoPath: string) =>
+    invoke<string | null>("export_project", { projectDir, videoPath }),
+  importProject: () => invoke<string | null>("import_project"),
   cancelRender: () => invoke<void>("cancel_render"),
   getStartupPath: () => invoke<string | null>("get_startup_path"),
   logError: (message: string) => invoke<void>("log_error", { message }),

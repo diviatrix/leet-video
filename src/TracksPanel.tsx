@@ -71,6 +71,14 @@ export default function TracksPanel({
     });
   };
 
+  const patchCrop = (id: string, field: "x" | "y" | "w" | "h", value: number) => {
+    const track = tracks.tracks.find((tr) => tr.id === id);
+    if (!track) return;
+    const crop = { x: 0, y: 0, w: 0, h: 0, ...(track.crop ?? {}) };
+    crop[field] = value;
+    patch(id, { crop });
+  };
+
   const remove = (id: string) => {
     setError(null);
     api
@@ -150,6 +158,36 @@ export default function TracksPanel({
                   <button type="button" className="icon-btn" title={t("tracks.delete")} onClick={() => remove(track.id)}>
                     ✕
                   </button>
+                  {track.kind === "video" && (
+                    <div className="crop-row">
+                      <span className="dim">{t("tracks.crop")}</span>
+                      {(["x", "y", "w", "h"] as const).map((field) => (
+                        <label key={field}>
+                          {field}
+                          <input
+                            type="number"
+                            min={0}
+                            value={track.crop?.[field] ?? 0}
+                            onChange={(e) =>
+                              patchCrop(track.id, field, Math.max(0, Number(e.target.value)))
+                            }
+                          />
+                        </label>
+                      ))}
+                      <label>
+                        <input
+                          type="checkbox"
+                          checked={track.crop !== null}
+                          onChange={(e) =>
+                            patch(track.id, {
+                              crop: e.target.checked ? { x: 0, y: 0, w: 640, h: 360 } : null,
+                            })
+                          }
+                        />
+                        {t("tracks.crop_enabled")}
+                      </label>
+                    </div>
+                  )}
                 </>
               )}
             </div>

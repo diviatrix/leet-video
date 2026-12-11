@@ -564,6 +564,42 @@ export default function App() {
       setRenderProgress(null);
     }
   }, [t]);
+  const startRenderFull = useCallback(async () => {
+    const p = projectRef.current;
+    if (!p?.video_path) return;
+    const deps = await api.depsStatus().catch(() => null);
+    if (deps && !deps.ffmpeg) {
+      setSettingsTab("deps");
+      setSettingsOpen(true);
+      setNotice(t("help.ffmpeg_missing"));
+      return;
+    }
+    setRendering(true);
+    setRenderReport(null);
+    setRenderProgress(null);
+    try {
+      const report = await api.renderFullVideo(p.video_path);
+      setRenderReport(report);
+      if (report.errors.length > 0) {
+        setNotice(t("notice.render_errors", report.errors.map(([n]) => n).join(", ")));
+      }
+    } catch (e) {
+      setNotice(String(e));
+    } finally {
+      setRendering(false);
+      setRenderProgress(null);
+    }
+  }, [t]);
+  const exportProjectArchive = useCallback(async () => {
+    const p = projectRef.current;
+    if (!p?.video_path) return;
+    try {
+      const path = await api.exportProject(p.project_dir, p.video_path);
+      if (path) setNotice(t("notice.project_exported", path));
+    } catch (e) {
+      setNotice(String(e));
+    }
+  }, [t]);
   const seek = useCallback((t: number) => {
     const video = videoRef.current;
     if (video) video.currentTime = t;
@@ -668,6 +704,15 @@ export default function App() {
         <button onClick={openVideo}>{t("app.open_video")}</button>
         <button onClick={() => void api.pickFile("json").then((p) => { if (p) void openProject(p); })}>
           {t("app.open_data")}
+        </button>
+        <button
+          onClick={() =>
+            void api.importProject().then((p) => {
+              if (p) void openProject(p);
+            })
+          }
+        >
+          {t("app.import_project")}
         </button>
         <button onClick={clearAll} title={t("app.clear_tip")} disabled={!project && !videoSrc}>
           {t("app.clear")}
@@ -1110,6 +1155,8 @@ export default function App() {
                 report={renderReport}
                 onChange={persistClips}
                 onRender={startRender}
+                onRenderFull={() => void startRenderFull()}
+                onExportProject={() => void exportProjectArchive()}
                 onCancel={() => void api.cancelRender()}
               />
             }

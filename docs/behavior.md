@@ -300,8 +300,10 @@ loudness curve — and drawn as its own analysis lane under the primary lane
 demand from the track row; the result is cached in `<stem>/track-cache/`
 (schema.md → section 7) and marked stale when the source file changes.
 Muted tracks are excluded from the export; unmuted audio tracks are mixed
-into the rendered audio. Visual compositing of video layers (geometry and
-opacity) lands together with overlays and texts.
+into the rendered audio and unmuted video tracks are overlaid in list
+z-order (a track crop selects a source region placed at the same x/y over
+the base video). Per-item placement (geometry and opacity) lands together
+with overlays and texts.
 
 ### Opening a project
 
@@ -398,7 +400,17 @@ opacity) lands together with overlays and texts.
   folder opens with the file selected).
 - **Track layers** (Tracks tab): unmuted audio tracks are mixed into the
   rendered audio (`amix`, every layer aligned at the timeline start), muted
-  tracks are excluded. fast_copy cannot mix layers (re-encode is required).
+  tracks are excluded. Unmuted video tracks are overlaid in list z-order: a
+  track crop (source region) is placed at the same x/y over the base video,
+  without a crop the layer covers the full frame. fast_copy cannot compose
+  layers (re-encode is required).
+- **"Export whole video"** (queue panel) → the whole timeline is rendered
+  into `<stem>_full.<container>` with the same layer compositing, subtitles
+  and quality settings as the clip queue.
+- **"Export project" / "Import project"**: the project packs into
+  `<stem>-project.tar.gz` (the video, layer media and the project data,
+  schema.md → "Portable project"); import extracts it into a chosen folder
+  and opens the video.
 - **Auto-subtitles** (Settings → Video): with "burn subtitles from transcript"
   on, the spoken phrases from `<stem>/transcript.json` are burned into the
   rendered clips as captions — per clip, with the phrase times shifted to the

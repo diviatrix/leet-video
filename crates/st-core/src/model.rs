@@ -621,6 +621,8 @@ pub struct Track {
     pub file: String,
     #[serde(default)]
     pub muted: bool,
+    #[serde(default)]
+    pub crop: Option<Crop>,
 }
 impl Track {
     pub fn new(name: impl Into<String>, kind: TrackKind, file: impl Into<String>) -> Self {
@@ -630,6 +632,7 @@ impl Track {
             kind,
             file: file.into(),
             muted: false,
+            crop: None,
         }
     }
 }
@@ -1232,6 +1235,23 @@ mod tests {
         let mut not_video = TracksFile::primary("v.mkv", "v.mkv");
         not_video.tracks[0].kind = TrackKind::Audio;
         assert!(not_video.validate(None).is_err());
+    }
+    #[test]
+    fn track_crop_serde_defaults() {
+        let old = r#"{"id":"0b0f4a6e-8c4c-4f2a-9d5e-1f6a7b8c9d0e","name":"cam","kind":"video","file":"cam.mp4","muted":false}"#;
+        let track: Track = serde_json::from_str(old).unwrap();
+        assert_eq!(track.crop, None);
+        let new = r#"{"id":"0b0f4a6e-8c4c-4f2a-9d5e-1f6a7b8c9d0e","name":"cam","kind":"video","file":"cam.mp4","muted":true,"crop":{"x":1,"y":2,"w":3,"h":4}}"#;
+        let track: Track = serde_json::from_str(new).unwrap();
+        assert_eq!(
+            track.crop,
+            Some(Crop {
+                x: 1,
+                y: 2,
+                w: 3,
+                h: 4
+            })
+        );
     }
     #[test]
     fn loudness_file_freshness() {
