@@ -51,8 +51,8 @@ const timelineLayout = (h: number, u: number) => {
     clipTop,
     subsTop: rulerH,
     subsBottom: mid,
-    heatBase: clipTop,
-    peakH: Math.max(6 * u, clipTop - mid),
+    heatBase: h,
+    peakH: Math.max(6 * u, h - mid),
   };
 };
 export const hexToRgb = (hex: string): string => {
@@ -263,17 +263,6 @@ export default function Timeline(props: Props) {
       ctx.fillStyle = "rgba(56,189,248,0.16)";
       ctx.fillRect(x1, RULER_H, x2 - x1, h - RULER_H);
     }
-    if (showHighlights) for (const [i, hl] of highlights.entries()) {
-      const shift = drag && drag.mode === "hl" && drag.index === i ? drag.delta : 0;
-      const hx1 = timeToX(hl.start + shift);
-      const hx2 = timeToX(hl.end + shift);
-      if (hx2 < 0 || hx1 > w) continue;
-      ctx.fillStyle = "rgba(251,191,36,0.25)";
-      ctx.fillRect(hx1, edgeBottom, Math.max(2 * u, hx2 - hx1), CLIP_BAND);
-      ctx.strokeStyle = "rgba(251,191,36,0.85)";
-      ctx.lineWidth = u;
-      ctx.strokeRect(hx1, edgeBottom, Math.max(2 * u, hx2 - hx1), CLIP_BAND);
-    }
     const drawEdge = (t: number | null, color: string, label: string) => {
       if (t === null) return;
       const x = timeToX(t);
@@ -440,6 +429,17 @@ export default function Timeline(props: Props) {
         ctx.fillText(clip.name, x1 + 4 * u, clipTop + 14 * u);
       }
     }
+    if (showHighlights) for (const [i, hl] of highlights.entries()) {
+      const shift = drag && drag.mode === "hl" && drag.index === i ? drag.delta : 0;
+      const hx1 = timeToX(hl.start + shift);
+      const hx2 = timeToX(hl.end + shift);
+      if (hx2 < 0 || hx1 > w) continue;
+      ctx.fillStyle = "rgba(251,191,36,0.25)";
+      ctx.fillRect(hx1, edgeBottom, Math.max(2 * u, hx2 - hx1), CLIP_BAND);
+      ctx.strokeStyle = "rgba(251,191,36,0.85)";
+      ctx.lineWidth = u;
+      ctx.strokeRect(hx1, edgeBottom, Math.max(2 * u, hx2 - hx1), CLIP_BAND);
+    }
     ctx.font = `${(15 * u).toFixed(2)}px sans-serif`;
     if (showFlags) {
       for (const marker of markers) {
@@ -453,7 +453,7 @@ export default function Timeline(props: Props) {
         ctx.lineWidth = selected ? 2 * u : u;
         ctx.beginPath();
         ctx.moveTo(x, RULER_H);
-        ctx.lineTo(x, clipTop);
+        ctx.lineTo(x, h);
         ctx.stroke();
         ctx.lineWidth = u;
         const flag = flags.get(marker.flag);
