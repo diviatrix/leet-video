@@ -14,9 +14,12 @@
 **Turn your VOD into a highlight reel without scrubbing through hours of footage.**
 </div>
 
-Stream Tracker connects to OBS Studio and builds a timeline of your stream or recording, bringing together hotkey markers and optional activity heatmaps.
+Stream Tracker connects to OBS Studio and builds a timeline of your stream or recording, bringing together hotkey markers, optional activity heatmaps, and AI tools that turn the footage into text and ready-made highlights.
 - **Mark the moment** — Set a hotkey for a fight, a funny moment, or anything worth revisiting. Your markers appear as emojis right on the timeline.
 - **Find the action** — Optional mouse/keyboard, microphone, and video-dynamics heatmaps make active moments easy to spot.
+- **Ask AI for the best moments** — The Highlights tab ranks candidates from your heatmaps, markers and speech, and an AI pass over the actual frames picks the real gameplay moments.
+- **Turn speech into text** — Transcribe the session audio into a text timeline and cut clips by phrases: select a phrase — get the clip. Recognition runs fully local on CPU or through an AI backend.
+- **Plug in any AI brain** — Local Ollama, or OpenAI, Claude, OpenRouter and any OpenAI-compatible server, with voice and image recognition.
 - **Cut your highlights** — Choose the moments you want, add them to the render queue, and export your clips together.
 
 <img width="1346" height="998" alt="image" src="https://github.com/user-attachments/assets/a875dec7-807f-4daf-98fd-a78d0f83b9b1" />
