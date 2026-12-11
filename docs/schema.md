@@ -53,7 +53,8 @@ Windows — `%APPDATA%\leet-video\config.json`.
     "quality": 100,
     "container": "mp4",
     "fast_copy": false,
-    "subtitles": { "enabled": false, "size": 5, "position": "bottom" }
+    "subtitles": { "enabled": false, "size": 5, "position": "bottom" },
+    "presets": []
   },
   "apm": {
     "keyboard": true,
@@ -118,6 +119,7 @@ Windows — `%APPDATA%\leet-video\config.json`.
 | `export.subtitles.enabled` | bool | burn transcript subtitles into the rendered clips |
 | `export.subtitles.size` | int | caption height as % of frame height (2..=20, default 5) |
 | `export.subtitles.position` | string | `bottom` or `top` (default `bottom`) |
+| `export.presets` | array | named clip-export presets: `id`, `name`, `codec`, `quality`, `container`, `fast_copy`, `subtitles`, `default` (at most one). Applying a preset copies its settings into the export config; `dir` is not part of a preset |
 | `apm` | object | APM recording settings (see below); added as a compatible field, old files get the default |
 | `mic` | object | microphone activity recording settings (see below); added as a compatible field, old files get the default |
 | `dynamic` | object | "Video Dynamic" processing settings (see section 5); added as a compatible field, old files get the default |

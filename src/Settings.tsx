@@ -15,6 +15,7 @@ import type {
   ApmConfig,
   AudioSource,
   CloseBehavior,
+  ExportPreset,
   Config,
   FlagDef,
   Language,
@@ -145,6 +146,52 @@ export default function Settings({
     setDraft((d) => ({
       ...d,
       flags: d.flags.map((f) => (f.id === id ? { ...f, ...update } : f)),
+    }));
+  const [presetName, setPresetName] = useState("");
+  const applyPreset = (p: ExportPreset) =>
+    setDraft((d) => ({
+      ...d,
+      export: {
+        ...d.export,
+        codec: p.codec,
+        quality: p.quality,
+        container: p.container,
+        fast_copy: p.fast_copy,
+        subtitles: { ...p.subtitles },
+      },
+    }));
+  const setDefaultPreset = (id: string) =>
+    setDraft((d) => ({
+      ...d,
+      export: {
+        ...d.export,
+        presets: d.export.presets.map((p) => ({ ...p, default: p.id === id })),
+      },
+    }));
+  const deletePreset = (id: string) =>
+    setDraft((d) => ({
+      ...d,
+      export: { ...d.export, presets: d.export.presets.filter((p) => p.id !== id) },
+    }));
+  const saveCurrentAsPreset = () =>
+    setDraft((d) => ({
+      ...d,
+      export: {
+        ...d.export,
+        presets: [
+          ...d.export.presets,
+          {
+            id: `preset_${Date.now().toString(36)}`,
+            name: presetName.trim(),
+            codec: d.export.codec,
+            quality: d.export.quality,
+            container: d.export.container,
+            fast_copy: d.export.fast_copy,
+            subtitles: { ...d.export.subtitles },
+            default: d.export.presets.length === 0,
+          },
+        ],
+      },
     }));
   const addFlag = () =>
     setDraft((d) => ({
@@ -575,6 +622,47 @@ export default function Settings({
         )}
         {tab === "video" && (
           <>
+            <section>
+              <h3>{t("settings.presets")}</h3>
+              <div className="form-col">
+                <span className="dim">{t("settings.presets_hint")}</span>
+                {draft.export.presets.map((p) => (
+                  <div className="field-row" key={p.id}>
+                    <span className="field-label">
+                      {p.default ? "★ " : ""}
+                      {p.name}
+                    </span>
+                    <button type="button" onClick={() => applyPreset(p)}>
+                      {t("settings.presets_apply")}
+                    </button>
+                    <button
+                      type="button"
+                      title={t("settings.presets_default")}
+                      onClick={() => setDefaultPreset(p.id)}
+                    >
+                      {p.default ? "★" : "☆"}
+                    </button>
+                    <button
+                      type="button"
+                      title={t("settings.presets_delete")}
+                      onClick={() => deletePreset(p.id)}
+                    >
+                      ✕
+                    </button>
+                  </div>
+                ))}
+                <div className="field-row">
+                  <input
+                    value={presetName}
+                    onChange={(e) => setPresetName(e.target.value)}
+                    placeholder={t("settings.presets_name")}
+                  />
+                  <button type="button" onClick={saveCurrentAsPreset} disabled={!presetName.trim()}>
+                    {t("settings.presets_save")}
+                  </button>
+                </div>
+              </div>
+            </section>
             <section>
               <h3>{t("settings.export")}</h3>
               <div className="form-col">

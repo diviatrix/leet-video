@@ -124,16 +124,40 @@ pub struct ExportConfig {
     pub fast_copy: bool,
     #[serde(default)]
     pub subtitles: SubtitleConfig,
+    #[serde(default)]
+    pub presets: Vec<ExportPreset>,
+}
+fn default_quality() -> u8 {
+    100
+}
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ExportPreset {
+    #[serde(default = "Uuid::new_v4")]
+    pub id: Uuid,
+    pub name: String,
+    #[serde(default)]
+    pub codec: Codec,
+    #[serde(default = "default_quality")]
+    pub quality: u8,
+    #[serde(default)]
+    pub container: Container,
+    #[serde(default)]
+    pub fast_copy: bool,
+    #[serde(default)]
+    pub subtitles: SubtitleConfig,
+    #[serde(default)]
+    pub default: bool,
 }
 impl Default for ExportConfig {
     fn default() -> Self {
         Self {
             dir: String::new(),
             codec: Codec::default(),
-            quality: 100,
+            quality: default_quality(),
             container: Container::default(),
             fast_copy: false,
             subtitles: SubtitleConfig::default(),
+            presets: Vec::new(),
         }
     }
 }
@@ -1293,6 +1317,30 @@ mod tests {
         let json = serde_json::to_string(&cfg).unwrap();
         let back: TimelineConfig = serde_json::from_str(&json).unwrap();
         assert_eq!(back, cfg);
+    }
+    #[test]
+    fn export_presets_serde_defaults() {
+        let old = r#"{"dir":"","codec":"h264","quality":100,"container":"mp4","fast_copy":false}"#;
+        let cfg: ExportConfig = serde_json::from_str(old).unwrap();
+        assert!(cfg.presets.is_empty());
+        let preset = ExportPreset {
+            id: Uuid::new_v4(),
+            name: "web".into(),
+            codec: Codec::H265,
+            quality: 80,
+            container: Container::Mkv,
+            fast_copy: true,
+            subtitles: SubtitleConfig::default(),
+            default: true,
+        };
+        let full = ExportConfig {
+            presets: vec![preset],
+            ..ExportConfig::default()
+        };
+        let json = serde_json::to_string(&full).unwrap();
+        let back: ExportConfig = serde_json::from_str(&json).unwrap();
+        assert_eq!(back.presets, full.presets);
+        assert!(back.presets[0].default);
     }
     #[test]
     fn transcript_file_progress_fields_default() {

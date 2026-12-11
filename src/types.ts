@@ -26,6 +26,7 @@ export interface ExportConfig {
   container: "mp4" | "mkv";
   fast_copy: boolean;
   subtitles: SubtitleConfig;
+  presets: ExportPreset[];
 }
 export type ApmKeyProfile = "custom" | "fps" | "moba";
 export interface ApmConfig {
@@ -76,6 +77,16 @@ export interface WindowConfig {
 }
 export type TimelineStyle = "bars" | "curve" | "filled";
 export type AudioSource = "microphone" | "video";
+export interface ExportPreset {
+  id: string;
+  name: string;
+  codec: "h264" | "h265";
+  quality: number;
+  container: "mp4" | "mkv";
+  fast_copy: boolean;
+  subtitles: SubtitleConfig;
+  default: boolean;
+}
 export interface TimelineConfig {
   style: TimelineStyle;
   audio_source: AudioSource;

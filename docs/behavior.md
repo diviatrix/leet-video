@@ -395,6 +395,11 @@ with overlays and texts.
   the playhead is highlighted. The right panel
   width (markers/queue) is adjusted by dragging its left edge and is
   remembered.
+- **Presets** (Settings → Video): named sets of clip export settings (codec,
+  quality, container, fast copy, subtitles). Applying a preset copies its
+  settings into the export settings; the settings can then be tweaked and
+  saved back as another preset. One preset can be marked as default (star) —
+  it is highlighted in the list; nothing is applied automatically.
 - **"Render"** → `st-export` runs the queue through ffmpeg: frame-accurate
   boundaries (re-encode) or fast_copy (on request). Re-encode quality — from
   1000 kbps up to the source video bitrate ("encode quality" slider in
