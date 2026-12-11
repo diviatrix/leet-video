@@ -730,6 +730,15 @@ async fn render_clips_inner(
     }
     let settings = state.config.lock().unwrap().export.clone();
     let stem = video_stem(&input);
+    let subtitles = if settings.subtitles.enabled {
+        let dir = input.parent().unwrap_or_else(|| Path::new("."));
+        st_core::load_transcript(&st_core::transcript_path(dir, &stem))
+            .map_err(err)?
+            .map(|file| file.segments)
+            .unwrap_or_default()
+    } else {
+        Vec::new()
+    };
     let out_dir = if settings.dir.trim().is_empty() {
         input
             .parent()
@@ -771,6 +780,7 @@ async fn render_clips_inner(
             output,
             clip: clip.clone(),
             settings: settings.clone(),
+            subtitles: subtitles.clone(),
         });
     }
     if jobs.is_empty() {

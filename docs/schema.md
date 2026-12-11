@@ -52,7 +52,8 @@ Windows — `%APPDATA%\leet-video\config.json`.
     "codec": "h264",
     "quality": 100,
     "container": "mp4",
-    "fast_copy": false
+    "fast_copy": false,
+    "subtitles": { "enabled": false, "size": 5, "position": "bottom" }
   },
   "apm": {
     "keyboard": true,
@@ -113,6 +114,9 @@ Windows — `%APPDATA%\leet-video\config.json`.
 | `export.quality` | int | re-encode quality, 0..=100: 0 — 1000 kbps, 100 — source bitrate (see "Render") |
 | `export.container` | string | `mp4` \| `mkv` |
 | `export.fast_copy` | bool | stream copy (fast, but boundaries snap to keyframes) |
+| `export.subtitles.enabled` | bool | burn transcript subtitles into the rendered clips |
+| `export.subtitles.size` | int | caption height as % of frame height (2..=20, default 5) |
+| `export.subtitles.position` | string | `bottom` or `top` (default `bottom`) |
 | `apm` | object | APM recording settings (see below); added as a compatible field, old files get the default |
 | `mic` | object | microphone activity recording settings (see below); added as a compatible field, old files get the default |
 | `dynamic` | object | "Video Dynamic" processing settings (see section 5); added as a compatible field, old files get the default |
@@ -400,6 +404,13 @@ other sessions are never lost).
   if it cannot be detected — the upper bound is 12 Mbps. Passed to ffmpeg as
   `-b:v`/`-maxrate` (buffer — double the bitrate).
 - `fast_copy`: `-c copy`, boundaries snap to the nearest keyframe.
+- `subtitles.enabled`: speech phrases from `<stem>.transcript.json` are burned
+  into the rendered clips as captions (ffmpeg `ass` filter). Per clip the
+  phrase times are shifted to the clip start and clamped to the clip; only
+  phrases overlapping the clip are rendered. Style: Arial, white with a black
+  outline, `subtitles.size`% of the frame height, `subtitles.position`
+  top/bottom with a 3% margin. Not compatible with `fast_copy` (re-encode is
+  required); clips without a transcript render without captions.
 
 ---
 

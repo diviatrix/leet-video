@@ -19,6 +19,7 @@ import type {
   Language,
   MicConfig,
   SttConfig,
+  SubtitlePosition,
 } from "./types";
 const CODE_TO_TOKEN: Record<string, string> = {
   Escape: "Escape",
@@ -575,6 +576,73 @@ export default function Settings({ t, config, initialTab, onClose, onSaved }: Pr
                     {draft.export.fast_copy ? t("settings.quality_unused") : t("settings.quality_hint")}
                   </span>
                 </label>
+                <label className="field checkbox-field">
+                  <input
+                    type="checkbox"
+                    checked={draft.export.subtitles.enabled}
+                    disabled={draft.export.fast_copy}
+                    onChange={(e) =>
+                      setDraft((d) => ({
+                        ...d,
+                        export: {
+                          ...d.export,
+                          subtitles: { ...d.export.subtitles, enabled: e.target.checked },
+                        },
+                      }))
+                    }
+                  />
+                  <span className="field-label">{t("settings.subtitles")}</span>
+                  <span className="dim">
+                    {draft.export.fast_copy ? t("settings.subtitles_unused") : t("settings.subtitles_hint")}
+                  </span>
+                </label>
+                {draft.export.subtitles.enabled && (
+                  <>
+                    <label className="field">
+                      <span className="field-label">
+                        {t("settings.subtitles_size", draft.export.subtitles.size)}
+                      </span>
+                      <input
+                        type="range"
+                        min={2}
+                        max={20}
+                        value={draft.export.subtitles.size}
+                        disabled={draft.export.fast_copy}
+                        onChange={(e) =>
+                          setDraft((d) => ({
+                            ...d,
+                            export: {
+                              ...d.export,
+                              subtitles: { ...d.export.subtitles, size: Number(e.target.value) },
+                            },
+                          }))
+                        }
+                      />
+                    </label>
+                    <label className="field">
+                      <span className="field-label">{t("settings.subtitles_position")}</span>
+                      <select
+                        value={draft.export.subtitles.position}
+                        disabled={draft.export.fast_copy}
+                        onChange={(e) =>
+                          setDraft((d) => ({
+                            ...d,
+                            export: {
+                              ...d.export,
+                              subtitles: {
+                                ...d.export.subtitles,
+                                position: e.target.value as SubtitlePosition,
+                              },
+                            },
+                          }))
+                        }
+                      >
+                        <option value="bottom">{t("settings.subtitles_bottom")}</option>
+                        <option value="top">{t("settings.subtitles_top")}</option>
+                      </select>
+                    </label>
+                  </>
+                )}
               </div>
             </section>
             <section>

@@ -78,6 +78,41 @@ pub enum Container {
     Mp4,
     Mkv,
 }
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum SubtitlePosition {
+    #[default]
+    Bottom,
+    Top,
+}
+fn default_subtitle_size() -> u8 {
+    5
+}
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SubtitleConfig {
+    #[serde(default)]
+    pub enabled: bool,
+    #[serde(default = "default_subtitle_size")]
+    pub size: u8,
+    #[serde(default)]
+    pub position: SubtitlePosition,
+}
+impl Default for SubtitleConfig {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            size: default_subtitle_size(),
+            position: SubtitlePosition::default(),
+        }
+    }
+}
+impl SubtitleConfig {
+    pub const MIN_SIZE: u8 = 2;
+    pub const MAX_SIZE: u8 = 20;
+    pub fn clamped_size(&self) -> u8 {
+        self.size.clamp(Self::MIN_SIZE, Self::MAX_SIZE)
+    }
+}
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ExportConfig {
     pub dir: String,
@@ -85,6 +120,8 @@ pub struct ExportConfig {
     pub quality: u8,
     pub container: Container,
     pub fast_copy: bool,
+    #[serde(default)]
+    pub subtitles: SubtitleConfig,
 }
 impl Default for ExportConfig {
     fn default() -> Self {
@@ -94,6 +131,7 @@ impl Default for ExportConfig {
             quality: 100,
             container: Container::default(),
             fast_copy: false,
+            subtitles: SubtitleConfig::default(),
         }
     }
 }
@@ -1025,6 +1063,42 @@ mod tests {
         let json = serde_json::to_string_pretty(&tf).unwrap();
         let back: TranscriptFile = serde_json::from_str(&json).unwrap();
         assert_eq!(back, tf);
+    }
+
+    #[test]
+    fn export_config_subtitles_serde_defaults() {
+        let old =
+            r#"{"dir":"/clips","codec":"h264","quality":80,"container":"mp4","fast_copy":true}"#;
+        let cfg: ExportConfig = serde_json::from_str(old).unwrap();
+        assert_eq!(cfg.quality, 80);
+        assert!(!cfg.subtitles.enabled);
+        assert_eq!(cfg.subtitles.size, 5);
+        assert_eq!(cfg.subtitles.position, SubtitlePosition::Bottom);
+        let new = r#"{"dir":"","codec":"h265","quality":50,"container":"mkv","fast_copy":false,"subtitles":{"enabled":true,"size":12,"position":"top"}}"#;
+        let cfg: ExportConfig = serde_json::from_str(new).unwrap();
+        assert!(cfg.subtitles.enabled);
+        assert_eq!(cfg.subtitles.size, 12);
+        assert_eq!(cfg.subtitles.position, SubtitlePosition::Top);
+        let json = serde_json::to_string(&cfg).unwrap();
+        let back: ExportConfig = serde_json::from_str(&json).unwrap();
+        assert_eq!(back, cfg);
+        let partial = r#"{"dir":"","codec":"h264","quality":10,"container":"mp4","fast_copy":false,"subtitles":{"enabled":true}}"#;
+        let cfg: ExportConfig = serde_json::from_str(partial).unwrap();
+        assert_eq!(cfg.subtitles.size, 5);
+        assert_eq!(cfg.subtitles.position, SubtitlePosition::Bottom);
+    }
+
+    #[test]
+    fn subtitle_size_clamps() {
+        let mut s = SubtitleConfig {
+            size: 1,
+            ..Default::default()
+        };
+        assert_eq!(s.clamped_size(), SubtitleConfig::MIN_SIZE);
+        s.size = 200;
+        assert_eq!(s.clamped_size(), SubtitleConfig::MAX_SIZE);
+        s.size = 7;
+        assert_eq!(s.clamped_size(), 7);
     }
 
     #[test]

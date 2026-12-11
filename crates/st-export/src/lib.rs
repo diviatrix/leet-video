@@ -1,5 +1,7 @@
 use st_core::timefmt::parse_hms;
-use st_core::{Clip, Codec, Container, ExportConfig};
+use st_core::{
+    Clip, Codec, Container, ExportConfig, SubtitleConfig, SubtitlePosition, TranscriptSegment,
+};
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
@@ -17,6 +19,8 @@ pub enum ExportError {
     NoFfmpeg,
     #[error("clip '{name}': crop is not available in fast_copy mode (re-encode required)")]
     CropWithFastCopy { name: String },
+    #[error("clip '{name}': subtitles are not available in fast_copy mode (re-encode required)")]
+    SubtitlesWithFastCopy { name: String },
     #[error("clip '{name}': out ({out}) must be greater than in ({in_point})")]
     BadRange {
         name: String,
@@ -37,6 +41,7 @@ pub struct RenderJob {
     pub output: PathBuf,
     pub clip: Clip,
     pub settings: ExportConfig,
+    pub subtitles: Vec<TranscriptSegment>,
 }
 pub fn clip_output_name(stem: &str, clip: &Clip, container: Container) -> String {
     let ext = match container {
@@ -102,6 +107,89 @@ fn codec_args(codec: Codec, container: Container, bitrate_kbps: u32) -> Vec<Stri
 }
 pub const MIN_BITRATE_KBPS: u32 = 1000;
 pub const FALLBACK_BITRATE_KBPS: u32 = 12_000;
+pub const ASS_PLAY_RES_Y: f64 = 720.0;
+fn ass_time(t: f64) -> String {
+    let total_cs = (t.max(0.0) * 100.0).round() as u64;
+    format!(
+        "{}:{:02}:{:02}.{:02}",
+        total_cs / 360_000,
+        (total_cs / 6_000) % 60,
+        (total_cs / 100) % 60,
+        total_cs % 100
+    )
+}
+fn ass_escape(text: &str) -> String {
+    text.replace('\\', "\\\\")
+        .replace('{', "\\{")
+        .replace('}', "\\}")
+        .replace('\r', "")
+        .split('\n')
+        .map(str::trim)
+        .filter(|line| !line.is_empty())
+        .collect::<Vec<_>>()
+        .join("\\N")
+}
+pub fn build_ass(
+    segments: &[TranscriptSegment],
+    in_point: f64,
+    out_point: f64,
+    style: &SubtitleConfig,
+) -> String {
+    let fontsize = (ASS_PLAY_RES_Y * f64::from(style.clamped_size()) / 100.0).round();
+    let margin_v = (ASS_PLAY_RES_Y * 0.03).round();
+    let align = match style.position {
+        SubtitlePosition::Bottom => 2,
+        SubtitlePosition::Top => 8,
+    };
+    let mut out = String::new();
+    out.push_str("[Script Info]\nScriptType: v4.00+\nPlayResX: 1280\nPlayResY: 720\nWrapStyle: 0\nScaledBorderAndShadow: yes\n\n");
+    out.push_str("[V4+ Styles]\nFormat: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\n");
+    out.push_str(&format!(
+        "Style: Default,Arial,{fontsize:.0},&H00FFFFFF,&H00FFFFFF,&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,2,0,{align},20,20,{margin_v:.0},1\n\n",
+    ));
+    out.push_str("[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n");
+    let duration = out_point - in_point;
+    for seg in segments {
+        if seg.end <= in_point || seg.start >= out_point {
+            continue;
+        }
+        let text = seg.text.trim();
+        if text.is_empty() {
+            continue;
+        }
+        let start = (seg.start - in_point).max(0.0);
+        let end = (seg.end - in_point).min(duration).max(start + 0.05);
+        out.push_str(&format!(
+            "Dialogue: 0,{},{},Default,,0,0,0,,{}\n",
+            ass_time(start),
+            ass_time(end),
+            ass_escape(text)
+        ));
+    }
+    out
+}
+pub fn ass_filter(path: &Path) -> String {
+    let escaped = path
+        .to_string_lossy()
+        .replace('\\', "/")
+        .replace('\'', "\\'");
+    format!("ass='{escaped}'")
+}
+fn write_ass_file(job: &RenderJob) -> Result<PathBuf> {
+    let content = build_ass(
+        &job.subtitles,
+        job.clip.in_point,
+        job.clip.out_point,
+        &job.settings.subtitles,
+    );
+    let path = std::env::temp_dir().join(format!(
+        "leet-video-subs-{}-{}.ass",
+        std::process::id(),
+        job.clip.id
+    ));
+    std::fs::write(&path, content)?;
+    Ok(path)
+}
 pub fn target_bitrate_kbps(quality: u8, source_kbps: Option<u32>) -> u32 {
     let source = source_kbps
         .unwrap_or(FALLBACK_BITRATE_KBPS)
@@ -109,7 +197,11 @@ pub fn target_bitrate_kbps(quality: u8, source_kbps: Option<u32>) -> u32 {
     let q = u32::from(quality.min(100));
     MIN_BITRATE_KBPS + (source - MIN_BITRATE_KBPS) * q / 100
 }
-pub fn build_ffmpeg_args(job: &RenderJob, source_kbps: Option<u32>) -> Result<Vec<String>> {
+pub fn build_ffmpeg_args(
+    job: &RenderJob,
+    source_kbps: Option<u32>,
+    ass: Option<&Path>,
+) -> Result<Vec<String>> {
     let clip = &job.clip;
     if clip.out_point <= clip.in_point {
         return Err(ExportError::BadRange {
@@ -120,6 +212,11 @@ pub fn build_ffmpeg_args(job: &RenderJob, source_kbps: Option<u32>) -> Result<Ve
     }
     if job.settings.fast_copy && clip.crop.is_some() {
         return Err(ExportError::CropWithFastCopy {
+            name: clip.name.clone(),
+        });
+    }
+    if job.settings.fast_copy && ass.is_some() {
+        return Err(ExportError::SubtitlesWithFastCopy {
             name: clip.name.clone(),
         });
     }
@@ -139,11 +236,15 @@ pub fn build_ffmpeg_args(job: &RenderJob, source_kbps: Option<u32>) -> Result<Ve
     if job.settings.fast_copy {
         args.extend(["-c".into(), "copy".into()]);
     } else {
+        let mut vf: Vec<String> = Vec::new();
         if let Some(crop) = &clip.crop {
-            args.extend([
-                "-vf".into(),
-                format!("crop={}:{}:{}:{}", crop.w, crop.h, crop.x, crop.y),
-            ]);
+            vf.push(format!("crop={}:{}:{}:{}", crop.w, crop.h, crop.x, crop.y));
+        }
+        if let Some(path) = ass {
+            vf.push(ass_filter(path));
+        }
+        if !vf.is_empty() {
+            args.extend(["-vf".into(), vf.join(",")]);
         }
         args.extend(codec_args(
             job.settings.codec,
@@ -272,16 +373,30 @@ pub async fn render_queue(
             report.cancelled = true;
             break;
         }
-        let args = match build_ffmpeg_args(&job, source_kbps) {
+        let ass_path = if job.settings.subtitles.enabled && !job.subtitles.is_empty() {
+            match write_ass_file(&job) {
+                Ok(path) => Some(path),
+                Err(e) => {
+                    report.errors.push((job.clip.name.clone(), e.to_string()));
+                    continue;
+                }
+            }
+        } else {
+            None
+        };
+        let args = match build_ffmpeg_args(&job, source_kbps, ass_path.as_deref()) {
             Ok(args) => args,
             Err(e) => {
+                if let Some(path) = &ass_path {
+                    let _ = std::fs::remove_file(path);
+                }
                 report.errors.push((job.clip.name.clone(), e.to_string()));
                 continue;
             }
         };
         let duration = job.clip.duration();
         let name = job.clip.name.clone();
-        match render_one(&ffmpeg, &args, duration, &cancel, &|seconds_done| {
+        let rendered = render_one(&ffmpeg, &args, duration, &cancel, &|seconds_done| {
             on_progress(RenderProgress {
                 clip_index,
                 clip_count,
@@ -290,8 +405,11 @@ pub async fn render_queue(
                 duration,
             })
         })
-        .await
-        {
+        .await;
+        if let Some(path) = &ass_path {
+            let _ = std::fs::remove_file(path);
+        }
+        match rendered {
             Ok(()) => report.outputs.push(job.output.clone()),
             Err(ExportError::Cancelled) => {
                 report.cancelled = true;
@@ -365,13 +483,14 @@ async fn read_to_end(mut reader: impl AsyncRead + Unpin) -> Result<Vec<u8>> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use st_core::{Crop, ExportConfig};
+    use st_core::{Crop, ExportConfig, SubtitleConfig, SubtitlePosition, TranscriptSegment};
     fn job(clip: Clip, cfg: ExportConfig) -> RenderJob {
         RenderJob {
             input: PathBuf::from("/videos/stream.mkv"),
             output: PathBuf::from("/videos/clips/x.mp4"),
             clip,
             settings: cfg,
+            subtitles: Vec::new(),
         }
     }
     #[test]
@@ -383,7 +502,8 @@ mod tests {
             w: 720,
             h: 1280,
         });
-        let args = build_ffmpeg_args(&job(clip, ExportConfig::default()), Some(8000)).unwrap();
+        let args =
+            build_ffmpeg_args(&job(clip, ExportConfig::default()), Some(8000), None).unwrap();
         let s = args.join(" ");
         assert!(s.contains("-ss 120.000"));
         assert!(s.contains("-t 7.500"));
@@ -408,7 +528,7 @@ mod tests {
             ..Default::default()
         };
         assert!(matches!(
-            build_ffmpeg_args(&job(clip, cfg), None),
+            build_ffmpeg_args(&job(clip, cfg), None, None),
             Err(ExportError::CropWithFastCopy { .. })
         ));
     }
@@ -419,7 +539,9 @@ mod tests {
             fast_copy: true,
             ..Default::default()
         };
-        let s = build_ffmpeg_args(&job(clip, cfg), None).unwrap().join(" ");
+        let s = build_ffmpeg_args(&job(clip, cfg), None, None)
+            .unwrap()
+            .join(" ");
         assert!(s.contains("-c copy"));
         assert!(!s.contains("-c:v"));
     }
@@ -427,7 +549,7 @@ mod tests {
     fn args_reject_bad_range() {
         let clip = Clip::new("c", 5.0, 5.0);
         assert!(matches!(
-            build_ffmpeg_args(&job(clip, ExportConfig::default()), None),
+            build_ffmpeg_args(&job(clip, ExportConfig::default()), None, None),
             Err(ExportError::BadRange { .. })
         ));
     }
@@ -438,7 +560,9 @@ mod tests {
             codec: Codec::H265,
             ..Default::default()
         };
-        let s = build_ffmpeg_args(&job(clip, cfg), None).unwrap().join(" ");
+        let s = build_ffmpeg_args(&job(clip, cfg), None, None)
+            .unwrap()
+            .join(" ");
         assert!(s.contains("-c:v libx265"));
         assert!(s.contains("-tag:v hvc1"));
     }
@@ -455,7 +579,7 @@ mod tests {
     #[test]
     fn args_use_bitrate_not_crf() {
         let clip = Clip::new("c", 0.0, 1.0);
-        let s = build_ffmpeg_args(&job(clip, ExportConfig::default()), Some(6000))
+        let s = build_ffmpeg_args(&job(clip, ExportConfig::default()), Some(6000), None)
             .unwrap()
             .join(" ");
         assert!(s.contains("-b:v 6000k"));
@@ -483,6 +607,91 @@ mod tests {
         assert_eq!(p1.file_name().unwrap(), "a.mp4");
         assert_eq!(p2.file_name().unwrap(), "a_2.mp4");
         assert_eq!(p3.file_name().unwrap(), "a_3.mp4");
+    }
+    #[test]
+    fn ass_times_shift_clamp_and_filter() {
+        let segs = vec![
+            TranscriptSegment {
+                start: 0.5,
+                end: 1.5,
+                text: "before clip".into(),
+            },
+            TranscriptSegment {
+                start: 120.2,
+                end: 122.9,
+                text: "  inside  ".into(),
+            },
+            TranscriptSegment {
+                start: 126.0,
+                end: 140.0,
+                text: "crossing out".into(),
+            },
+            TranscriptSegment {
+                start: 130.0,
+                end: 131.0,
+                text: "   ".into(),
+            },
+        ];
+        let ass = build_ass(&segs, 120.0, 127.5, &SubtitleConfig::default());
+        let dialogues: Vec<&str> = ass.lines().filter(|l| l.starts_with("Dialogue:")).collect();
+        assert_eq!(dialogues.len(), 2);
+        assert!(!ass.contains("before clip"));
+        assert!(dialogues[0].contains("0:00:00.20,0:00:02.90"));
+        assert!(dialogues[0].ends_with("inside"));
+        assert!(dialogues[1].contains("0:00:06.00,0:00:07.50"));
+        assert!(dialogues[1].ends_with("crossing out"));
+    }
+    #[test]
+    fn ass_escapes_text_and_uses_position() {
+        let segs = vec![TranscriptSegment {
+            start: 0.0,
+            end: 1.0,
+            text: "{tag} a\\b\nnext".into(),
+        }];
+        let style = SubtitleConfig {
+            position: SubtitlePosition::Top,
+            size: 10,
+            ..Default::default()
+        };
+        let ass = build_ass(&segs, 0.0, 2.0, &style);
+        assert!(ass.contains("Style: Default,Arial,72,&H00FFFFFF"));
+        assert!(ass.contains(",8,20,20,22,1"));
+        assert!(ass.contains(r"\{tag\} a\\b\Nnext"));
+        let bottom = build_ass(&segs, 0.0, 2.0, &SubtitleConfig::default());
+        assert!(bottom.contains(",2,20,20,22,1"));
+    }
+    #[test]
+    fn args_burn_subtitles_after_crop() {
+        let mut clip = Clip::new("c", 0.0, 5.0);
+        clip.crop = Some(Crop {
+            x: 1,
+            y: 2,
+            w: 3,
+            h: 4,
+        });
+        let ass = Path::new("/tmp/st subs/clip.ass");
+        let s = build_ffmpeg_args(&job(clip, ExportConfig::default()), None, Some(ass))
+            .unwrap()
+            .join(" ");
+        assert!(s.contains("-vf crop=3:4:1:2,ass='/tmp/st subs/clip.ass'"));
+    }
+    #[test]
+    fn args_fast_copy_rejects_subtitles() {
+        let clip = Clip::new("c", 0.0, 5.0);
+        let cfg = ExportConfig {
+            fast_copy: true,
+            ..Default::default()
+        };
+        assert!(matches!(
+            build_ffmpeg_args(&job(clip, cfg), None, Some(Path::new("/tmp/x.ass"))),
+            Err(ExportError::SubtitlesWithFastCopy { .. })
+        ));
+    }
+    #[test]
+    fn ass_filter_escapes_path() {
+        let f = ass_filter(Path::new("C:\\Users\\o'brien\\t.ass"));
+        assert_eq!(f, "ass='C:/Users/o\\'brien/t.ass'");
+        assert_eq!(ass_filter(Path::new("/tmp/x.ass")), "ass='/tmp/x.ass'");
     }
     #[test]
     fn find_ffmpeg_works_or_fails_cleanly() {

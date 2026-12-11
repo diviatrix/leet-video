@@ -13,12 +13,19 @@ export interface FlagSetFile {
   version: number;
   flags: FlagDef[];
 }
+export type SubtitlePosition = "bottom" | "top";
+export interface SubtitleConfig {
+  enabled: boolean;
+  size: number;
+  position: SubtitlePosition;
+}
 export interface ExportConfig {
   dir: string;
   codec: "h264" | "h265";
   quality: number;
   container: "mp4" | "mkv";
   fast_copy: boolean;
+  subtitles: SubtitleConfig;
 }
 export type ApmKeyProfile = "custom" | "fps" | "moba";
 export interface ApmConfig {

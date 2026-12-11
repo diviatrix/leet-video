@@ -370,6 +370,13 @@ cancelled.
   empty = next to the video in `/clips`).
 - The render report contains "Open folder" with the result (on Windows the
   folder opens with the file selected).
+- **Auto-subtitles** (Settings → Video): with "burn subtitles from transcript"
+  on, the spoken phrases from `<stem>.transcript.json` are burned into the
+  rendered clips as captions — per clip, with the phrase times shifted to the
+  clip start. Caption size (2–20% of the frame height) and position
+  (bottom/top) are set in the same place. fast_copy cannot burn subtitles —
+  the toggle is disabled while it is on; clips without a transcript render
+  without captions.
 
 ## UI statuses
 
