@@ -125,7 +125,48 @@ pub struct ExportConfig {
     #[serde(default)]
     pub subtitles: SubtitleConfig,
     #[serde(default)]
+    pub watermark: WatermarkConfig,
+    #[serde(default)]
     pub presets: Vec<ExportPreset>,
+}
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct WatermarkConfig {
+    #[serde(default)]
+    pub enabled: bool,
+    #[serde(default)]
+    pub image: String,
+    #[serde(default = "default_wm_x")]
+    pub x: f64,
+    #[serde(default = "default_wm_y")]
+    pub y: f64,
+    #[serde(default = "default_wm_scale")]
+    pub scale: f64,
+    #[serde(default = "default_wm_opacity")]
+    pub opacity: f64,
+}
+fn default_wm_x() -> f64 {
+    0.8
+}
+fn default_wm_y() -> f64 {
+    0.8
+}
+fn default_wm_scale() -> f64 {
+    0.15
+}
+fn default_wm_opacity() -> f64 {
+    0.8
+}
+impl Default for WatermarkConfig {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            image: String::new(),
+            x: default_wm_x(),
+            y: default_wm_y(),
+            scale: default_wm_scale(),
+            opacity: default_wm_opacity(),
+        }
+    }
 }
 fn default_quality() -> u8 {
     100
@@ -157,6 +198,7 @@ impl Default for ExportConfig {
             container: Container::default(),
             fast_copy: false,
             subtitles: SubtitleConfig::default(),
+            watermark: WatermarkConfig::default(),
             presets: Vec::new(),
         }
     }
@@ -1317,6 +1359,29 @@ mod tests {
         let json = serde_json::to_string(&cfg).unwrap();
         let back: TimelineConfig = serde_json::from_str(&json).unwrap();
         assert_eq!(back, cfg);
+    }
+    #[test]
+    fn export_watermark_serde_defaults() {
+        let old = r#"{"dir":"","codec":"h264","quality":100,"container":"mp4","fast_copy":false}"#;
+        let cfg: ExportConfig = serde_json::from_str(old).unwrap();
+        assert!(!cfg.watermark.enabled);
+        assert!((cfg.watermark.x - 0.8).abs() < f64::EPSILON);
+        assert!((cfg.watermark.scale - 0.15).abs() < f64::EPSILON);
+        let wm = WatermarkConfig {
+            enabled: true,
+            image: "/img/logo.png".into(),
+            x: 0.1,
+            y: 0.2,
+            scale: 0.3,
+            opacity: 0.4,
+        };
+        let full = ExportConfig {
+            watermark: wm,
+            ..ExportConfig::default()
+        };
+        let json = serde_json::to_string(&full).unwrap();
+        let back: ExportConfig = serde_json::from_str(&json).unwrap();
+        assert_eq!(back.watermark, full.watermark);
     }
     #[test]
     fn export_presets_serde_defaults() {

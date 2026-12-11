@@ -400,6 +400,11 @@ with overlays and texts.
   settings into the export settings; the settings can then be tweaked and
   saved back as another preset. One preset can be marked as default (star) —
   it is highlighted in the list; nothing is applied automatically.
+- **Watermark** (Settings → Video): a logo/picture overlaid on every rendered
+  clip (position, width and transparency are configurable; position/size are
+  relative to the frame). Track video layers are drawn above the watermark,
+  burned subtitles above everything; watermark requires a re-encode (fast
+  copy is disabled while it is on).
 - **"Render"** → `st-export` runs the queue through ffmpeg: frame-accurate
   boundaries (re-encode) or fast_copy (on request). Re-encode quality — from
   1000 kbps up to the source video bitrate ("encode quality" slider in

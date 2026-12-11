@@ -784,6 +784,154 @@ export default function Settings({
                     </label>
                   </>
                 )}
+                <label className="field checkbox-field">
+                  <input
+                    type="checkbox"
+                    checked={draft.export.watermark.enabled}
+                    disabled={draft.export.fast_copy}
+                    onChange={(e) =>
+                      setDraft((d) => ({
+                        ...d,
+                        export: {
+                          ...d.export,
+                          watermark: { ...d.export.watermark, enabled: e.target.checked },
+                        },
+                      }))
+                    }
+                  />
+                  <span className="field-label">{t("settings.watermark")}</span>
+                  <span className="dim">
+                    {draft.export.fast_copy
+                      ? t("settings.watermark_unused")
+                      : t("settings.watermark_hint")}
+                  </span>
+                </label>
+                {draft.export.watermark.enabled && (
+                  <>
+                    <div className="field-row">
+                      <input
+                        value={draft.export.watermark.image}
+                        readOnly
+                        placeholder={t("settings.watermark_image")}
+                      />
+                      <button
+                        type="button"
+                        disabled={draft.export.fast_copy}
+                        onClick={() => {
+                          void api.pickFile("image").then((path) => {
+                            if (path) {
+                              setDraft((d) => ({
+                                ...d,
+                                export: {
+                                  ...d.export,
+                                  watermark: { ...d.export.watermark, image: path },
+                                },
+                              }));
+                            }
+                          });
+                        }}
+                      >
+                        {t("settings.watermark_pick")}
+                      </button>
+                    </div>
+                    <label className="field">
+                      <span className="field-label">
+                        {t("settings.watermark_x", Math.round(draft.export.watermark.x * 100))}
+                      </span>
+                      <input
+                        type="range"
+                        min={0}
+                        max={100}
+                        value={Math.round(draft.export.watermark.x * 100)}
+                        disabled={draft.export.fast_copy}
+                        onChange={(e) =>
+                          setDraft((d) => ({
+                            ...d,
+                            export: {
+                              ...d.export,
+                              watermark: {
+                                ...d.export.watermark,
+                                x: Number(e.target.value) / 100,
+                              },
+                            },
+                          }))
+                        }
+                      />
+                    </label>
+                    <label className="field">
+                      <span className="field-label">
+                        {t("settings.watermark_y", Math.round(draft.export.watermark.y * 100))}
+                      </span>
+                      <input
+                        type="range"
+                        min={0}
+                        max={100}
+                        value={Math.round(draft.export.watermark.y * 100)}
+                        disabled={draft.export.fast_copy}
+                        onChange={(e) =>
+                          setDraft((d) => ({
+                            ...d,
+                            export: {
+                              ...d.export,
+                              watermark: {
+                                ...d.export.watermark,
+                                y: Number(e.target.value) / 100,
+                              },
+                            },
+                          }))
+                        }
+                      />
+                    </label>
+                    <label className="field">
+                      <span className="field-label">
+                        {t("settings.watermark_scale", Math.round(draft.export.watermark.scale * 100))}
+                      </span>
+                      <input
+                        type="range"
+                        min={2}
+                        max={50}
+                        value={Math.round(draft.export.watermark.scale * 100)}
+                        disabled={draft.export.fast_copy}
+                        onChange={(e) =>
+                          setDraft((d) => ({
+                            ...d,
+                            export: {
+                              ...d.export,
+                              watermark: {
+                                ...d.export.watermark,
+                                scale: Number(e.target.value) / 100,
+                              },
+                            },
+                          }))
+                        }
+                      />
+                    </label>
+                    <label className="field">
+                      <span className="field-label">
+                        {t("settings.watermark_opacity", Math.round(draft.export.watermark.opacity * 100))}
+                      </span>
+                      <input
+                        type="range"
+                        min={0}
+                        max={100}
+                        value={Math.round(draft.export.watermark.opacity * 100)}
+                        disabled={draft.export.fast_copy}
+                        onChange={(e) =>
+                          setDraft((d) => ({
+                            ...d,
+                            export: {
+                              ...d.export,
+                              watermark: {
+                                ...d.export.watermark,
+                                opacity: Number(e.target.value) / 100,
+                              },
+                            },
+                          }))
+                        }
+                      />
+                    </label>
+                  </>
+                )}
               </div>
             </section>
             <section>

@@ -498,6 +498,8 @@ async fn pick_file(kind: String) -> Result<Option<String>, String> {
         );
     } else if kind == "json" {
         dialog = dialog.add_filter("LeetVideo timeline", &["json"]);
+    } else if kind == "image" {
+        dialog = dialog.add_filter("Image", &["png", "jpg", "jpeg", "webp", "gif"]);
     }
     Ok(dialog
         .pick_file()
@@ -734,12 +736,32 @@ fn tracker_status(state: State<AppState>) -> tracker::TrackerStatus {
 fn hotkeys_supported() -> bool {
     st_hotkeys::support() != st_hotkeys::HotkeySupport::None
 }
+#[derive(Debug, Clone, serde::Deserialize)]
+struct WatermarkArg {
+    image: String,
+    x: u32,
+    y: u32,
+    w: u32,
+    opacity: f64,
+}
+impl From<WatermarkArg> for st_export::WatermarkJob {
+    fn from(a: WatermarkArg) -> Self {
+        st_export::WatermarkJob {
+            image: PathBuf::from(a.image),
+            x: a.x,
+            y: a.y,
+            w: a.w,
+            opacity: a.opacity,
+        }
+    }
+}
 #[tauri::command]
 async fn render_clips(
     app: AppHandle,
     state: State<'_, AppState>,
     video_path: String,
     clips: Vec<Clip>,
+    watermark: Option<WatermarkArg>,
 ) -> Result<RenderReportDto, String> {
     {
         let mut busy = state.render_busy.lock().unwrap();
@@ -749,7 +771,7 @@ async fn render_clips(
         *busy = true;
     }
     state.render_cancel.store(false, Ordering::SeqCst);
-    let result = render_clips_inner(app, state.inner(), video_path, clips).await;
+    let result = render_clips_inner(app, state.inner(), video_path, clips, watermark).await;
     *state.render_busy.lock().unwrap() = false;
     result
 }
@@ -807,6 +829,7 @@ async fn render_clips_inner(
     state: &AppState,
     video_path: String,
     clips: Vec<Clip>,
+    watermark: Option<WatermarkArg>,
 ) -> Result<RenderReportDto, String> {
     let input = PathBuf::from(&video_path);
     if !input.exists() {
@@ -847,6 +870,7 @@ async fn render_clips_inner(
             subtitles: subtitles.clone(),
             audio_layers: audio_layers.clone(),
             video_layers: video_layers.clone(),
+            watermark: watermark.clone().map(Into::into),
         });
     }
     if jobs.is_empty() {
@@ -890,6 +914,7 @@ async fn render_full_video(
     app: AppHandle,
     state: State<'_, AppState>,
     video_path: String,
+    watermark: Option<WatermarkArg>,
 ) -> Result<RenderReportDto, String> {
     {
         let mut busy = state.render_busy.lock().unwrap();
@@ -899,7 +924,7 @@ async fn render_full_video(
         *busy = true;
     }
     state.render_cancel.store(false, Ordering::SeqCst);
-    let result = render_full_video_inner(app, state.inner(), video_path).await;
+    let result = render_full_video_inner(app, state.inner(), video_path, watermark).await;
     *state.render_busy.lock().unwrap() = false;
     result
 }
@@ -907,6 +932,7 @@ async fn render_full_video_inner(
     app: AppHandle,
     state: &AppState,
     video_path: String,
+    watermark: Option<WatermarkArg>,
 ) -> Result<RenderReportDto, String> {
     let input = PathBuf::from(&video_path);
     if !input.exists() {
@@ -948,6 +974,7 @@ async fn render_full_video_inner(
         subtitles,
         audio_layers,
         video_layers,
+        watermark: watermark.map(Into::into),
     }];
     let cancel = state.render_cancel.clone();
     let progress = {

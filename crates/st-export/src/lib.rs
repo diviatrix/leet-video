@@ -23,6 +23,8 @@ pub enum ExportError {
     SubtitlesWithFastCopy { name: String },
     #[error("clip '{name}': layers are not available in fast_copy mode (re-encode required)")]
     LayersWithFastCopy { name: String },
+    #[error("clip '{name}': watermark is not available in fast_copy mode (re-encode required)")]
+    WatermarkWithFastCopy { name: String },
     #[error("clip '{name}': out ({out}) must be greater than in ({in_point})")]
     BadRange {
         name: String,
@@ -43,6 +45,14 @@ pub struct VideoLayer {
     pub crop: Option<Crop>,
 }
 #[derive(Debug, Clone)]
+pub struct WatermarkJob {
+    pub image: PathBuf,
+    pub x: u32,
+    pub y: u32,
+    pub w: u32,
+    pub opacity: f64,
+}
+#[derive(Debug, Clone)]
 pub struct RenderJob {
     pub input: PathBuf,
     pub output: PathBuf,
@@ -51,6 +61,7 @@ pub struct RenderJob {
     pub subtitles: Vec<TranscriptSegment>,
     pub audio_layers: Vec<PathBuf>,
     pub video_layers: Vec<VideoLayer>,
+    pub watermark: Option<WatermarkJob>,
 }
 pub fn clip_output_name(stem: &str, clip: &Clip, container: Container) -> String {
     let ext = match container {
@@ -234,6 +245,11 @@ pub fn build_ffmpeg_args(
             name: clip.name.clone(),
         });
     }
+    if job.settings.fast_copy && job.watermark.is_some() {
+        return Err(ExportError::WatermarkWithFastCopy {
+            name: clip.name.clone(),
+        });
+    }
     let duration = clip.duration();
     let mut args: Vec<String> = vec![
         "-hide_banner".into(),
@@ -263,10 +279,13 @@ pub fn build_ffmpeg_args(
             layer.path.to_string_lossy().into_owned(),
         ]);
     }
+    if let Some(wm) = &job.watermark {
+        args.extend(["-i".into(), wm.image.to_string_lossy().into_owned()]);
+    }
     if job.settings.fast_copy {
         args.extend(["-c".into(), "copy".into()]);
     } else {
-        let video_complex = !job.video_layers.is_empty();
+        let video_complex = !job.video_layers.is_empty() || job.watermark.is_some();
         let mut filters: Vec<String> = Vec::new();
         let mut video_out = String::from("0:v:0");
         if video_complex {
@@ -295,6 +314,16 @@ pub fn build_ffmpeg_args(
                 };
                 let out = format!("[v{i}]");
                 filters.push(format!("{cur}{src}overlay={ox}:{oy}{out}"));
+                cur = out;
+            }
+            if let Some(wm) = &job.watermark {
+                let input = 1 + job.audio_layers.len() + job.video_layers.len();
+                filters.push(format!(
+                    "[{input}:v]scale={}:-1,format=rgba,colorchannelmixer=aa={}[wmin]",
+                    wm.w, wm.opacity
+                ));
+                let out = "[vwm]".to_string();
+                filters.push(format!("{cur}[wmin]overlay={}:{}{out}", wm.x, wm.y));
                 cur = out;
             }
             if let Some(path) = ass {
@@ -607,6 +636,7 @@ mod tests {
             subtitles: Vec::new(),
             audio_layers: Vec::new(),
             video_layers: Vec::new(),
+            watermark: None,
         }
     }
     #[test]
@@ -910,6 +940,47 @@ mod tests {
         assert!(matches!(
             build_ffmpeg_args(&job, None, None),
             Err(ExportError::LayersWithFastCopy { .. })
+        ));
+    }
+    #[test]
+    fn args_watermark_before_subtitles() {
+        let clip = Clip::new("c", 0.0, 5.0);
+        let mut job = job(clip, ExportConfig::default());
+        job.watermark = Some(WatermarkJob {
+            image: PathBuf::from("/img/logo.png"),
+            x: 100,
+            y: 200,
+            w: 300,
+            opacity: 0.5,
+        });
+        let args = build_ffmpeg_args(&job, None, Some(Path::new("/tmp/t.ass"))).unwrap();
+        let s = args.join(" ");
+        assert!(s.contains("-i /img/logo.png"));
+        assert!(s.contains("scale=300:-1,format=rgba,colorchannelmixer=aa=0.5"));
+        assert!(s.contains("overlay=100:200"));
+        assert!(s.contains("-map [vsub]"));
+        let wm = s.find("overlay=100:200").unwrap();
+        let sub = s.find("ass='/tmp/t.ass'").unwrap();
+        assert!(wm < sub);
+    }
+    #[test]
+    fn args_fast_copy_rejects_watermark() {
+        let clip = Clip::new("c", 0.0, 5.0);
+        let cfg = ExportConfig {
+            fast_copy: true,
+            ..Default::default()
+        };
+        let mut job = job(clip, cfg);
+        job.watermark = Some(WatermarkJob {
+            image: PathBuf::from("/img/logo.png"),
+            x: 0,
+            y: 0,
+            w: 100,
+            opacity: 1.0,
+        });
+        assert!(matches!(
+            build_ffmpeg_args(&job, None, None),
+            Err(ExportError::WatermarkWithFastCopy { .. })
         ));
     }
     #[test]

@@ -22,6 +22,7 @@ import type {
   TracksFile,
   UpdateInfo,
   UpdateChannel,
+  WatermarkJob,
 } from "./types";
 export const api = {
   getConfig: () => invoke<Config>("get_config"),
@@ -47,7 +48,8 @@ export const api = {
   sttModelsDir: () => invoke<string>("stt_models_dir"),
   sttDownload: (id: string) => invoke<string>("stt_download", { id }),
   sttDelete: (id: string) => invoke<void>("stt_delete", { id }),
-  pickFile: (kind: "video" | "audio" | "json") => invoke<string | null>("pick_file", { kind }),
+  pickFile: (kind: "video" | "audio" | "json" | "image") =>
+    invoke<string | null>("pick_file", { kind }),
   pickFolder: () => invoke<string | null>("pick_folder"),
   openFolder: (path: string) => invoke<void>("open_folder", { path }),
   importFlags: () => invoke<FlagSetFile | null>("import_flags"),
@@ -59,10 +61,10 @@ export const api = {
   saveClips: (path: string, clips: ClipsFile) => invoke<void>("save_clips_file", { path, clips }),
   trackerStatus: () => invoke<TrackerStatus>("tracker_status"),
   hotkeysSupported: () => invoke<boolean>("hotkeys_supported"),
-  renderClips: (videoPath: string, clips: Clip[]) =>
-    invoke<RenderReport>("render_clips", { videoPath, clips }),
-  renderFullVideo: (videoPath: string) =>
-    invoke<RenderReport>("render_full_video", { videoPath }),
+  renderClips: (videoPath: string, clips: Clip[], watermark?: WatermarkJob | null) =>
+    invoke<RenderReport>("render_clips", { videoPath, clips, watermark: watermark ?? null }),
+  renderFullVideo: (videoPath: string, watermark?: WatermarkJob | null) =>
+    invoke<RenderReport>("render_full_video", { videoPath, watermark: watermark ?? null }),
   exportProject: (projectDir: string, videoPath: string) =>
     invoke<string | null>("export_project", { projectDir, videoPath }),
   importProject: () => invoke<string | null>("import_project"),

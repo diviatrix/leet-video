@@ -31,6 +31,7 @@ import type {
   TrackStatus,
   TranscriptSegment,
   UpdateInfo,
+  WatermarkJob,
 } from "./types";
 import { basename, fmtHms, stem } from "./time";
 export default function App() {
@@ -530,6 +531,18 @@ export default function App() {
     setInPoint(null);
     setOutPoint(null);
   }, [currentTime, duration, inPoint, outPoint, persistClips, t]);
+  const watermarkJob = useCallback((): WatermarkJob | null => {
+    const wm = config?.export.watermark;
+    const v = videoRef.current;
+    if (!wm?.enabled || !wm.image.trim() || !v || v.videoWidth <= 0) return null;
+    return {
+      image: wm.image,
+      x: Math.round(v.videoWidth * wm.x),
+      y: Math.round(v.videoHeight * wm.y),
+      w: Math.max(2, Math.round(v.videoWidth * wm.scale)),
+      opacity: wm.opacity,
+    };
+  }, [config?.export.watermark]);
   const startRender = useCallback(async () => {
     const p = projectRef.current;
     if (!p?.video_path) {
@@ -552,7 +565,7 @@ export default function App() {
     setRenderReport(null);
     setRenderProgress(null);
     try {
-      const report = await api.renderClips(p.video_path, queue);
+      const report = await api.renderClips(p.video_path, queue, watermarkJob());
       setRenderReport(report);
       if (report.errors.length > 0) {
         setNotice(t("notice.render_errors", report.errors.map(([n]) => n).join(", ")));
@@ -578,7 +591,7 @@ export default function App() {
     setRenderReport(null);
     setRenderProgress(null);
     try {
-      const report = await api.renderFullVideo(p.video_path);
+      const report = await api.renderFullVideo(p.video_path, watermarkJob());
       setRenderReport(report);
       if (report.errors.length > 0) {
         setNotice(t("notice.render_errors", report.errors.map(([n]) => n).join(", ")));

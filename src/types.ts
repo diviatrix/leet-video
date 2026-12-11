@@ -26,7 +26,23 @@ export interface ExportConfig {
   container: "mp4" | "mkv";
   fast_copy: boolean;
   subtitles: SubtitleConfig;
+  watermark: WatermarkConfig;
   presets: ExportPreset[];
+}
+export interface WatermarkConfig {
+  enabled: boolean;
+  image: string;
+  x: number;
+  y: number;
+  scale: number;
+  opacity: number;
+}
+export interface WatermarkJob {
+  image: string;
+  x: number;
+  y: number;
+  w: number;
+  opacity: number;
 }
 export type ApmKeyProfile = "custom" | "fps" | "moba";
 export interface ApmConfig {

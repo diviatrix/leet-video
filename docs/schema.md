@@ -54,6 +54,14 @@ Windows — `%APPDATA%\leet-video\config.json`.
     "container": "mp4",
     "fast_copy": false,
     "subtitles": { "enabled": false, "size": 5, "position": "bottom" },
+    "watermark": {
+      "enabled": false,
+      "image": "",
+      "x": 0.8,
+      "y": 0.8,
+      "scale": 0.15,
+      "opacity": 0.8
+    },
     "presets": []
   },
   "apm": {
@@ -119,6 +127,7 @@ Windows — `%APPDATA%\leet-video\config.json`.
 | `export.subtitles.enabled` | bool | burn transcript subtitles into the rendered clips |
 | `export.subtitles.size` | int | caption height as % of frame height (2..=20, default 5) |
 | `export.subtitles.position` | string | `bottom` or `top` (default `bottom`) |
+| `export.watermark` | object | watermark overlay for rendered clips: `enabled`, `image` (path), `x`/`y` (top-left corner as a fraction of the frame, 0..=1), `scale` (width as a fraction of the frame, 0..=1), `opacity` (0..=1). Rendered under burned subtitles; incompatible with `fast_copy` |
 | `export.presets` | array | named clip-export presets: `id`, `name`, `codec`, `quality`, `container`, `fast_copy`, `subtitles`, `default` (at most one). Applying a preset copies its settings into the export config; `dir` is not part of a preset |
 | `apm` | object | APM recording settings (see below); added as a compatible field, old files get the default |
 | `mic` | object | microphone activity recording settings (see below); added as a compatible field, old files get the default |
