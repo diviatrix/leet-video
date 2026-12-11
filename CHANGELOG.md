@@ -4,6 +4,13 @@ All notable changes per version. Every entry lists the tasks it includes. The
 Release workflow publishes the section of the released version as the GitHub
 release message (`scripts/release-notes.sh`).
 
+## 0.4.4 - 2026-12-11
+
+- Rebrand: the application is LeetVideo and the repository is
+  https://github.com/diviatrix/leet-video — names, links, Tauri identity
+  (`dev.leetvideo.app`), the `leet-video` binary/package and the data folders
+  are renamed accordingly (#61)
+
 ## 0.4.3 - 2026-12-11
 
 - Install: one-line terminal installers — `curl ... | sh` on Linux (deb,
