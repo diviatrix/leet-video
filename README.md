@@ -45,8 +45,6 @@ Stream Tracker connects to OBS Studio and builds a timeline of your stream or re
 **Mission: make the easiest and most powerful free AI video editor tool for
 content creators.**
 
-What's next is planned on the [project board](https://github.com/users/diviatrix/projects/3) — the Backlog column is the roadmap.
-
 ## Installation
 
 **Install from the terminal** — paste one command:
