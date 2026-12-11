@@ -36,6 +36,18 @@ import type {
   WatermarkJob,
 } from "./types";
 import { basename, fmtHms, stem } from "./time";
+const assetAudioDuration = (projectDir: string, name: string): Promise<number> =>
+  new Promise((resolve) => {
+    const el = new Audio(convertFileSrc(`${projectDir}/assets/${name}`));
+    const done = (v: number) => {
+      el.onloadedmetadata = null;
+      el.onerror = null;
+      resolve(v);
+    };
+    el.onloadedmetadata = () =>
+      done(Number.isFinite(el.duration) && el.duration > 0 ? el.duration : 5);
+    el.onerror = () => done(5);
+  });
 const itemVars = (el: HTMLElement | null, item: TrackItem) => {
   if (!el) return;
   el.style.setProperty("--it-x", `${(item.x * 100).toFixed(3)}%`);
@@ -59,11 +71,18 @@ export default function App() {
     null,
   );
   const addOverlayItem = useCallback(
-    (trackId: string, kind: "image" | "text", source: string, text: string, start: number) => {
+    (
+      trackId: string,
+      kind: "image" | "text" | "audio",
+      source: string,
+      text: string,
+      start: number,
+      end = start + 5,
+    ) => {
       const p = projectRef.current;
       if (!p) return;
       void api
-        .addOverlayItem(p.project_dir, trackId, kind, source, text, start, start + 5)
+        .addOverlayItem(p.project_dir, trackId, kind, source, text, start, end)
         .then((tracks) => {
           setProject((cur) => (cur ? { ...cur, tracks } : cur));
           const track = tracks.tracks.find((tr) => tr.id === trackId);
@@ -97,7 +116,9 @@ export default function App() {
     const out: TrackItem[] = [];
     for (const track of project?.tracks.tracks ?? []) {
       for (const item of track.items ?? []) {
-        if (currentTime >= item.start && currentTime < item.end) out.push(item);
+        if (item.kind !== "audio" && currentTime >= item.start && currentTime < item.end) {
+          out.push(item);
+        }
       }
     }
     return out;
@@ -1146,9 +1167,16 @@ export default function App() {
             }}
             selectedItemId={selectedItem?.itemId ?? null}
             onSelectItem={(trackId, itemId) => setSelectedItem(itemId ? { trackId, itemId } : null)}
-            onAssetDrop={(trackId, name, at) =>
-              addOverlayItem(trackId, "image", `assets/${name}`, "", at)
-            }
+            onAssetDrop={(trackId, kind, name, at) => {
+              const p = projectRef.current;
+              if (kind === "audio" && p) {
+                void assetAudioDuration(p.project_dir, name).then((dur) =>
+                  addOverlayItem(trackId, "audio", `assets/${name}`, "", at, at + dur),
+                );
+              } else {
+                addOverlayItem(trackId, "image", `assets/${name}`, "", at);
+              }
+            }}
             onAddTextItem={(trackId, at) =>
               addOverlayItem(trackId, "text", "", t("overlay.default_text"), at)
             }

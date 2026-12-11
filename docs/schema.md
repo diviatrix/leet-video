@@ -663,7 +663,7 @@ Created on first open with just the primary track.
 | `tracks[].file` | string | layer source file; absolute or relative to the video folder; may be empty (a lane without a source) |
 | `tracks[].muted` | bool | muted tracks are excluded from the export; the primary track cannot be muted |
 | `tracks[].crop` | object \| null | optional source region `{x, y, w, h}` placed at the same x/y over the base video (video layers only); `null` = full frame |
-| `tracks[].items[]` | array | overlay elements on the track (video tracks only): `id` (uuid, backend-assigned), `kind` (`image` \| `text`), `source` (image path, usually `assets/<name>`), `text` (text content), `start`/`end` (seconds), `x`/`y` (top-left as a frame fraction 0..=1), `w` (width as a frame fraction), `opacity` (0..=1), `size` (text height as a frame fraction), `color` (`#rrggbb`) |
+| `tracks[].items[]` | array | timeline elements on the track (video tracks hold `image`/`text` overlays, audio tracks hold `audio` sounds): `id` (uuid, backend-assigned), `kind` (`image` \| `text` \| `audio`), `source` (image or sound path, usually `assets/<name>`), `text` (text content), `start`/`end` (seconds; a sound plays its file from the beginning at `start` and is cut at `end`), `x`/`y` (top-left as a frame fraction 0..=1), `w` (width as a frame fraction), `opacity` (0..=1), `size` (text height as a frame fraction), `color` (`#rrggbb`), `volume` (0..=2, sounds only) |
 
 ### Track analysis caches — `<stem>/track-cache/`
 

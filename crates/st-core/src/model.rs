@@ -718,17 +718,19 @@ pub struct Track {
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "lowercase")]
-pub enum OverlayKind {
+pub enum ItemKind {
     #[default]
     Image,
     Text,
+    #[serde(rename = "audio")]
+    Audio,
 }
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct TrackItem {
     #[serde(default = "Uuid::new_v4")]
     pub id: Uuid,
     #[serde(default)]
-    pub kind: OverlayKind,
+    pub kind: ItemKind,
     #[serde(default)]
     pub source: String,
     #[serde(default)]
@@ -747,6 +749,8 @@ pub struct TrackItem {
     pub size: f64,
     #[serde(default = "default_item_color")]
     pub color: String,
+    #[serde(default = "default_item_volume")]
+    pub volume: f32,
 }
 fn default_item_x() -> f64 {
     0.05
@@ -766,9 +770,12 @@ fn default_item_size() -> f64 {
 fn default_item_color() -> String {
     "#ffffff".into()
 }
+fn default_item_volume() -> f32 {
+    1.0
+}
 impl TrackItem {
     pub fn new(
-        kind: OverlayKind,
+        kind: ItemKind,
         source: impl Into<String>,
         text: impl Into<String>,
         start: f64,
@@ -787,6 +794,7 @@ impl TrackItem {
             opacity: default_item_opacity(),
             size: default_item_size(),
             color: default_item_color(),
+            volume: default_item_volume(),
         }
     }
     pub fn validate(&self) -> Result<(), String> {
@@ -802,16 +810,17 @@ impl TrackItem {
             ("w", self.w, 0.0, 1.0),
             ("opacity", self.opacity, 0.0, 1.0),
             ("size", self.size, 0.0, 1.0),
+            ("volume", f64::from(self.volume), 0.0, 2.0),
         ] {
             if !(min..=max).contains(&v) {
                 return Err(format!("overlay item: {name} must be in {min}..={max}"));
             }
         }
         match self.kind {
-            OverlayKind::Image if self.source.trim().is_empty() => {
-                return Err("overlay item: image source is empty".into());
+            ItemKind::Image | ItemKind::Audio if self.source.trim().is_empty() => {
+                return Err("overlay item: source is empty".into());
             }
-            OverlayKind::Text if self.text.trim().is_empty() => {
+            ItemKind::Text if self.text.trim().is_empty() => {
                 return Err("overlay item: text is empty".into());
             }
             _ => {}
@@ -867,8 +876,14 @@ impl TracksFile {
             }
             for item in &track.items {
                 item.validate()?;
-                if track.kind != TrackKind::Video {
-                    return Err("tracks: overlay items are only allowed on video tracks".into());
+                match item.kind {
+                    ItemKind::Image | ItemKind::Text if track.kind != TrackKind::Video => {
+                        return Err("tracks: overlay items are only allowed on video tracks".into());
+                    }
+                    ItemKind::Audio if track.kind != TrackKind::Audio => {
+                        return Err("tracks: sound items are only allowed on audio tracks".into());
+                    }
+                    _ => {}
                 }
             }
         }
@@ -1546,10 +1561,11 @@ mod tests {
         assert!(track.items.is_empty());
         let json = r#"{"kind":"image","source":"assets/logo.png","start":1.0,"end":3.0}"#;
         let item: TrackItem = serde_json::from_str(json).unwrap();
-        assert_eq!(item.kind, OverlayKind::Image);
+        assert_eq!(item.kind, ItemKind::Image);
         assert!((item.w - 0.3).abs() < f64::EPSILON);
         assert!((item.opacity - 1.0).abs() < f64::EPSILON);
         assert_eq!(item.color, "#ffffff");
+        assert!((item.volume - 1.0).abs() < f32::EPSILON);
         item.validate().unwrap();
         let bad = TrackItem {
             end: 1.0,
@@ -1557,12 +1573,39 @@ mod tests {
         };
         assert!(bad.validate().is_err());
         let empty_text = TrackItem {
-            kind: OverlayKind::Text,
+            kind: ItemKind::Text,
             source: String::new(),
             text: " ".into(),
             ..item.clone()
         };
         assert!(empty_text.validate().is_err());
+        let loud = TrackItem {
+            volume: 3.0,
+            ..item.clone()
+        };
+        assert!(loud.validate().unwrap_err().contains("volume"));
+        let sound = TrackItem::new(ItemKind::Audio, "assets/sfx.mp3", "", 1.0, 3.0);
+        sound.validate().unwrap();
+        let empty_source = TrackItem {
+            source: String::new(),
+            ..sound.clone()
+        };
+        assert!(empty_source.validate().is_err());
+        let file: TracksFile = serde_json::from_str(
+            r#"{"version":1,"tracks":[{"id":"11111111-1111-1111-1111-111111111111","name":"v","kind":"video","file":"v.mp4","muted":false,"crop":null}]}"#,
+        )
+        .unwrap();
+        let mut with_audio = file.clone();
+        with_audio
+            .tracks
+            .push(Track::new("a", TrackKind::Audio, "a.mp3"));
+        with_audio.tracks[1].items.push(item.clone());
+        assert!(with_audio.validate(None).unwrap_err().contains("video"));
+        with_audio.tracks[1].items = vec![sound.clone()];
+        with_audio.validate(None).unwrap();
+        let mut sound_on_video = file;
+        sound_on_video.tracks[0].items.push(sound);
+        assert!(sound_on_video.validate(None).unwrap_err().contains("audio"));
     }
     #[test]
     fn clip_audio_serde_defaults() {

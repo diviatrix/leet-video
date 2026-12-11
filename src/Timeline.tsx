@@ -51,7 +51,7 @@ interface Props {
   onSelectMarker: (id: string | null) => void;
   selectedItemId: string | null;
   onSelectItem: (trackId: string, itemId: string | null) => void;
-  onAssetDrop: (trackId: string, name: string, t: number) => void;
+  onAssetDrop: (trackId: string, kind: "image" | "audio", name: string, t: number) => void;
   onAddTextItem: (trackId: string, t: number) => void;
 }
 const TICK_STEPS = [0.1, 0.2, 0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 1800, 3600];
@@ -470,7 +470,9 @@ export default function Timeline(props: Props) {
           ? "rgba(56,189,248,0.45)"
           : item.kind === "text"
             ? "rgba(148,163,184,0.3)"
-            : "rgba(45,212,191,0.3)";
+            : item.kind === "audio"
+              ? "rgba(251,191,36,0.3)"
+              : "rgba(45,212,191,0.3)";
         ctx.fillRect(x1, by, bw, bh);
         ctx.strokeStyle = sel ? "#38bdf8" : "rgba(148,163,184,0.55)";
         ctx.lineWidth = 1 * u;
@@ -948,6 +950,7 @@ export default function Timeline(props: Props) {
     const lay = timelineLayout(wrap.clientHeight, u, p.tracks.length);
     const lane = Math.floor((y - lay.mid) / lay.laneH);
     if (lane < 0 || lane >= p.tracks.length) return;
+    if (p.tracks[lane].kind !== "video") return;
     p.onAddTextItem(p.tracks[lane].id, t);
   };
   const onDragOver = (e: React.DragEvent) => {
@@ -966,7 +969,7 @@ export default function Timeline(props: Props) {
     } catch {
       return;
     }
-    if (!payload || payload.kind !== "image") return;
+    if (!payload || (payload.kind !== "image" && payload.kind !== "audio")) return;
     const p = propsRef.current;
     const x = e.clientX - e.currentTarget.getBoundingClientRect().left;
     const y = e.clientY - e.currentTarget.getBoundingClientRect().top;
@@ -975,7 +978,9 @@ export default function Timeline(props: Props) {
     const lay = timelineLayout(e.currentTarget.clientHeight, u, p.tracks.length);
     const lane = Math.floor((y - lay.mid) / lay.laneH);
     if (lane < 0 || lane >= p.tracks.length) return;
-    p.onAssetDrop(p.tracks[lane].id, payload.name, t);
+    const track = p.tracks[lane];
+    if (track.kind !== (payload.kind === "audio" ? "audio" : "video")) return;
+    p.onAssetDrop(track.id, payload.kind, payload.name, t);
   };
   return (
     <>

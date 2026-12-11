@@ -97,7 +97,7 @@ export const api = {
   addOverlayItem: (
     projectDir: string,
     trackId: string,
-    kind: "image" | "text",
+    kind: "image" | "text" | "audio",
     source: string,
     text: string,
     start: number,

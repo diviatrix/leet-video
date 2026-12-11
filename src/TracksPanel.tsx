@@ -210,7 +210,13 @@ export default function TracksPanel({
           <div className="item-editor">
             <div className="field-row">
               <span className="field-label">
-                {t(selectedItemObj.kind === "text" ? "overlay.item_text" : "overlay.item_image")}
+                {t(
+                  selectedItemObj.kind === "text"
+                    ? "overlay.item_text"
+                    : selectedItemObj.kind === "audio"
+                      ? "overlay.item_audio"
+                      : "overlay.item_image",
+                )}
               </span>
               <button
                 className="icon-btn"
@@ -250,40 +256,61 @@ export default function TracksPanel({
                 </label>
               ))}
             </div>
-            <div className="crop-row">
-              {(["x", "y", "w"] as const).map((key) => (
-                <label key={key}>
-                  {key}
+            {selectedItemObj.kind !== "audio" && (
+              <div className="crop-row">
+                {(["x", "y", "w"] as const).map((key) => (
+                  <label key={key}>
+                    {key}
+                    <input
+                      type="range"
+                      min={0}
+                      max={100}
+                      value={Math.round(selectedItemObj[key] * 100)}
+                      onChange={(e) =>
+                        onItemChange(selectedTrack.id, {
+                          ...selectedItemObj,
+                          [key]: Number(e.target.value) / 100,
+                        })
+                      }
+                    />
+                  </label>
+                ))}
+                <label>
+                  {t("overlay.opacity")}
                   <input
                     type="range"
                     min={0}
                     max={100}
-                    value={Math.round(selectedItemObj[key] * 100)}
+                    value={Math.round(selectedItemObj.opacity * 100)}
                     onChange={(e) =>
                       onItemChange(selectedTrack.id, {
                         ...selectedItemObj,
-                        [key]: Number(e.target.value) / 100,
+                        opacity: Number(e.target.value) / 100,
                       })
                     }
                   />
                 </label>
-              ))}
-              <label>
-                {t("overlay.opacity")}
-                <input
-                  type="range"
-                  min={0}
-                  max={100}
-                  value={Math.round(selectedItemObj.opacity * 100)}
-                  onChange={(e) =>
-                    onItemChange(selectedTrack.id, {
-                      ...selectedItemObj,
-                      opacity: Number(e.target.value) / 100,
-                    })
-                  }
-                />
-              </label>
-            </div>
+              </div>
+            )}
+            {selectedItemObj.kind === "audio" && (
+              <div className="crop-row">
+                <label>
+                  {t("overlay.volume")}
+                  <input
+                    type="range"
+                    min={0}
+                    max={200}
+                    value={Math.round(selectedItemObj.volume * 100)}
+                    onChange={(e) =>
+                      onItemChange(selectedTrack.id, {
+                        ...selectedItemObj,
+                        volume: Number(e.target.value) / 100,
+                      })
+                    }
+                  />
+                </label>
+              </div>
+            )}
             {selectedItemObj.kind === "text" && (
               <div className="crop-row">
                 <label>

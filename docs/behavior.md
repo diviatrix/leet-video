@@ -298,10 +298,10 @@ cancelled.
 The **Library** tab (right sidebar) manages the project media assets
 (schema.md → section 8): import copies images, audio or video into
 `<stem>/assets/`, the list shows kind, name and size with per-row delete.
-Rows are draggable: dropping an image onto a timeline lane places an image
-overlay there (see Overlays); audio/video placement lands with the sounds
-and tracks features. Importing the same file again creates a copy with a
-numeric suffix; nothing outside the assets folder can be deleted.
+Rows are draggable: dropping an image onto a video timeline lane places an
+image overlay there (see Overlays), dropping audio onto an audio lane places
+a sound effect (see Sounds). Importing the same file again creates a copy
+with a numeric suffix; nothing outside the assets folder can be deleted.
 
 ### Overlays
 
@@ -317,6 +317,18 @@ over the video at their geometry. Export composites items per track order
 (images via `overlay` with a time window, text via `drawtext`) above the
 base video and under burned subtitles; overlays require a re-encode (fast
 copy is rejected). Text rendering uses the default system font.
+
+### Sounds
+
+Sound effects (schema.md → section 7, `tracks[].items[]` with `kind: audio`)
+live on audio tracks. Placing: drag an audio asset from the Library onto an
+audio lane — the sound plays its file from the beginning at the drop time
+and its span length equals the file duration. Clicking the span opens the
+editor in the Tracks panel: start/end and volume (0..=200 %); muted tracks
+exclude their sounds from the export too. The export mixes the sounds with
+the track audio and clip audio edits via `atrim`/`adelay`/`volume` + `amix`;
+sounds are not ducked by clip ducking (they are intentional foreground
+events) and, like overlays, force a re-encode.
 
 ### Tracks
 
