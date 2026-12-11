@@ -3,7 +3,7 @@ name = "st-dynamic"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "Video Dynamic analysis for stream-tracker: keyframe matrices and their visual dynamics"
+description = "Video Dynamic analysis for leet-video: keyframe matrices and their visual dynamics"
 
 [dependencies]
 st-core.workspace = true

@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use tauri::{AppHandle, Emitter};
 
-pub const REPO: &str = "diviatrix/stream-tracker";
+pub const REPO: &str = "diviatrix/leet-video";
 
 #[derive(Debug, Clone, Serialize)]
 pub struct UpdateInfo {
@@ -132,7 +132,7 @@ async fn fetch_releases() -> Result<Vec<Release>, String> {
         ))
         .header(
             "User-Agent",
-            format!("stream-tracker/{}", env!("CARGO_PKG_VERSION")),
+            format!("leet-video/{}", env!("CARGO_PKG_VERSION")),
         )
         .header("Accept", "application/vnd.github+json")
         .send()
@@ -360,18 +360,15 @@ mod tests {
     #[test]
     fn payload_matching_per_packaging() {
         assert!(payload_matches(
-            "stream-tracker-0.4.1-x86_64.AppImage",
+            "leet-video-0.4.1-x86_64.AppImage",
             "appimage"
         ));
-        assert!(payload_matches("stream-tracker_0.4.1_amd64.deb", "deb"));
+        assert!(payload_matches("leet-video_0.4.1_amd64.deb", "deb"));
         assert!(payload_matches(
-            "stream-tracker-git-0.4.1-1-x86_64.pkg.tar.zst",
+            "leet-video-git-0.4.1-1-x86_64.pkg.tar.zst",
             "pacman"
         ));
-        assert!(payload_matches(
-            "stream-tracker_0.4.1_x64-setup.exe",
-            "nsis"
-        ));
+        assert!(payload_matches("leet-video_0.4.1_x64-setup.exe", "nsis"));
         assert!(!payload_matches("install.sh", "pacman"));
         assert!(!payload_matches("install.sh", "deb"));
     }

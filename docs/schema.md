@@ -29,9 +29,9 @@ increment).
 
 ## 1. Configuration — `config.json`
 
-**Location:** the OS config directory (`dirs::config_dir()/stream-tracker/config.json`):
-Linux — `~/.config/stream-tracker/config.json`,
-Windows — `%APPDATA%\stream-tracker\config.json`.
+**Location:** the OS config directory (`dirs::config_dir()/leet-video/config.json`):
+Linux — `~/.config/leet-video/config.json`,
+Windows — `%APPDATA%\leet-video\config.json`.
 
 ```json
 {
@@ -128,7 +128,7 @@ Windows — `%APPDATA%\stream-tracker\config.json`.
 | `stt.model` | string | local model catalog id (see section 4 → "Local speech models") |
 | `stt.language` | string | default transcription language code or `auto` (default) |
 | `stt.pause_secs` | float | pause in seconds that divides speech phrases (default **1.2**) |
-| `data.dir` | string | session data directory; empty (default) = `<Documents>/stream-tracker` |
+| `data.dir` | string | session data directory; empty (default) = `<Documents>/leet-video` |
 | `data.same_as_records` | bool | keep session JSON next to recordings (default `true`); stream sessions always use `data.dir` |
 | `timeline.style` | string | heatmap drawing style: `bars` (default) \| `curve` \| `filled` |
 | `timeline.opacity` | int | heatmap opacity, 0..=100 (default `100`); overlapping types mix colors |
@@ -263,7 +263,7 @@ Settings of the visual dynamics analysis (see section 5).
 **Location:**
 - video recording — **in the same folder as the video file** (same logic as an
   OBS recording);
-- stream without recording — `~/Documents/stream-tracker/` (Linux: XDG
+- stream without recording — `~/Documents/leet-video/` (Linux: XDG
   Documents; Windows: My Documents).
 
 File name:
@@ -273,7 +273,7 @@ File name:
   `YYYYMMDD-HHMMSS.json` (local time).
 
 Lookup when opening a project: the video folder first, then
-`~/Documents/stream-tracker/`.
+`~/Documents/leet-video/`.
 
 ```json
 {
@@ -533,7 +533,7 @@ to the video, fully rewritten on every generation.
 ### Local speech models
 
 Downloaded models live in `models/` inside the tracker dir
-(`<Documents>/stream-tracker/models`). Layout depends on the engine family of
+(`<Documents>/leet-video/models`). Layout depends on the engine family of
 the catalog entry:
 
 | Family | Engine | Layout |

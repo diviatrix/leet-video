@@ -1,9 +1,0 @@
-[Desktop Entry]
-Categories=AudioVideo;Utility;
-Comment=Трекер стримов: клипы OBS, таймлайн, экспорт
-Exec=stream-tracker-app
-Icon=stream-tracker-app
-Name=stream-tracker
-StartupWMClass=stream-tracker-app
-Terminal=false
-Type=Application

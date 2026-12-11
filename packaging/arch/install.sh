@@ -2,7 +2,7 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
-pkgname=stream-tracker-git
+pkgname=leet-video-git
 
 case "${1:-install}" in
   install)

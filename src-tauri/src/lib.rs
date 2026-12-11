@@ -497,7 +497,7 @@ async fn pick_file(kind: String) -> Result<Option<String>, String> {
     if kind == "video" {
         dialog = dialog.add_filter("Video", &["mp4", "mkv", "mov", "webm", "avi", "m4v", "flv"]);
     } else if kind == "json" {
-        dialog = dialog.add_filter("Stream Tracker timeline", &["json"]);
+        dialog = dialog.add_filter("LeetVideo timeline", &["json"]);
     }
     Ok(dialog
         .pick_file()
@@ -547,7 +547,7 @@ async fn update_install(
 async fn import_flags() -> Result<Option<FlagSetFile>, String> {
     let Some(file) = rfd::AsyncFileDialog::new()
         .set_title("Import flags")
-        .add_filter("Stream Tracker flag set", &["json"])
+        .add_filter("LeetVideo flag set", &["json"])
         .pick_file()
         .await
     else {
@@ -566,7 +566,7 @@ async fn export_flags(flags: Vec<FlagDef>) -> Result<Option<String>, String> {
     let Some(file) = rfd::AsyncFileDialog::new()
         .set_title("Export flags")
         .set_file_name("flags.json")
-        .add_filter("Stream Tracker flag set", &["json"])
+        .add_filter("LeetVideo flag set", &["json"])
         .save_file()
         .await
     else {
@@ -1489,7 +1489,7 @@ pub fn run() {
                     .expect("app icon is set in tauri.conf.json");
                 let tray = TrayIconBuilder::with_id("tray")
                     .icon(icon)
-                    .tooltip("stream-tracker")
+                    .tooltip("leet-video")
                     .menu(&menu)
                     .show_menu_on_left_click(false)
                     .on_tray_icon_event(|tray, event| {
@@ -1609,13 +1609,13 @@ fn setup_gstreamer_plugins() {
     if let Ok(exe) = std::env::current_exe() {
         if let Some(exe_dir) = exe.parent() {
             plugin_dirs.push(exe_dir.join("gstreamer-plugins"));
-            plugin_dirs.push(exe_dir.join("../lib/stream-tracker/gstreamer-plugins"));
+            plugin_dirs.push(exe_dir.join("../lib/leet-video/gstreamer-plugins"));
             plugin_dirs.push(exe_dir.join("../../src-tauri/gstreamer-plugins"));
         }
     }
     if let Ok(appdir) = std::env::var("APPDIR") {
         let appdir = std::path::PathBuf::from(appdir);
-        plugin_dirs.push(appdir.join("usr/lib/stream-tracker/gstreamer-plugins"));
+        plugin_dirs.push(appdir.join("usr/lib/leet-video/gstreamer-plugins"));
     }
     plugin_dirs.push(std::path::PathBuf::from("src-tauri/gstreamer-plugins"));
     for dir in plugin_dirs {

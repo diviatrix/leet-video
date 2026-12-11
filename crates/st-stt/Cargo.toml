@@ -3,7 +3,7 @@ name = "st-stt"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "stream-tracker local speech recognition (whisper.cpp, sherpa-onnx)"
+description = "leet-video local speech recognition (whisper.cpp, sherpa-onnx)"
 
 [lib]
 name = "st_stt"

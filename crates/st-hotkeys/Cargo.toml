@@ -3,7 +3,7 @@ name = "st-hotkeys"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "stream-tracker global hotkeys: XGrabKey (Linux, like Guake), XDG GlobalShortcuts portal, polling (Windows)"
+description = "leet-video global hotkeys: XGrabKey (Linux, like Guake), XDG GlobalShortcuts portal, polling (Windows)"
 
 [dependencies]
 thiserror.workspace = true

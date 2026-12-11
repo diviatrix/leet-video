@@ -1,5 +1,5 @@
 $ErrorActionPreference = "Stop"
-$repo = "diviatrix/stream-tracker"
+$repo = "diviatrix/leet-video"
 $tag = if ($env:TAG) { $env:TAG } else { "latest" }
 if ($tag -eq "latest") {
   $release = Invoke-RestMethod "https://api.github.com/repos/$repo/releases/latest"
@@ -15,11 +15,11 @@ $asset = $release.assets | Where-Object { $_.name -like "*-windows-x86_64-nsis.t
 if (-not $asset) {
   throw "no windows-x86_64-nsis asset in release $($release.tag_name)"
 }
-$dir = Join-Path ([System.IO.Path]::GetTempPath()) "stream-tracker-install"
+$dir = Join-Path ([System.IO.Path]::GetTempPath()) "leet-video-install"
 Remove-Item -Recurse -Force $dir -ErrorAction SilentlyContinue
 New-Item -ItemType Directory -Path $dir | Out-Null
 $tgz = Join-Path $dir $asset.name
-Write-Host "Installing Stream Tracker $($release.tag_name) ($($asset.name))"
+Write-Host "Installing LeetVideo $($release.tag_name) ($($asset.name))"
 Invoke-WebRequest -Uri $asset.browser_download_url -OutFile $tgz
 tar -xzf $tgz -C $dir
 $setup = Get-ChildItem -Path $dir -Filter "*-setup.exe" | Select-Object -First 1
@@ -28,4 +28,4 @@ if (-not $setup) {
 }
 Start-Process -FilePath $setup.FullName -ArgumentList "/S" -Wait
 Remove-Item -Recurse -Force $dir -ErrorAction SilentlyContinue
-Write-Host "Installed. Stream Tracker is in the Start menu."
+Write-Host "Installed. LeetVideo is in the Start menu."

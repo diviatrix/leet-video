@@ -34,7 +34,7 @@ if [ ${#nsis[@]} -lt 1 ]; then
   echo "missing build artifact (NSIS installer) - see target/build-logs/windows.log" >&2
   exit 1
 fi
-pack_tarball "stream-tracker-$ver-windows-x86_64-nsis.tar.gz" \
+pack_tarball "leet-video-$ver-windows-x86_64-nsis.tar.gz" \
   "$nsis_dir" "$(basename "${nsis[0]}")"
 echo "== windows: ok"
 ls -1 "$build_dir" | grep -- "-windows-x86_64-nsis"

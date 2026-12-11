@@ -3,7 +3,7 @@ name = "st-audio"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "Microphone activity capture for stream-tracker: device list and per-second levels"
+description = "Microphone activity capture for leet-video: device list and per-second levels"
 
 [dependencies]
 thiserror.workspace = true

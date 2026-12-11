@@ -33,7 +33,7 @@ One application, two modes, running simultaneously:
 
 - **Recording starts** → determine the output file stem → open/create
   `<stem>.json` **in the video file folder** (if the folder is unknown — in
-  `~/Documents/stream-tracker/`), fill in `source`. The file name comes in the
+  `~/Documents/leet-video/`), fill in `source`. The file name comes in the
   `RecordStateChanged.outputPath` event.
 - **Flag hotkey** → request `GetRecordStatus` → `t = outputDuration / 1000`
   (active recording time, pauses already excluded, request precision ≪ 0.1 s)
@@ -284,7 +284,7 @@ cancelled.
 1. The user opens a video file (dialog, `rfd`). The video starts playing;
    media errors go to the log (`[ui-error]`) and are shown in the UI.
 2. The app looks for `<stem>.clips.json` and `<stem>.json` nearby (the video
-   folder first, then `~/Documents/stream-tracker/`). Found — open, not found
+   folder first, then `~/Documents/leet-video/`). Found — open, not found
    — an empty project.
 3. Manual JSON open: if a timeline file is selected, the video is looked up by
    `source.video_file` next to it.
@@ -398,7 +398,7 @@ concrete ✓/✗ marks are colored** — green ✓ and red ✗; labels stay neut
 
 Every session writes its JSON (timeline, transcript, clip queue) to the
 configured data directory (Settings → General → Session data): a chosen folder
-or the default `~/Documents/stream-tracker`. With "Keep session JSON next to
+or the default `~/Documents/leet-video`. With "Keep session JSON next to
 recordings" on, recording sessions write beside the video file; stream sessions
 (no video) always use the data directory. Write failures surface as an app
 error — session data is never dropped silently. On app start or OBS reconnect

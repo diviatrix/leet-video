@@ -21,7 +21,7 @@ pub fn list_devices() -> Vec<AudioDevice> {
     let Some(mut mainloop) = Mainloop::new() else {
         return Vec::new();
     };
-    let Some(mut context) = Context::new(&mainloop, "stream-tracker") else {
+    let Some(mut context) = Context::new(&mainloop, "leet-video") else {
         return Vec::new();
     };
     if context.connect(None, FlagSet::NOFLAGS, None).is_err() {
@@ -90,7 +90,7 @@ pub(crate) fn capture_loop(
     };
     let stream = match psimple::Simple::new(
         None,
-        "stream-tracker",
+        "leet-video",
         Direction::Record,
         dev,
         "microphone-level",

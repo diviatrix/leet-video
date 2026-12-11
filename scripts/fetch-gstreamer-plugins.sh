@@ -2,7 +2,7 @@
 set -euo pipefail
 OUT="$(dirname "$0")/../src-tauri/gstreamer-plugins"
 FFMPEG_OUT="$(dirname "$0")/../src-tauri/ffmpeg-bin"
-CACHE="${ST_FETCH_CACHE:-$HOME/.cache/stream-tracker/deps}"
+CACHE="${ST_FETCH_CACHE:-$HOME/.cache/leet-video/deps}"
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 BASE_URL="https://archlinux.org/packages/extra/x86_64"

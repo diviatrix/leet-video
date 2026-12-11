@@ -31,7 +31,7 @@ cargo test --workspace
 ```
 
 When building with cargo directly (without tauri-cli) the production mode is
-required: `cargo build --release --package stream-tracker-app --features custom-protocol`.
+required: `cargo build --release --package leet-video --features custom-protocol`.
 Without the feature the WebView loads devUrl instead of embedded assets — a
 white screen.
 
@@ -91,14 +91,14 @@ small binary). Artifacts go to `build/` in the repository root:
 
 | File | Content |
 |---|---|
-| `build/stream-tracker-<ver>-linux-x86_64-appimage.tar.gz` | AppImage |
-| `build/stream-tracker-<ver>-linux-x86_64-deb.tar.gz` | deb package |
-| `build/stream-tracker-<ver>-linux-x86_64-pacman.tar.gz` | Arch package `stream-tracker-git-*.pkg.tar.zst` + **`install.sh` next to it** |
-| `build/stream-tracker-<ver>-windows-x86_64-nsis.tar.gz` | Windows NSIS installer (cross-build) |
+| `build/leet-video-<ver>-linux-x86_64-appimage.tar.gz` | AppImage |
+| `build/leet-video-<ver>-linux-x86_64-deb.tar.gz` | deb package |
+| `build/leet-video-<ver>-linux-x86_64-pacman.tar.gz` | Arch package `leet-video-git-*.pkg.tar.zst` + **`install.sh` next to it** |
+| `build/leet-video-<ver>-windows-x86_64-nsis.tar.gz` | Windows NSIS installer (cross-build) |
 
 Installing from the Arch archive: unpack, `./install.sh` (it is
 `sudo pacman -U`); removal — `./install.sh remove` or
-`sudo pacman -Rns stream-tracker-git`. Double-clicking a `.pkg.tar.zst` does
+`sudo pacman -Rns leet-video-git`. Double-clicking a `.pkg.tar.zst` does
 not install anything: the file opens in an archive manager (it is a tarball,
 not an installer like `.deb`/`.AppImage`).
 
@@ -127,7 +127,7 @@ The runner only needs Docker: the workflow builds **one** build image
 (`packaging/ci/Dockerfile`; base — Arch: native makepkg, cmake/ninja for
 whisper.cpp, GStreamer plugin dependencies match the bundled plugins; NSIS
 comes from a Debian package) and
-works in **one** container `stream-tracker-builder` via `docker exec`. The
+works in **one** container `leet-video-builder` via `docker exec`. The
 container is **stopped, never removed** (`docker stop`) — and all download
 caches live in named volumes (`cargo` registry and git, `npm`, `cargo-xwin`
 SDK), so nothing is re-downloaded: neither between runs, nor after the
@@ -145,12 +145,12 @@ cd packaging/arch
 makepkg -si
 ```
 
-Builds and installs the `stream-tracker-git` package from the repository
+Builds and installs the `leet-video-git` package from the repository
 working tree (including uncommitted changes; the version comes from git). The
 media stack is the system packages `gst-plugins-{base,good,bad}` and
 `gst-libav`; only the `asset://` plugin is embedded. Optional: `ffmpeg` (clip
 export), `obs-studio` (recording integration).
-Removal: `sudo pacman -Rns stream-tracker-git`.
+Removal: `sudo pacman -Rns leet-video-git`.
 
 ## Windows cross-build from Linux
 
@@ -160,7 +160,7 @@ cargo install cargo-xwin
 
 NSISDIR=~/.local/nsis/usr/share/nsis \
   npm run tauri build -- --runner cargo-xwin --target x86_64-pc-windows-msvc
-# result: target/x86_64-pc-windows-msvc/release/bundle/nsis/stream-tracker_*_x64-setup.exe
+# result: target/x86_64-pc-windows-msvc/release/bundle/nsis/leet-video_*_x64-setup.exe
 ```
 
 The GStreamer bundle is only needed for Linux (WebView2 on Windows encodes

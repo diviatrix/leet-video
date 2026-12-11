@@ -2659,6 +2659,36 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7a79a3332a6609480d7d0c9eab957bca6b455b91bb84e66d19f5ff66294b85b8"
 
 [[package]]
+name = "leet-video"
+version = "0.4.3"
+dependencies = [
+ "chrono",
+ "flate2",
+ "image",
+ "reqwest",
+ "rfd",
+ "serde",
+ "serde_json",
+ "st-ai",
+ "st-audio",
+ "st-core",
+ "st-dynamic",
+ "st-export",
+ "st-highlight",
+ "st-hotkeys",
+ "st-obs",
+ "st-stt",
+ "tar",
+ "tauri",
+ "tauri-build",
+ "tauri-plugin-notification",
+ "tauri-plugin-single-instance",
+ "thiserror 2.0.21",
+ "tokio",
+ "uuid",
+]
+
+[[package]]
 name = "libappindicator"
 version = "0.10.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4817,36 +4847,6 @@ name = "static_vcruntime"
 version = "3.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ff7589a1859b09232522bb9edf076ca7fcf14ded96685d3fa629db73023ffbb7"
-
-[[package]]
-name = "stream-tracker-app"
-version = "0.4.3"
-dependencies = [
- "chrono",
- "flate2",
- "image",
- "reqwest",
- "rfd",
- "serde",
- "serde_json",
- "st-ai",
- "st-audio",
- "st-core",
- "st-dynamic",
- "st-export",
- "st-highlight",
- "st-hotkeys",
- "st-obs",
- "st-stt",
- "tar",
- "tauri",
- "tauri-build",
- "tauri-plugin-notification",
- "tauri-plugin-single-instance",
- "thiserror 2.0.21",
- "tokio",
- "uuid",
-]
 
 [[package]]
 name = "string_cache"

@@ -1,6 +1,6 @@
-# Stream Tracker — documentation
+# LeetVideo — documentation
 
-Stream Tracker is a cross-platform app (Linux, Windows) for tracking stream
+LeetVideo is a cross-platform app (Linux, Windows) for tracking stream
 highlights: an OBS companion writes timeline flags into JSON, the editor shows
 the flags on the video, lets you edit markers, build clips (in/out + crop) and
 render them with ffmpeg.

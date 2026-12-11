@@ -3,6 +3,6 @@ name = "st-highlight"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "Highlight candidate detection for stream-tracker: signal-based moment ranking"
+description = "Highlight candidate detection for leet-video: signal-based moment ranking"
 
 [dependencies]

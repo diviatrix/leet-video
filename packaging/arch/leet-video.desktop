@@ -1,0 +1,10 @@
+[Desktop Entry]
+Categories=AudioVideo;Utility;
+Comment=LeetVideo: OBS clips, timeline, export
+Comment[ru]=LeetVideo: клипы OBS, таймлайн, экспорт
+Exec=leet-video
+Icon=leet-video
+Name=LeetVideo
+StartupWMClass=leet-video
+Terminal=false
+Type=Application

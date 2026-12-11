@@ -1,5 +1,5 @@
 [package]
-name = "stream-tracker-app"
+name = "leet-video"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -33,7 +33,7 @@ tar = "0.4"
 flate2 = "1"
 
 [lib]
-name = "stream_tracker_app_lib"
+name = "leet_video_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [features]

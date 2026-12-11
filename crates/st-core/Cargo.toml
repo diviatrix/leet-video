@@ -3,7 +3,7 @@ name = "st-core"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "stream-tracker data models, JSON schemas, atomic read/write"
+description = "leet-video data models, JSON schemas, atomic read/write"
 
 [dependencies]
 serde.workspace = true

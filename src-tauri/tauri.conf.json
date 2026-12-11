@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "stream-tracker",
-  "identifier": "dev.streamtracker.app",
+  "productName": "leet-video",
+  "identifier": "dev.leetvideo.app",
   "build": {
     "beforeDevCommand": "npm run dev",
     "devUrl": "http://localhost:5173",
@@ -12,7 +12,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "stream-tracker",
+        "title": "leet-video",
         "width": 1400,
         "height": 900,
         "minWidth": 900,

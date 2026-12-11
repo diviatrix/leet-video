@@ -19,7 +19,7 @@
 ## Components (cargo workspace)
 
 ```
-stream-tracker/
+leet-video/
   crates/
     st-core/     # data models, JSON schemas, atomic read/write, paths, time
     st-obs/      # obs-websocket v5 client: hello/auth, recording events, GetRecordStatus
@@ -38,7 +38,7 @@ other (only on `st-core`).
 ## Data flows
 
 ```
-   OBS ──ws──▶ st-obs ──▶ tracker (src-tauri, background) ──▶ ~/Documents/stream-tracker/<stem>.json
+   OBS ──ws──▶ st-obs ──▶ tracker (src-tauri, background) ──▶ ~/Documents/leet-video/<stem>.json
    keyboard ─▶ st-hotkeys ────────┘                         ▲
    keyboard/mouse ─▶ st-hotkeys::apm ──▶ tracker (APM buckets) ┤
    microphone ─────▶ st-audio ─────────▶ tracker (level buckets) ┘
@@ -173,7 +173,7 @@ other (only on `st-core`).
   declares dependencies on `gstreamer1.0-{plugins-base,good,libav}`. In the
   pacman package (packaging/arch) the media stack is the system
   `gst-plugins-{base,good,bad}` + `gst-libav`, only the `asset://` plugin is
-  embedded (placed into `/usr/lib/stream-tracker/gstreamer-plugins`, found by
+  embedded (placed into `/usr/lib/leet-video/gstreamer-plugins`, found by
   `setup_gstreamer_plugins()` in src-tauri/src/lib.rs). The AppImage bundle
   also embeds the ffmpeg CLI (`scripts/fetch-gstreamer-plugins.sh` puts
   ffmpeg/ffprobe into `src-tauri/ffmpeg-bin`), so clip export works out of the

@@ -22,7 +22,7 @@ if gh release view "$TAG" >/dev/null 2>&1; then
   gh release edit "$TAG" --notes-file "$notes_file" "${flags[@]}"
 else
   gh release create "$TAG" "${archives[@]}" \
-    --title "Stream Tracker $TAG" \
+    --title "LeetVideo $TAG" \
     --notes-file "$notes_file" \
     "${flags[@]}"
 fi

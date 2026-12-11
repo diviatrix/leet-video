@@ -3,7 +3,7 @@ name = "st-export"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "stream-tracker clip rendering via ffmpeg (sidecar process)"
+description = "leet-video clip rendering via ffmpeg (sidecar process)"
 
 [dependencies]
 st-core.workspace = true

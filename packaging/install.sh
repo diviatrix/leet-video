@@ -1,6 +1,6 @@
 #!/bin/sh
 set -eu
-repo=diviatrix/stream-tracker
+repo=diviatrix/leet-video
 tag=${1:-latest}
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
@@ -48,7 +48,7 @@ if [ -z "$url" ]; then
   echo "no $suffix asset in release ${tag_name:-$tag}" >&2
   exit 1
 fi
-echo "Installing Stream Tracker ${tag_name:-$tag} ($suffix)"
+echo "Installing LeetVideo ${tag_name:-$tag} ($suffix)"
 curl -fsSL -o "$tmp/asset.tar.gz" "$url"
 tar -xzf "$tmp/asset.tar.gz" -C "$tmp"
 case "$suffix" in
@@ -69,7 +69,7 @@ case "$suffix" in
     else
       sudo dpkg -i "$deb"
     fi
-    echo "Installed. Run: stream-tracker"
+    echo "Installed. Run: leet-video"
     ;;
   *-pacman.tar.gz)
     cd "$tmp"
@@ -88,11 +88,11 @@ case "$suffix" in
       exit 1
     fi
     mkdir -p "$HOME/.local/bin" "$HOME/.local/share/applications"
-    cp "$app" "$HOME/.local/bin/stream-tracker"
-    chmod +x "$HOME/.local/bin/stream-tracker"
-    printf '[Desktop Entry]\nType=Application\nName=Stream Tracker\nExec="%s"\nTerminal=false\nCategories=AudioVideo;Video;\n' \
-      "$HOME/.local/bin/stream-tracker" >"$HOME/.local/share/applications/stream-tracker.desktop"
-    echo "Installed to $HOME/.local/bin/stream-tracker"
-    echo "Run it with: stream-tracker (add ~/.local/bin to PATH) or from the applications menu"
+    cp "$app" "$HOME/.local/bin/leet-video"
+    chmod +x "$HOME/.local/bin/leet-video"
+    printf '[Desktop Entry]\nType=Application\nName=LeetVideo\nExec="%s"\nTerminal=false\nCategories=AudioVideo;Video;\n' \
+      "$HOME/.local/bin/leet-video" >"$HOME/.local/share/applications/leet-video.desktop"
+    echo "Installed to $HOME/.local/bin/leet-video"
+    echo "Run it with: leet-video (add ~/.local/bin to PATH) or from the applications menu"
     ;;
 esac

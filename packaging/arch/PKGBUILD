@@ -1,10 +1,10 @@
-pkgname=stream-tracker-git
-pkgver=0.4.2.r150.g81486fe
+pkgname=leet-video-git
+pkgver=0.4.3.r158.gdc410ac
 pkgrel=1
-pkgdesc="Stream companion: OBS clips, timeline, export"
+pkgdesc="LeetVideo: OBS clips, timeline, export"
 arch=('x86_64')
-url="https://github.com/diviatrix/stream-tracker"
-license=('custom:Stream-Tracker-Noncommercial-1.0')
+url="https://github.com/diviatrix/leet-video"
+license=('custom:LeetVideo-Noncommercial-1.0')
 depends=(
   'webkit2gtk-4.1'
   'gtk3'
@@ -35,11 +35,11 @@ makedepends=(
 )
 source=(
   "libgsttauriasset-x86_64.so::https://github.com/tauri-apps/tauri-gstreamer-plugin/releases/download/gst-plugin-tauri-v0.0.2/libgsttauriasset-x86_64.so"
-  'stream-tracker-app.desktop'
+  'leet-video.desktop'
 )
 sha256sums=(
   '7e94585bd146e20022df4fee574f10967840bae9ded3b5099a13b182cdb0d2f8'
-  'cdd2bb22ea97890716e202a9bea2d0b4ca9fd64c6b3517f242679ec6ba43c532'
+  '1c2d9baf67194e2b34035b749926c8960583a5b116d83c22967d4550fb4a89e0'
 )
 _repo_root="$startdir/../.."
 pkgver() {
@@ -64,23 +64,23 @@ build() {
   export CFLAGS CXXFLAGS LDFLAGS
   cd "$_repo_root"
   node scripts/build-frontend.mjs
-  cargo build --frozen --release --package stream-tracker-app --features custom-protocol
+  cargo build --frozen --release --package leet-video --features custom-protocol
 }
 package() {
   cd "$_repo_root"
   local _target="${CARGO_TARGET_DIR:-$_repo_root/target}"
-  install -Dm755 "$_target/release/stream-tracker-app" \
-    "$pkgdir/usr/bin/stream-tracker-app"
+  install -Dm755 "$_target/release/leet-video" \
+    "$pkgdir/usr/bin/leet-video"
   install -Dm644 "$srcdir/libgsttauriasset-x86_64.so" \
-    "$pkgdir/usr/lib/stream-tracker/gstreamer-plugins/libgsttauriasset.so"
-  install -Dm644 "$srcdir/stream-tracker-app.desktop" \
-    "$pkgdir/usr/share/applications/stream-tracker-app.desktop"
+    "$pkgdir/usr/lib/leet-video/gstreamer-plugins/libgsttauriasset.so"
+  install -Dm644 "$srcdir/leet-video.desktop" \
+    "$pkgdir/usr/share/applications/leet-video.desktop"
   install -Dm644 LICENSE \
     "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
   install -Dm644 src-tauri/icons/32x32.png \
-    "$pkgdir/usr/share/icons/hicolor/32x32/apps/stream-tracker-app.png"
+    "$pkgdir/usr/share/icons/hicolor/32x32/apps/leet-video.png"
   install -Dm644 src-tauri/icons/128x128.png \
-    "$pkgdir/usr/share/icons/hicolor/128x128/apps/stream-tracker-app.png"
+    "$pkgdir/usr/share/icons/hicolor/128x128/apps/leet-video.png"
   install -Dm644 "src-tauri/icons/128x128@2x.png" \
-    "$pkgdir/usr/share/icons/hicolor/256x256/apps/stream-tracker-app.png"
+    "$pkgdir/usr/share/icons/hicolor/256x256/apps/leet-video.png"
 }

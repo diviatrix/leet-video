@@ -26,23 +26,23 @@ jobs:
       - name: Prepare build environment (single Docker image and container)
         run: |
           set -euo pipefail
-          docker build -q -t stream-tracker-builder -f packaging/ci/Dockerfile packaging/ci
-          if ! docker container inspect stream-tracker-builder >/dev/null 2>&1 || \
-             [ "$(docker container inspect -f '{{.Image}}' stream-tracker-builder)" != \
-               "$(docker image inspect -f '{{.Id}}' stream-tracker-builder)" ]; then
-            docker rm -f stream-tracker-builder >/dev/null 2>&1 || true
-            docker create --name stream-tracker-builder \
+          docker build -q -t leet-video-builder -f packaging/ci/Dockerfile packaging/ci
+          if ! docker container inspect leet-video-builder >/dev/null 2>&1 || \
+             [ "$(docker container inspect -f '{{.Image}}' leet-video-builder)" != \
+               "$(docker image inspect -f '{{.Id}}' leet-video-builder)" ]; then
+            docker rm -f leet-video-builder >/dev/null 2>&1 || true
+            docker create --name leet-video-builder \
               -v "$GITHUB_WORKSPACE:/workspace" \
-              -v stream-tracker-cargo-registry:/home/builder/.cargo/registry \
-              -v stream-tracker-cargo-git:/home/builder/.cargo/git \
-              -v stream-tracker-npm:/home/builder/.npm \
-              -v stream-tracker-xwin:/home/builder/.cache \
-              stream-tracker-builder sleep infinity
+              -v leet-video-cargo-registry:/home/builder/.cargo/registry \
+              -v leet-video-cargo-git:/home/builder/.cargo/git \
+              -v leet-video-npm:/home/builder/.npm \
+              -v leet-video-xwin:/home/builder/.cache \
+              leet-video-builder sleep infinity
           fi
-          docker start stream-tracker-builder
+          docker start leet-video-builder
       - name: Build all platforms (Linux, Arch, Windows)
         run: >
-          docker exec stream-tracker-builder
+          docker exec leet-video-builder
           ci-entrypoint.sh ./scripts/build-release.sh
       - name: "Publish release (type: ${{ inputs.release_type }})"
         env:
@@ -52,8 +52,8 @@ jobs:
         run: >
           docker exec
           -e GH_TOKEN -e TAG -e RELEASE_TYPE
-          stream-tracker-builder
+          leet-video-builder
           ci-entrypoint.sh ./scripts/publish-release.sh
       - name: Stop container
         if: always()
-        run: docker stop stream-tracker-builder || true
+        run: docker stop leet-video-builder || true

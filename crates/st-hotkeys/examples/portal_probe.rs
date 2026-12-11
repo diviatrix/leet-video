@@ -5,7 +5,7 @@ fn main() {
     let combo = parse_combo("Ctrl+Alt+P").expect("valid combination");
     let (_engine, mut rx) = match start(
         vec![("probe".to_string(), combo)],
-        Some("dev.streamtracker.app".into()),
+        Some("dev.leetvideo.app".into()),
     ) {
         Ok(started) => started,
         Err(e) => {

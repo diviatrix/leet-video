@@ -36,15 +36,15 @@ fn io_err(path: &Path, source: std::io::Error) -> StoreError {
 }
 pub fn tracker_dir() -> Result<PathBuf> {
     let docs = dirs::document_dir().ok_or(StoreError::NoDocumentsDir)?;
-    Ok(docs.join("stream-tracker"))
+    Ok(docs.join("leet-video"))
 }
 pub fn config_path() -> Result<PathBuf> {
     let cfg = dirs::config_dir().ok_or(StoreError::NoConfigDir)?;
-    Ok(cfg.join("stream-tracker").join("config.json"))
+    Ok(cfg.join("leet-video").join("config.json"))
 }
 pub fn app_data_dir() -> Result<PathBuf> {
     let data = dirs::data_dir().ok_or(StoreError::NoDataDir)?;
-    Ok(data.join("stream-tracker"))
+    Ok(data.join("leet-video"))
 }
 pub fn video_stem(video: &Path) -> String {
     video
