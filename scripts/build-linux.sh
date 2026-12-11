@@ -5,6 +5,8 @@ require_tools node npm cargo
 init_env
 prepare_web
 echo "== linux (appimage, deb)"
+rm -rf "$repo_root/target/build-linux/release/bundle/appimage" \
+  "$repo_root/target/build-linux/release/bundle/deb"
 CARGO_TARGET_DIR="$repo_root/target/build-linux" \
   npm run tauri build -- --bundles appimage,deb >"$log_dir/linux.log" 2>&1
 bundle_dir="$repo_root/target/build-linux/release/bundle"

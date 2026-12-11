@@ -23,6 +23,7 @@ run_win_build() {
     npm run tauri build -- --runner cargo-xwin --target x86_64-pc-windows-msvc >"$log_dir/windows.log" 2>&1
 }
 ensure_xwin_pathcch
+rm -rf "$repo_root/target/build-win/x86_64-pc-windows-msvc/release/bundle/nsis"
 run_win_build || {
   ensure_xwin_pathcch
   run_win_build
