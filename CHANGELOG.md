@@ -4,6 +4,12 @@ All notable changes per version. Every entry lists the tasks it includes. The
 Release workflow publishes the section of the released version as the GitHub
 release message (`scripts/release-notes.sh`).
 
+## 0.4.3 - 2026-12-11
+
+- Install: one-line terminal installers — `curl ... | sh` on Linux (deb,
+  pacman or AppImage picked automatically) and `irm ... | iex` in PowerShell on
+  Windows (silent NSIS install); the README shows both commands (#49)
+
 ## 0.4.2 - 2026-12-11
 
 - Settings: the APM tab is renamed to Input, the toggle dots are centered in
