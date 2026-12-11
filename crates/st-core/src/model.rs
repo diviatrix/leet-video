@@ -244,10 +244,19 @@ fn default_color_mic() -> String {
 fn default_color_dyn() -> String {
     "#a78bfa".into()
 }
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum AudioSource {
+    #[default]
+    Microphone,
+    Video,
+}
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TimelineConfig {
     #[serde(default)]
     pub style: TimelineStyle,
+    #[serde(default)]
+    pub audio_source: AudioSource,
     #[serde(default = "default_heat_opacity")]
     pub opacity: u8,
     #[serde(default = "default_color_flags")]
@@ -263,6 +272,7 @@ impl Default for TimelineConfig {
     fn default() -> Self {
         Self {
             style: TimelineStyle::default(),
+            audio_source: AudioSource::default(),
             opacity: default_heat_opacity(),
             color_flags: default_color_flags(),
             color_apm: default_color_apm(),
@@ -1272,6 +1282,18 @@ mod tests {
         assert!(!file.is_fresh(&tmp.path().join("missing.mp3")));
     }
 
+    #[test]
+    fn timeline_audio_source_serde_defaults() {
+        let old = r##"{"style":"bars","opacity":80,"color_flags":"#f59e0b","color_apm":"#38bdf8","color_mic":"#fb923c","color_dyn":"#a78bfa"}"##;
+        let cfg: TimelineConfig = serde_json::from_str(old).unwrap();
+        assert_eq!(cfg.audio_source, AudioSource::Microphone);
+        let new = r##"{"style":"curve","audio_source":"video","opacity":50,"color_flags":"#a","color_apm":"#b","color_mic":"#c","color_dyn":"#d"}"##;
+        let cfg: TimelineConfig = serde_json::from_str(new).unwrap();
+        assert_eq!(cfg.audio_source, AudioSource::Video);
+        let json = serde_json::to_string(&cfg).unwrap();
+        let back: TimelineConfig = serde_json::from_str(&json).unwrap();
+        assert_eq!(back, cfg);
+    }
     #[test]
     fn transcript_file_progress_fields_default() {
         let mut tf = TranscriptFile::new("en".into());

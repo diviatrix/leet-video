@@ -175,6 +175,12 @@ timeline)**):
 
 The **Audio** tab:
 
+- **"Audio source"** selector — what feeds the audio heatmap lane on the
+  timeline: the **microphone** (the recorded mic samples) or **video audio**
+  (loudness analyzed from the media file into `<stem>/track-cache/`,
+  schema.md → section 7). For video audio the tab shows the analysis status
+  with an analyze button; analysis runs automatically the first time the
+  source is used.
 - **"Track microphone activity"** toggle — off = the microphone is never
   opened/listened.
 - **Microphone** list — devices available in the system ("System default" by
@@ -342,7 +348,8 @@ with overlays and texts.
   timeline (the marker band and highlight spans are drawn over them) and the
   highest peak reaches the middle of the timeline; everything else scales
   against the peak — both height and brightness. Mic (orange) is the
-  microphone loudness, Dyn (violet) — the visual dynamics of the video (see
+  loudness of the selected audio source (microphone or video audio, see
+  Settings → Audio), Dyn (violet) — the visual dynamics of the video (see
   "Video Dynamic"): one bar per keyframe interval; identical frames are not
   drawn. Every source scales against its highest sample at the current zoom
   level, so scrolling the timeline never rebuilds and never rescales the

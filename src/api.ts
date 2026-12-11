@@ -83,8 +83,8 @@ export const api = {
     invoke<TracksFile>("delete_track", { projectDir, trackId }),
   trackStatus: (projectDir: string, trackId: string) =>
     invoke<TrackStatus>("track_status", { projectDir, trackId }),
-  trackProcess: (projectDir: string, trackId: string) =>
-    invoke<TrackStatus>("track_process", { projectDir, trackId }),
+  trackProcess: (projectDir: string, trackId: string, mode?: "loudness" | "dynamics") =>
+    invoke<TrackStatus>("track_process", { projectDir, trackId, mode: mode ?? null }),
   trackCancel: () => invoke<void>("track_cancel"),
   highlightsGenerate: (video: string, timeline: string) =>
     invoke<Highlights>("highlights_generate", { video, timeline }),

@@ -600,6 +600,43 @@ export default function App() {
       setNotice(String(e));
     }
   }, [t]);
+  const primaryTrackId = project?.tracks.tracks[0]?.id ?? null;
+  const videoAudioStatus = primaryTrackId ? (trackStatuses[primaryTrackId] ?? null) : null;
+  const analyzeVideoAudio = useCallback(() => {
+    const p = projectRef.current;
+    const id = p?.tracks.tracks[0]?.id;
+    if (!p || !id) return;
+    setTrackProgress({ id, percent: 0, stage: "loudness" });
+    api
+      .trackProcess(p.project_dir, id, "loudness")
+      .then((status) => {
+        setTrackProgress(null);
+        setTrackStatuses((cur) => ({ ...cur, [id]: status }));
+      })
+      .catch(() => setTrackProgress(null));
+  }, []);
+  const autoAudioRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (config?.timeline.audio_source !== "video") return;
+    const id = project?.tracks.tracks[0]?.id;
+    if (!id || trackProgress) return;
+    const status = trackStatuses[id];
+    if (status?.processed && !status.stale) return;
+    if (autoAudioRef.current === id) return;
+    autoAudioRef.current = id;
+    analyzeVideoAudio();
+  }, [
+    config?.timeline.audio_source,
+    project,
+    trackStatuses,
+    trackProgress,
+    analyzeVideoAudio,
+  ]);
+  const audioLaneSamples = useMemo(() => {
+    if (config?.timeline.audio_source !== "video") return project?.timeline?.mic ?? [];
+    const status = primaryTrackId ? trackStatuses[primaryTrackId] : undefined;
+    return (status?.samples ?? []).map((s) => ({ t: s.t, l: s.v }));
+  }, [config?.timeline.audio_source, project, trackStatuses, primaryTrackId]);
   const seek = useCallback((t: number) => {
     const video = videoRef.current;
     if (video) video.currentTime = t;
@@ -966,7 +1003,7 @@ export default function App() {
             markers={markers}
             clips={clipsFile.clips}
             apm={project?.timeline?.apm ?? []}
-            mic={project?.timeline?.mic ?? []}
+            mic={audioLaneSamples}
             dynamic={dynSamples}
             highlights={highlights}
             transcript={transcriptSegments}
@@ -1168,6 +1205,9 @@ export default function App() {
           t={t}
           config={config}
           initialTab={settingsTab}
+          videoAudio={videoAudioStatus}
+          videoAudioBusy={!!primaryTrackId && trackProgress?.id === primaryTrackId}
+          onAnalyzeVideoAudio={() => void analyzeVideoAudio()}
           onClose={() => setSettingsOpen(false)}
           onSaved={(saved) => {
             setConfig(saved);

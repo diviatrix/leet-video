@@ -13,6 +13,7 @@ import type {
   AiConfig,
   AiModel,
   ApmConfig,
+  AudioSource,
   CloseBehavior,
   Config,
   FlagDef,
@@ -71,8 +72,20 @@ interface Props {
   initialTab?: string;
   onClose: () => void;
   onSaved: (saved: Config) => void;
+  videoAudio: { processed: boolean; stale: boolean } | null;
+  videoAudioBusy: boolean;
+  onAnalyzeVideoAudio: () => void;
 }
-export default function Settings({ t, config, initialTab, onClose, onSaved }: Props) {
+export default function Settings({
+  t,
+  config,
+  initialTab,
+  onClose,
+  onSaved,
+  videoAudio,
+  videoAudioBusy,
+  onAnalyzeVideoAudio,
+}: Props) {
   const [draft, setDraft] = useState<Config>(() => JSON.parse(JSON.stringify(config)));
   const [tab, setTab] = useState<TabId>((initialTab as TabId) ?? "general");
   const [capturing, setCapturing] = useState<string | null>(null);
@@ -501,6 +514,46 @@ export default function Settings({ t, config, initialTab, onClose, onSaved }: Pr
         )}
         {tab === "voice" && (
           <>
+            <section>
+              <h3>{t("settings.audio_source")}</h3>
+              <div className="form-col">
+                <label className="field">
+                  <span className="field-label">{t("settings.audio_source")}</span>
+                  <select
+                    value={draft.timeline.audio_source}
+                    onChange={(e) =>
+                      setDraft((d) => ({
+                        ...d,
+                        timeline: {
+                          ...d.timeline,
+                          audio_source: e.target.value as AudioSource,
+                        },
+                      }))
+                    }
+                  >
+                    <option value="microphone">{t("settings.audio_source_mic")}</option>
+                    <option value="video">{t("settings.audio_source_video")}</option>
+                  </select>
+                  <span className="dim">{t("settings.audio_source_hint")}</span>
+                </label>
+                {draft.timeline.audio_source === "video" && (
+                  <div className="field-row">
+                    <span className="dim">
+                      {videoAudioBusy
+                        ? t("tracks.analyzing", 0)
+                        : !videoAudio || !videoAudio.processed
+                          ? t("tracks.not_analyzed")
+                          : videoAudio.stale
+                            ? t("tracks.stale")
+                            : t("tracks.analyzed")}
+                    </span>
+                    <button type="button" onClick={onAnalyzeVideoAudio} disabled={videoAudioBusy}>
+                      {t("tracks.analyze")}
+                    </button>
+                  </div>
+                )}
+              </div>
+            </section>
             <MicSettings
               t={t}
               mic={draft.mic}

@@ -1916,6 +1916,7 @@ async fn track_process(
     state: State<'_, AppState>,
     project_dir: String,
     track_id: String,
+    mode: Option<String>,
 ) -> Result<TrackStatusDto, String> {
     {
         let mut busy = state.track_busy.lock().unwrap();
@@ -1925,7 +1926,8 @@ async fn track_process(
         *busy = true;
     }
     state.track_cancel.store(false, Ordering::SeqCst);
-    let result = track_process_inner(app, state.inner(), &project_dir, &track_id).await;
+    let result =
+        track_process_inner(app, state.inner(), &project_dir, &track_id, mode.as_deref()).await;
     *state.track_busy.lock().unwrap() = false;
     result
 }
@@ -1934,6 +1936,7 @@ async fn track_process_inner(
     state: &AppState,
     project_dir: &str,
     track_id: &str,
+    mode: Option<&str>,
 ) -> Result<TrackStatusDto, String> {
     let dir = PathBuf::from(project_dir);
     let tracks = st_core::load_tracks(&dir)
@@ -1970,44 +1973,46 @@ async fn track_process_inner(
             );
         }
     };
-    match track.kind {
-        st_core::TrackKind::Video => {
-            let ffprobe = st_export::find_ffprobe().map_err(|e| e.to_string())?;
-            let opts = dynamic_opts(&state.config.lock().unwrap());
-            let cancel = state.track_cancel.clone();
-            let progress = move |p: st_dynamic::AnalyzeProgress| {
-                emit_progress(p.percent, p.stage);
-            };
-            let file = st_dynamic::analyze(&media, &ffmpeg, &ffprobe, opts, &cancel, progress)
-                .await
-                .map_err(|e| e.to_string())?;
-            st_dynamic::write_vdyn(&st_core::track_cache_path(&dir, &track.id, "vdyn"), &file)
-                .map_err(err)?;
+    let run_loudness = match mode {
+        Some("loudness") => true,
+        Some("dynamics") => false,
+        _ => track.kind == st_core::TrackKind::Audio,
+    };
+    if run_loudness {
+        let cancel = state.track_cancel.clone();
+        emit_progress(0, "loudness");
+        let samples = st_audio::analyze_media_loudness(&ffmpeg, &media, &cancel)
+            .await
+            .map_err(|e| e.to_string())?;
+        if cancel.load(Ordering::SeqCst) {
+            return Err("track analysis cancelled".into());
         }
-        st_core::TrackKind::Audio => {
-            let cancel = state.track_cancel.clone();
-            emit_progress(0, "loudness");
-            let samples = st_audio::analyze_media_loudness(&ffmpeg, &media, &cancel)
-                .await
-                .map_err(|e| e.to_string())?;
-            if cancel.load(Ordering::SeqCst) {
-                return Err("track analysis cancelled".into());
-            }
-            let meta = std::fs::metadata(&media).map_err(err)?;
-            let mtime = meta
-                .modified()
-                .ok()
-                .and_then(|m| m.duration_since(std::time::UNIX_EPOCH).ok())
-                .map(|d| d.as_secs() as i64)
-                .unwrap_or(0);
-            let file = st_core::LoudnessFile::new(samples, meta.len(), mtime);
-            st_core::save_json(
-                &st_core::track_cache_path(&dir, &track.id, "loudness.json"),
-                &file,
-            )
+        let meta = std::fs::metadata(&media).map_err(err)?;
+        let mtime = meta
+            .modified()
+            .ok()
+            .and_then(|m| m.duration_since(std::time::UNIX_EPOCH).ok())
+            .map(|d| d.as_secs() as i64)
+            .unwrap_or(0);
+        let file = st_core::LoudnessFile::new(samples, meta.len(), mtime);
+        st_core::save_json(
+            &st_core::track_cache_path(&dir, &track.id, "loudness.json"),
+            &file,
+        )
+        .map_err(err)?;
+        emit_progress(100, "loudness");
+    } else {
+        let ffprobe = st_export::find_ffprobe().map_err(|e| e.to_string())?;
+        let opts = dynamic_opts(&state.config.lock().unwrap());
+        let cancel = state.track_cancel.clone();
+        let progress = move |p: st_dynamic::AnalyzeProgress| {
+            emit_progress(p.percent, p.stage);
+        };
+        let file = st_dynamic::analyze(&media, &ffmpeg, &ffprobe, opts, &cancel, progress)
+            .await
+            .map_err(|e| e.to_string())?;
+        st_dynamic::write_vdyn(&st_core::track_cache_path(&dir, &track.id, "vdyn"), &file)
             .map_err(err)?;
-            emit_progress(100, "loudness");
-        }
     }
     let opts = dynamic_opts(&state.config.lock().unwrap());
     track_status_from(&dir, &track, opts)

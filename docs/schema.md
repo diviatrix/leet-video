@@ -84,6 +84,7 @@ Windows — `%APPDATA%\leet-video\config.json`.
   },
   "timeline": {
     "style": "bars",
+    "audio_source": "microphone",
     "opacity": 100,
     "color_flags": "#ef4444",
     "color_apm": "#38bdf8",
@@ -135,6 +136,7 @@ Windows — `%APPDATA%\leet-video\config.json`.
 | `data.dir` | string | session data directory; empty (default) = `<Documents>/leet-video` |
 | `data.same_as_records` | bool | keep session JSON next to recordings (default `true`); stream sessions always use `data.dir` |
 | `timeline.style` | string | heatmap drawing style: `bars` (default) \| `curve` \| `filled` |
+| `timeline.audio_source` | string | audio heatmap lane source: `microphone` (default — the recorded mic samples) \| `video` — the video file audio, analyzed into `<stem>/track-cache/<primary track id>.loudness.json` (section 7) |
 | `timeline.opacity` | int | heatmap opacity, 0..=100 (default `100`); overlapping types mix colors |
 | `timeline.color_flags` | string | marker/flag color, `#rrggbb` (default `#ef4444`) |
 | `timeline.color_apm` | string | APM heatmap color (default `#38bdf8`) |

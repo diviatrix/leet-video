@@ -75,8 +75,10 @@ export interface WindowConfig {
   close_behavior: CloseBehavior;
 }
 export type TimelineStyle = "bars" | "curve" | "filled";
+export type AudioSource = "microphone" | "video";
 export interface TimelineConfig {
   style: TimelineStyle;
+  audio_source: AudioSource;
   opacity: number;
   color_flags: string;
   color_apm: string;
