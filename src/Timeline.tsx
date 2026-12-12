@@ -8,6 +8,7 @@ import type {
   Marker,
   MicSample,
   Track,
+  TrackKind,
   TrackSample,
   TranscriptSegment,
 } from "./types";
@@ -84,6 +85,8 @@ interface Props {
   onAssetDrop: (trackId: string, kind: "image" | "audio", name: string, t: number) => void;
   onFilesDrop: (paths: string[], trackId: string, at: number) => void;
   onTrackReorder: (fromIndex: number, toIndex: number) => void;
+  onAddTrack: (kind: TrackKind) => void;
+  onDeleteTrack: (id: string) => void;
   onAddTextItem: (trackId: string, t: number) => void;
 }
 
@@ -561,7 +564,24 @@ export default function Timeline(props: Props) {
     <>
       <div className="timeline-row">
         <div className="timeline-heads">
-          <div className="timeline-heads-spacer" />
+          <div className="timeline-heads-spacer">
+            <button
+              type="button"
+              className="icon-btn"
+              title={props.t("tracks.add_audio")}
+              onClick={() => props.onAddTrack("audio")}
+            >
+              +♪
+            </button>
+            <button
+              type="button"
+              className="icon-btn"
+              title={props.t("tracks.add_video")}
+              onClick={() => props.onAddTrack("video")}
+            >
+              +▣
+            </button>
+          </div>
           <div className="timeline-heads-lanes">
             {props.tracks.map((tr, i) => (
               <div
@@ -601,6 +621,14 @@ export default function Timeline(props: Props) {
                   onClick={() => props.onTrackReorder(i, i + 1)}
                 >
                   ↓
+                </button>
+                <button
+                  type="button"
+                  className="icon-btn"
+                  title={props.t("tracks.delete")}
+                  onClick={() => props.onDeleteTrack(tr.id)}
+                >
+                  ✕
                 </button>
               </div>
             ))}

@@ -151,9 +151,11 @@ Microphone activity (audio level) is written into the same timeline file
 
 ### Timeline tracks
 
-Track lanes have headers on the left of the timeline: name, kind, move up/down
-and drag-and-drop reorder (the primary video track always stays first). New
-tracks are added empty — no file dialog; media is placed by dragging files or
+Track lanes have headers on the left of the timeline: name, kind, delete,
+move up/down and drag-and-drop reorder (the primary video track always stays
+first). The header column top row has "add audio track" and "add video track"
+buttons. New tracks are added empty — no file dialog; media is placed by
+dragging files or
 library assets onto the lane (an image or sound becomes an item at the drop
 time, the drop seeks the playhead to it). Files dropped onto the media library
 are imported into `<stem>/assets/` the same way as the import buttons.

@@ -1236,6 +1236,24 @@ export default function App() {
                 .then(() => setProject((cur) => (cur ? { ...cur, tracks: next } : cur)))
                 .catch((e) => setNotice(String(e)));
             }}
+            onAddTrack={(kind) => {
+              const p = projectRef.current;
+              if (!p) return;
+              const label = kind === "audio" ? t("tracks.audio_track") : t("tracks.video_track");
+              const name = `${label} ${p.tracks.tracks.filter((x) => x.kind === kind).length + 1}`;
+              void api
+                .addTrack(p.project_dir, kind, "", name)
+                .then((tracks) => setProject((cur) => (cur ? { ...cur, tracks } : cur)))
+                .catch((e) => setNotice(String(e)));
+            }}
+            onDeleteTrack={(id) => {
+              const p = projectRef.current;
+              if (!p) return;
+              void api
+                .deleteTrack(p.project_dir, id)
+                .then((tracks) => setProject((cur) => (cur ? { ...cur, tracks } : cur)))
+                .catch((e) => setNotice(String(e)));
+            }}
             onAddTextItem={(trackId, at) =>
               addOverlayItem(trackId, "text", "", t("overlay.default_text"), at)
             }
