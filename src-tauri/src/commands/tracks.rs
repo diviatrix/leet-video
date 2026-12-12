@@ -34,7 +34,7 @@ fn track_status_from(
     project_dir: &Path,
     track: &st_core::Track,
     opts: st_dynamic::AnalyzeOptions,
-) -> Result<TrackStatusDto, String> {
+) -> Result<TrackStatusDto, AppError> {
     let media = track_media(project_dir, &track.file);
     match track.kind {
         st_core::TrackKind::Video => {
@@ -86,7 +86,7 @@ fn track_status_from(
 }
 
 #[tauri::command]
-pub fn save_tracks_file(project_dir: String, tracks: st_core::TracksFile) -> Result<(), String> {
+pub fn save_tracks_file(project_dir: String, tracks: st_core::TracksFile) -> Result<(), AppError> {
     let dir = PathBuf::from(&project_dir);
     let primary_id = st_core::load_tracks(&dir)
         .ok()
@@ -102,7 +102,7 @@ pub fn add_track(
     kind: st_core::TrackKind,
     file: String,
     name: String,
-) -> Result<st_core::TracksFile, String> {
+) -> Result<st_core::TracksFile, AppError> {
     let dir = PathBuf::from(&project_dir);
     let mut tracks = st_core::load_tracks(&dir)
         .map_err(err)?
@@ -114,7 +114,10 @@ pub fn add_track(
 }
 
 #[tauri::command]
-pub fn delete_track(project_dir: String, track_id: String) -> Result<st_core::TracksFile, String> {
+pub fn delete_track(
+    project_dir: String,
+    track_id: String,
+) -> Result<st_core::TracksFile, AppError> {
     let dir = PathBuf::from(&project_dir);
     let mut tracks = st_core::load_tracks(&dir)
         .map_err(err)?
@@ -139,7 +142,7 @@ pub fn track_status(
     state: State<'_, AppState>,
     project_dir: String,
     track_id: String,
-) -> Result<TrackStatusDto, String> {
+) -> Result<TrackStatusDto, AppError> {
     let dir = PathBuf::from(&project_dir);
     let tracks = st_core::load_tracks(&dir)
         .map_err(err)?
@@ -148,13 +151,13 @@ pub fn track_status(
         .tracks
         .iter()
         .find(|t| t.id.to_string() == track_id)
-        .ok_or_else(|| "track not found".to_string())?;
+        .ok_or_else(|| AppError::from("track not found"))?;
     let opts = dynamic_opts(&state.config.lock().unwrap());
     track_status_from(&dir, track, opts)
 }
 
 #[tauri::command]
-pub async fn track_cancel(state: State<'_, AppState>) -> Result<(), String> {
+pub async fn track_cancel(state: State<'_, AppState>) -> Result<(), AppError> {
     state.track_cancel.store(true, Ordering::SeqCst);
     Ok(())
 }
@@ -162,12 +165,12 @@ pub async fn track_cancel(state: State<'_, AppState>) -> Result<(), String> {
 fn find_track_mut<'a>(
     tracks: &'a mut st_core::TracksFile,
     track_id: &str,
-) -> Result<&'a mut st_core::Track, String> {
+) -> Result<&'a mut st_core::Track, AppError> {
     tracks
         .tracks
         .iter_mut()
         .find(|t| t.id.to_string() == track_id)
-        .ok_or_else(|| "track not found".to_string())
+        .ok_or_else(|| AppError::from("track not found"))
 }
 
 #[tauri::command]
@@ -179,7 +182,7 @@ pub fn add_overlay_item(
     text: String,
     start: f64,
     end: f64,
-) -> Result<st_core::TracksFile, String> {
+) -> Result<st_core::TracksFile, AppError> {
     let dir = PathBuf::from(&project_dir);
     let mut tracks = st_core::load_tracks(&dir)
         .map_err(err)?
@@ -188,7 +191,7 @@ pub fn add_overlay_item(
         "image" => st_core::ItemKind::Image,
         "text" => st_core::ItemKind::Text,
         "audio" => st_core::ItemKind::Audio,
-        other => return Err(format!("unknown item kind: {other}")),
+        other => return Err(format!("unknown item kind: {other}").into()),
     };
     let item = st_core::TrackItem::new(kind, source, text, start, end);
     item.validate()?;
@@ -214,7 +217,7 @@ pub fn update_overlay_item(
     project_dir: String,
     track_id: String,
     item: st_core::TrackItem,
-) -> Result<st_core::TracksFile, String> {
+) -> Result<st_core::TracksFile, AppError> {
     let dir = PathBuf::from(&project_dir);
     let mut tracks = st_core::load_tracks(&dir)
         .map_err(err)?
@@ -239,7 +242,7 @@ pub fn delete_overlay_item(
     project_dir: String,
     track_id: String,
     item_id: String,
-) -> Result<st_core::TracksFile, String> {
+) -> Result<st_core::TracksFile, AppError> {
     let dir = PathBuf::from(&project_dir);
     let mut tracks = st_core::load_tracks(&dir)
         .map_err(err)?
@@ -265,7 +268,7 @@ pub async fn track_process(
     project_dir: String,
     track_id: String,
     mode: Option<String>,
-) -> Result<TrackStatusDto, String> {
+) -> Result<TrackStatusDto, AppError> {
     {
         let mut busy = state.track_busy.lock().unwrap();
         if *busy {
@@ -286,7 +289,7 @@ async fn track_process_inner(
     project_dir: &str,
     track_id: &str,
     mode: Option<&str>,
-) -> Result<TrackStatusDto, String> {
+) -> Result<TrackStatusDto, AppError> {
     let dir = PathBuf::from(project_dir);
     let tracks = st_core::load_tracks(&dir)
         .map_err(err)?
@@ -295,19 +298,19 @@ async fn track_process_inner(
         .tracks
         .iter()
         .find(|t| t.id.to_string() == track_id)
-        .ok_or_else(|| "track not found".to_string())?
+        .ok_or_else(|| AppError::from("track not found"))?
         .clone();
     if track.file.trim().is_empty() {
         return Err("track has no source file".into());
     }
     let media = track_media(&dir, &track.file);
     if !media.exists() {
-        return Err(format!("media file not found: {}", media.display()));
+        return Err(format!("media file not found: {}", media.display()).into());
     }
     if cfg!(windows) && (st_export::find_ffmpeg().is_err() || st_export::find_ffprobe().is_err()) {
         download_ffmpeg(app.clone()).await?;
     }
-    let ffmpeg = st_export::find_ffmpeg().map_err(|e| e.to_string())?;
+    let ffmpeg = st_export::find_ffmpeg().map_err(err)?;
     let emit_progress = {
         let app = app.clone();
         let id = track.id.to_string();
@@ -332,7 +335,7 @@ async fn track_process_inner(
         emit_progress(0, "loudness");
         let samples = st_audio::analyze_media_loudness(&ffmpeg, &media, &cancel)
             .await
-            .map_err(|e| e.to_string())?;
+            .map_err(err)?;
         if cancel.load(Ordering::SeqCst) {
             return Err("track analysis cancelled".into());
         }
@@ -351,7 +354,7 @@ async fn track_process_inner(
         .map_err(err)?;
         emit_progress(100, "loudness");
     } else {
-        let ffprobe = st_export::find_ffprobe().map_err(|e| e.to_string())?;
+        let ffprobe = st_export::find_ffprobe().map_err(err)?;
         let opts = dynamic_opts(&state.config.lock().unwrap());
         let cancel = state.track_cancel.clone();
         let progress = move |p: st_dynamic::AnalyzeProgress| {
@@ -359,7 +362,7 @@ async fn track_process_inner(
         };
         let file = st_dynamic::analyze(&media, &ffmpeg, &ffprobe, opts, &cancel, progress)
             .await
-            .map_err(|e| e.to_string())?;
+            .map_err(err)?;
         st_dynamic::write_vdyn(&st_core::track_cache_path(&dir, &track.id, "vdyn"), &file)
             .map_err(err)?;
     }

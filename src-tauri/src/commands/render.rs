@@ -34,7 +34,7 @@ pub async fn render_clips(
     video_path: String,
     clips: Vec<Clip>,
     watermark: Option<WatermarkArg>,
-) -> Result<RenderReportDto, String> {
+) -> Result<RenderReportDto, AppError> {
     {
         let mut busy = state.render_busy.lock().unwrap();
         if *busy {
@@ -48,7 +48,7 @@ pub async fn render_clips(
     result
 }
 
-async fn ensure_ffmpeg(app: &AppHandle) -> Result<(), String> {
+async fn ensure_ffmpeg(app: &AppHandle) -> Result<(), AppError> {
     if st_export::find_ffmpeg().is_err() {
         #[derive(Clone, Serialize)]
         struct Notice {
@@ -131,10 +131,10 @@ async fn prepare_render(
     app: &AppHandle,
     state: &AppState,
     video_path: &str,
-) -> Result<RenderContext, String> {
+) -> Result<RenderContext, AppError> {
     let input = PathBuf::from(video_path);
     if !input.exists() {
-        return Err(format!("video file not found: {video_path}"));
+        return Err(format!("video file not found: {video_path}").into());
     }
     let settings = state.config.lock().unwrap().export.clone();
     let stem = video_stem(&input);
@@ -179,7 +179,7 @@ async fn run_render(
     app: &AppHandle,
     state: &AppState,
     jobs: Vec<st_export::RenderJob>,
-) -> Result<RenderReportDto, String> {
+) -> Result<RenderReportDto, AppError> {
     if jobs.is_empty() {
         return Ok(RenderReportDto {
             outputs: Vec::new(),
@@ -203,9 +203,7 @@ async fn run_render(
             );
         }
     };
-    let report = render_queue(jobs, cancel, &progress)
-        .await
-        .map_err(|e| e.to_string())?;
+    let report = render_queue(jobs, cancel, &progress).await.map_err(err)?;
     Ok(RenderReportDto {
         outputs: report
             .outputs
@@ -223,7 +221,7 @@ async fn render_clips_inner(
     video_path: String,
     clips: Vec<Clip>,
     watermark: Option<WatermarkArg>,
-) -> Result<RenderReportDto, String> {
+) -> Result<RenderReportDto, AppError> {
     let ctx = prepare_render(&app, state, &video_path).await?;
     let mut taken = HashSet::new();
     let mut jobs = Vec::new();
@@ -252,7 +250,7 @@ pub async fn render_full_video(
     state: State<'_, AppState>,
     video_path: String,
     watermark: Option<WatermarkArg>,
-) -> Result<RenderReportDto, String> {
+) -> Result<RenderReportDto, AppError> {
     {
         let mut busy = state.render_busy.lock().unwrap();
         if *busy {
@@ -271,7 +269,7 @@ async fn render_full_video_inner(
     state: &AppState,
     video_path: String,
     watermark: Option<WatermarkArg>,
-) -> Result<RenderReportDto, String> {
+) -> Result<RenderReportDto, AppError> {
     let ctx = prepare_render(&app, state, &video_path).await?;
     let duration = st_export::probe_duration_secs(&ctx.input)
         .await

@@ -14,7 +14,7 @@ pub struct ProjectDto {
     pub known_marker_ids: Vec<Uuid>,
 }
 #[tauri::command]
-pub fn load_project(path: String) -> Result<ProjectDto, String> {
+pub fn load_project(path: String) -> Result<ProjectDto, AppError> {
     let p = PathBuf::from(&path);
     let is_json = p
         .extension()
@@ -26,7 +26,7 @@ pub fn load_project(path: String) -> Result<ProjectDto, String> {
     load_video_project(&p)
 }
 
-fn load_video_project(video: &Path) -> Result<ProjectDto, String> {
+fn load_video_project(video: &Path) -> Result<ProjectDto, AppError> {
     let files = resolve_project_files(video).map_err(err)?;
     let timeline_path = files
         .timeline
@@ -60,7 +60,7 @@ fn load_video_project(video: &Path) -> Result<ProjectDto, String> {
     })
 }
 
-fn load_json_project(p: &Path) -> Result<ProjectDto, String> {
+fn load_json_project(p: &Path) -> Result<ProjectDto, AppError> {
     let timeline = st_core::load_timeline(p).map_err(err)?;
     let dir = p
         .parent()
@@ -124,18 +124,18 @@ pub fn save_timeline_file(
     path: String,
     timeline: Timeline,
     known_marker_ids: Vec<Uuid>,
-) -> Result<Timeline, String> {
+) -> Result<Timeline, AppError> {
     let known: HashSet<Uuid> = known_marker_ids.into_iter().collect();
     save_timeline_merged(Path::new(&path), &timeline, &known).map_err(err)
 }
 
 #[tauri::command]
-pub fn load_timeline_file(path: String) -> Result<Option<Timeline>, String> {
+pub fn load_timeline_file(path: String) -> Result<Option<Timeline>, AppError> {
     st_core::load_timeline(Path::new(&path)).map_err(err)
 }
 
 #[tauri::command]
-pub fn save_clips_file(path: String, clips: ClipsFile) -> Result<(), String> {
+pub fn save_clips_file(path: String, clips: ClipsFile) -> Result<(), AppError> {
     st_core::save_clips(Path::new(&path), &clips).map_err(err)
 }
 
@@ -147,7 +147,7 @@ fn project_archive_name(video: &Path) -> String {
 pub async fn export_project(
     project_dir: String,
     video_path: String,
-) -> Result<Option<String>, String> {
+) -> Result<Option<String>, AppError> {
     let dir = PathBuf::from(&project_dir);
     let video = PathBuf::from(&video_path);
     let Some(file) = rfd::AsyncFileDialog::new()
@@ -249,7 +249,7 @@ pub async fn export_project(
     Ok(Some(dest.to_string_lossy().into_owned()))
 }
 
-fn extract_project(archive: &Path, target: &Path) -> Result<String, String> {
+fn extract_project(archive: &Path, target: &Path) -> Result<String, AppError> {
     let file = std::fs::File::open(archive).map_err(err)?;
     let mut tar = tar::Archive::new(flate2::read::GzDecoder::new(file));
     let mut stem_name: Option<String> = None;
@@ -280,13 +280,14 @@ fn extract_project(archive: &Path, target: &Path) -> Result<String, String> {
         return Err(format!(
             "video file not found in the archive: {}",
             manifest.video_file
-        ));
+        )
+        .into());
     }
     Ok(video.to_string_lossy().into_owned())
 }
 
 #[tauri::command]
-pub async fn import_project() -> Result<Option<String>, String> {
+pub async fn import_project() -> Result<Option<String>, AppError> {
     let Some(archive) = rfd::AsyncFileDialog::new()
         .set_title("Import project")
         .add_filter("Project archive", &["tar.gz", "tgz"])
@@ -306,6 +307,6 @@ pub async fn import_project() -> Result<Option<String>, String> {
     let target_dir = target.path().to_path_buf();
     let video = tokio::task::spawn_blocking(move || extract_project(&archive_path, &target_dir))
         .await
-        .map_err(|e| e.to_string())??;
+        .map_err(err)??;
     Ok(Some(video))
 }

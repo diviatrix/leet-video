@@ -71,7 +71,7 @@ pub async fn dynamic_process(
     app: AppHandle,
     state: State<'_, AppState>,
     video_path: String,
-) -> Result<DynamicStatusDto, String> {
+) -> Result<DynamicStatusDto, AppError> {
     {
         let mut busy = state.dynamic_busy.lock().unwrap();
         if *busy {
@@ -89,10 +89,10 @@ pub(crate) async fn dynamic_process_inner(
     app: AppHandle,
     state: &AppState,
     video_path: &str,
-) -> Result<DynamicStatusDto, String> {
+) -> Result<DynamicStatusDto, AppError> {
     let video = PathBuf::from(video_path);
     if !video.exists() {
-        return Err(format!("video file not found: {video_path}"));
+        return Err(format!("video file not found: {video_path}").into());
     }
     let opts = dynamic_opts(&state.config.lock().unwrap());
     let cached = dynamic_load(video_path, opts);
@@ -102,8 +102,8 @@ pub(crate) async fn dynamic_process_inner(
     if cfg!(windows) && (st_export::find_ffmpeg().is_err() || st_export::find_ffprobe().is_err()) {
         download_ffmpeg(app.clone()).await?;
     }
-    let ffmpeg = st_export::find_ffmpeg().map_err(|e| e.to_string())?;
-    let ffprobe = st_export::find_ffprobe().map_err(|e| e.to_string())?;
+    let ffmpeg = st_export::find_ffmpeg().map_err(err)?;
+    let ffprobe = st_export::find_ffprobe().map_err(err)?;
     let cancel = state.dynamic_cancel.clone();
     let progress = {
         let app = app.clone();
@@ -119,7 +119,7 @@ pub(crate) async fn dynamic_process_inner(
     };
     let file = st_dynamic::analyze(&video, &ffmpeg, &ffprobe, opts, &cancel, progress)
         .await
-        .map_err(|e| e.to_string())?;
+        .map_err(err)?;
     st_dynamic::write_vdyn(&st_dynamic::vdyn_path(&video), &file).map_err(err)?;
     Ok(DynamicStatusDto {
         processed: true,

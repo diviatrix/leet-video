@@ -75,7 +75,7 @@ pub fn highlights_cancel(state: State<'_, AppState>) {
 }
 
 #[tauri::command]
-pub fn highlights_delete(video: String, start: f64) -> Result<(), String> {
+pub fn highlights_delete(video: String, start: f64) -> Result<(), AppError> {
     let video_path = PathBuf::from(&video);
     let path = st_core::highlights_path(&st_core::project_dir(&video_path));
     let mut file = st_core::load_highlights(&path)
@@ -86,7 +86,7 @@ pub fn highlights_delete(video: String, start: f64) -> Result<(), String> {
 }
 
 #[tauri::command]
-pub fn highlights_move(video: String, start: f64, delta: f64) -> Result<(), String> {
+pub fn highlights_move(video: String, start: f64, delta: f64) -> Result<(), AppError> {
     let video_path = PathBuf::from(&video);
     let path = st_core::highlights_path(&st_core::project_dir(&video_path));
     let mut file = st_core::load_highlights(&path)
@@ -102,7 +102,7 @@ pub fn highlights_move(video: String, start: f64, delta: f64) -> Result<(), Stri
 }
 
 #[tauri::command]
-pub fn load_highlights(video: String) -> Result<HighlightsDto, String> {
+pub fn load_highlights(video: String) -> Result<HighlightsDto, AppError> {
     let video_path = PathBuf::from(&video);
     Ok(
         st_core::load_highlights(&st_core::highlights_path(&st_core::project_dir(
@@ -123,10 +123,10 @@ pub async fn highlights_generate(
     state: State<'_, AppState>,
     video: String,
     timeline: String,
-) -> Result<HighlightsDto, String> {
+) -> Result<HighlightsDto, AppError> {
     let video_path = PathBuf::from(&video);
     if !video_path.exists() {
-        return Err(format!("video file not found: {video}"));
+        return Err(format!("video file not found: {video}").into());
     }
     state.highlight_cancel.store(false, Ordering::SeqCst);
     state.dynamic_cancel.store(false, Ordering::SeqCst);

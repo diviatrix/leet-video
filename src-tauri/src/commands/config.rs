@@ -11,7 +11,7 @@ pub fn save_config(
     state: State<AppState>,
     app: AppHandle,
     mut config: Config,
-) -> Result<(), String> {
+) -> Result<(), AppError> {
     let path = config_path().map_err(err)?;
     let mut current = state.config.lock().unwrap();
     config.update = current.update.clone();

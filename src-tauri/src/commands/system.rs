@@ -1,7 +1,7 @@
 use crate::*;
 
 #[tauri::command]
-pub async fn pick_file(kind: String) -> Result<Option<String>, String> {
+pub async fn pick_file(kind: String) -> Result<Option<String>, AppError> {
     let mut dialog = rfd::AsyncFileDialog::new().set_title("Open");
     if kind == "video" {
         dialog = dialog.add_filter("Video", &["mp4", "mkv", "mov", "webm", "avi", "m4v", "flv"]);
@@ -22,7 +22,7 @@ pub async fn pick_file(kind: String) -> Result<Option<String>, String> {
 }
 
 #[tauri::command]
-pub async fn pick_folder() -> Result<Option<String>, String> {
+pub async fn pick_folder() -> Result<Option<String>, AppError> {
     Ok(rfd::AsyncFileDialog::new()
         .set_title("Choose folder")
         .pick_folder()
@@ -36,7 +36,7 @@ pub fn app_version() -> String {
 }
 
 #[tauri::command]
-pub fn open_folder(path: String) -> Result<(), String> {
+pub fn open_folder(path: String) -> Result<(), AppError> {
     let p = PathBuf::from(&path);
     let is_file = p.is_file();
     let target = if is_file {
@@ -89,7 +89,7 @@ pub fn log_error(message: String) {
 }
 
 #[tauri::command]
-pub async fn obs_control(state: State<'_, AppState>, action: String) -> Result<(), String> {
+pub async fn obs_control(state: State<'_, AppState>, action: String) -> Result<(), AppError> {
     let client = { state.obs_client.lock().unwrap().clone() };
     let Some(client) = client else {
         return Err("OBS is not connected".into());
@@ -99,17 +99,13 @@ pub async fn obs_control(state: State<'_, AppState>, action: String) -> Result<(
         "stop_record" => "StopRecord",
         "start_stream" => "StartStream",
         "stop_stream" => "StopStream",
-        other => return Err(format!("unknown OBS action: {other}")),
+        other => return Err(format!("unknown OBS action: {other}").into()),
     };
-    client
-        .call(request, None)
-        .await
-        .map(|_| ())
-        .map_err(|e| e.to_string())
+    client.call(request, None).await.map(|_| ()).map_err(err)
 }
 
 #[tauri::command]
-pub async fn stream_settings(state: State<'_, AppState>) -> Result<StreamSettingsInfo, String> {
+pub async fn stream_settings(state: State<'_, AppState>) -> Result<StreamSettingsInfo, AppError> {
     let client = { state.obs_client.lock().unwrap().clone() };
     let mut info = StreamSettingsInfo {
         connected: false,
@@ -197,7 +193,7 @@ pub struct AudioDeviceDto {
 }
 
 #[tauri::command]
-pub async fn audio_devices() -> Result<Vec<AudioDeviceDto>, String> {
+pub async fn audio_devices() -> Result<Vec<AudioDeviceDto>, AppError> {
     tauri::async_runtime::spawn_blocking(st_audio::list_devices)
         .await
         .map(|v| {
@@ -208,7 +204,7 @@ pub async fn audio_devices() -> Result<Vec<AudioDeviceDto>, String> {
                 })
                 .collect()
         })
-        .map_err(|e| e.to_string())
+        .map_err(err)
 }
 
 #[tauri::command]
@@ -235,7 +231,7 @@ pub fn deps_status() -> DepsStatus {
     }
 }
 
-async fn run_tool(program: &str, args: &[String]) -> Result<(), String> {
+async fn run_tool(program: &str, args: &[String]) -> Result<(), AppError> {
     let mut cmd = tokio::process::Command::from(st_core::process::tool_command(program));
     let out = cmd
         .args(args)
@@ -247,7 +243,8 @@ async fn run_tool(program: &str, args: &[String]) -> Result<(), String> {
         return Err(format!(
             "{program} failed: {}",
             String::from_utf8_lossy(&out.stderr).trim()
-        ));
+        )
+        .into());
     }
     Ok(())
 }
@@ -271,11 +268,11 @@ fn find_file(dir: &Path, name: &str) -> Option<PathBuf> {
 }
 
 #[tauri::command]
-pub async fn install_ffmpeg(app: AppHandle) -> Result<String, String> {
+pub async fn install_ffmpeg(app: AppHandle) -> Result<String, AppError> {
     download_ffmpeg(app).await
 }
 
-pub(crate) async fn download_ffmpeg(app: AppHandle) -> Result<String, String> {
+pub(crate) async fn download_ffmpeg(app: AppHandle) -> Result<String, AppError> {
     let dir = st_core::app_data_dir().map_err(err)?.join("ffmpeg");
     std::fs::create_dir_all(&dir).map_err(err)?;
     let (archive, bins, mirrors): (&str, &[&str], &[&str]) = if cfg!(windows) {
@@ -309,7 +306,7 @@ pub(crate) async fn download_ffmpeg(app: AppHandle) -> Result<String, String> {
                 )
                 .await
             }
-            Err(e) => Err(e),
+            Err(e) => Err(e.into()),
         };
         match extracted {
             Ok(()) if find_file(&dir, bins[0]).is_some() => break,

@@ -1,7 +1,9 @@
 mod commands;
 mod downloader;
+mod error;
 mod tracker;
 mod updater;
+pub use error::{err, AppError};
 use serde::Serialize;
 use st_core::{
     self, config_path, load_or_create_config, resolve_project_files, save_json,
@@ -41,9 +43,6 @@ const FFMPEG_LINUX_MIRRORS: &[&str] = &[
     "https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-linux64-gpl.tar.xz",
     "https://johnvansickle.com/ffmpeg/releases/ffmpeg-release-amd64-static.tar.xz",
 ];
-fn err<E: std::fmt::Display>(e: E) -> String {
-    e.to_string()
-}
 pub fn run() {
     setup_gstreamer_plugins();
     if std::env::var_os("WEBKIT_DISABLE_DMABUF_RENDERER").is_none() {

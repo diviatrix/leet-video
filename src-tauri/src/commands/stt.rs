@@ -23,14 +23,14 @@ fn emit_progress(app: &AppHandle, stage: &str, done: u32, total: u32, percent: u
 #[derive(Serialize)]
 pub struct TmpDir(PathBuf);
 
-pub(crate) async fn run_cmd(cmd: &Path, args: &[&str]) -> Result<(), String> {
+pub(crate) async fn run_cmd(cmd: &Path, args: &[&str]) -> Result<(), AppError> {
     let cmd = cmd.to_path_buf();
     let args: Vec<String> = args.iter().map(|s| s.to_string()).collect();
     tauri::async_runtime::spawn_blocking(move || {
         let out = st_core::process::tool_command(cmd)
             .args(&args)
             .output()
-            .map_err(|e| e.to_string())?;
+            .map_err(err)?;
         if out.status.success() {
             Ok(())
         } else {
@@ -38,11 +38,12 @@ pub(crate) async fn run_cmd(cmd: &Path, args: &[&str]) -> Result<(), String> {
                 "command failed (exit {}): {}",
                 out.status.code().unwrap_or(-1),
                 st_core::process::stderr_tail(&out)
-            ))
+            )
+            .into())
         }
     })
     .await
-    .map_err(|e| e.to_string())?
+    .map_err(err)?
 }
 
 pub(crate) fn transcript_for(timeline: &str) -> PathBuf {
@@ -56,7 +57,7 @@ pub async fn transcribe(
     timeline: String,
     language: String,
     resume: bool,
-) -> Result<String, String> {
+) -> Result<String, AppError> {
     emit_progress(&app, "load", 0, 1, 0);
     app.state::<AppState>()
         .transcribe_cancel
@@ -76,10 +77,7 @@ pub async fn transcribe(
                 .ok_or_else(|| format!("unknown model: {}", settings.stt.model))?;
             let dir = st_core::models_dir().map_err(err)?;
             if !st_stt::catalog::is_installed(&dir, model) {
-                return Err(format!(
-                    "model not downloaded: {} (Settings → AI)",
-                    model.name
-                ));
+                return Err(format!("model not downloaded: {} (Settings → AI)", model.name).into());
             }
             Some((model, dir))
         }
@@ -93,7 +91,7 @@ pub async fn transcribe(
     let wav = tmp.0.join("audio.wav");
     let video = PathBuf::from(video);
     if !video.is_file() {
-        return Err(format!("video not found: {}", video.display()));
+        return Err(format!("video not found: {}", video.display()).into());
     }
     if !st_export::probe_has_audio(&ffprobe, &video)
         .await
@@ -162,7 +160,7 @@ pub async fn transcribe(
         let cancel = app.state::<AppState>().transcribe_cancel.clone();
         let out2 = out_path.clone();
         let language2 = language.clone();
-        tauri::async_runtime::spawn_blocking(move || -> Result<(), String> {
+        tauri::async_runtime::spawn_blocking(move || -> Result<(), AppError> {
             let transcriber =
                 st_stt::Transcriber::load(model, &models_dir, st_stt::default_threads())
                     .map_err(err)?;
@@ -200,7 +198,7 @@ pub async fn transcribe(
             Ok(())
         })
         .await
-        .map_err(|e| e.to_string())??;
+        .map_err(err)??;
         return Ok(out_path.to_string_lossy().into_owned());
     }
     let client = ai_client.unwrap();
@@ -248,7 +246,7 @@ pub async fn transcribe(
 }
 
 #[tauri::command]
-pub fn load_transcript(timeline: String) -> Result<Option<st_core::TranscriptFile>, String> {
+pub fn load_transcript(timeline: String) -> Result<Option<st_core::TranscriptFile>, AppError> {
     let path = transcript_for(&timeline);
     st_core::load_transcript(&path).map_err(err)
 }
@@ -264,7 +262,7 @@ pub struct SttModelStatus {
 }
 
 #[tauri::command]
-pub fn stt_models() -> Result<Vec<SttModelStatus>, String> {
+pub fn stt_models() -> Result<Vec<SttModelStatus>, AppError> {
     let dir = st_core::models_dir().map_err(err)?;
     Ok(st_stt::catalog::MODELS
         .iter()
@@ -280,7 +278,7 @@ pub fn stt_models() -> Result<Vec<SttModelStatus>, String> {
 }
 
 #[tauri::command]
-pub fn stt_models_dir() -> Result<String, String> {
+pub fn stt_models_dir() -> Result<String, AppError> {
     let dir = st_core::models_dir().map_err(err)?;
     Ok(dir.to_string_lossy().into_owned())
 }
@@ -293,7 +291,7 @@ pub struct SttDownloadProgress {
 }
 
 #[tauri::command]
-pub async fn stt_download(app: AppHandle, id: String) -> Result<String, String> {
+pub async fn stt_download(app: AppHandle, id: String) -> Result<String, AppError> {
     let model = st_stt::catalog::model_by_id(&id).ok_or_else(|| format!("unknown model: {id}"))?;
     let dir = st_core::models_dir().map_err(err)?;
     std::fs::create_dir_all(&dir).map_err(err)?;
@@ -331,7 +329,7 @@ pub async fn stt_download(app: AppHandle, id: String) -> Result<String, String> 
 }
 
 #[tauri::command]
-pub fn stt_delete(id: String) -> Result<(), String> {
+pub fn stt_delete(id: String) -> Result<(), AppError> {
     let model = st_stt::catalog::model_by_id(&id).ok_or_else(|| format!("unknown model: {id}"))?;
     let dir = st_core::models_dir().map_err(err)?;
     st_stt::catalog::remove(&dir, model).map_err(err)
@@ -343,7 +341,7 @@ pub fn transcribe_cancel(state: State<'_, AppState>) {
 }
 
 #[tauri::command]
-pub fn transcript_edit(timeline: String, start: f64, text: String) -> Result<(), String> {
+pub fn transcript_edit(timeline: String, start: f64, text: String) -> Result<(), AppError> {
     let path = transcript_for(&timeline);
     let mut file = st_core::load_transcript(&path)
         .map_err(err)?
@@ -362,7 +360,7 @@ pub fn transcript_edit(timeline: String, start: f64, text: String) -> Result<(),
 }
 
 #[tauri::command]
-pub fn transcript_delete_segment(timeline: String, start: f64) -> Result<(), String> {
+pub fn transcript_delete_segment(timeline: String, start: f64) -> Result<(), AppError> {
     let path = transcript_for(&timeline);
     let mut file = st_core::load_transcript(&path)
         .map_err(err)?
@@ -372,7 +370,7 @@ pub fn transcript_delete_segment(timeline: String, start: f64) -> Result<(), Str
 }
 
 #[tauri::command]
-pub fn transcript_delete(timeline: String) -> Result<(), String> {
+pub fn transcript_delete(timeline: String) -> Result<(), AppError> {
     let path = transcript_for(&timeline);
     if path.exists() {
         std::fs::remove_file(&path).map_err(err)?;

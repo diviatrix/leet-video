@@ -14,13 +14,13 @@ fn chat_monitor_size(app: &AppHandle) -> (f64, f64) {
     }
 }
 
-fn open_chat_window(app: &AppHandle, cfg: &st_core::ChatConfig) -> Result<(), String> {
+fn open_chat_window(app: &AppHandle, cfg: &st_core::ChatConfig) -> Result<(), AppError> {
     let (sw, sh) = chat_monitor_size(app);
     let x = cfg.x * sw;
     let y = cfg.y * sh;
     let w = (cfg.w * sw).max(160.0);
     let h = (cfg.h * sh).max(120.0);
-    let apply = |win: &tauri::WebviewWindow| -> Result<(), String> {
+    let apply = |win: &tauri::WebviewWindow| -> Result<(), AppError> {
         win.set_position(tauri::LogicalPosition::new(x, y))
             .map_err(err)?;
         win.set_size(tauri::LogicalSize::new(w, h)).map_err(err)?;
@@ -62,7 +62,7 @@ fn stop_chat(app: &AppHandle) {
     }
 }
 
-fn start_chat(app: &AppHandle) -> Result<(), String> {
+fn start_chat(app: &AppHandle) -> Result<(), AppError> {
     let cfg = app.state::<AppState>().config.lock().unwrap().chat.clone();
     let channel = cfg.channel.trim().to_string();
     if channel.is_empty() {
@@ -111,7 +111,7 @@ pub(crate) fn apply_chat_window(app: &AppHandle, cfg: &st_core::ChatConfig) {
     }
 }
 
-pub(crate) fn chat_stream_started(app: &AppHandle) -> Result<(), String> {
+pub(crate) fn chat_stream_started(app: &AppHandle) -> Result<(), AppError> {
     let cfg = app.state::<AppState>().config.lock().unwrap().chat.clone();
     if !cfg.enabled {
         return Ok(());
@@ -137,7 +137,7 @@ pub(crate) fn chat_stream_stopped(app: &AppHandle) {
 }
 
 #[tauri::command]
-pub fn chat_overlay_open(app: AppHandle) -> Result<(), String> {
+pub fn chat_overlay_open(app: AppHandle) -> Result<(), AppError> {
     let cfg = app.state::<AppState>().config.lock().unwrap().chat.clone();
     open_chat_window(&app, &cfg)?;
     if !cfg.channel.trim().is_empty() {
@@ -147,7 +147,7 @@ pub fn chat_overlay_open(app: AppHandle) -> Result<(), String> {
 }
 
 #[tauri::command]
-pub fn chat_overlay_close(app: AppHandle) -> Result<(), String> {
+pub fn chat_overlay_close(app: AppHandle) -> Result<(), AppError> {
     stop_chat(&app);
     close_chat_window(&app);
     *app.state::<AppState>().chat_auto_opened.lock().unwrap() = false;
