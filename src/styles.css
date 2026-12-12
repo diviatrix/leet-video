@@ -294,6 +294,10 @@ button.notice {
 }
 .timeline-heads-spacer {
   height: 50%;
+  display: flex;
+  align-items: center;
+  gap: var(--sp-1);
+  padding: 0 var(--sp-2);
 }
 .timeline-heads-lanes {
   height: 50%;
@@ -371,6 +375,10 @@ button.notice {
   flex-direction: column;
   min-height: 0;
   flex: 1;
+}
+.panel.overlay-panel {
+  flex: 0 1 auto;
+  overflow: auto;
 }
 .panel-head {
   display: flex;
