@@ -72,7 +72,12 @@ fn handle_conn(app: AppHandle, mut stream: TcpStream) {
     }
     if !matches!(req.path.as_str(), "/mcp" | "/" | "") {
         let body = json!({"jsonrpc": "2.0", "id": null, "error": {"code": -32601, "message": "unknown path"}});
-        let _ = write_response(&mut stream, 404, "application/json", body.to_string().as_bytes());
+        let _ = write_response(
+            &mut stream,
+            404,
+            "application/json",
+            body.to_string().as_bytes(),
+        );
         return;
     }
     if req.method != "POST" {
@@ -270,7 +275,11 @@ fn schema(params: &[(&str, &str, bool)]) -> Value {
     json!({"type": "object", "properties": props, "required": required, "additionalProperties": false})
 }
 
-type ToolDef = (&'static str, &'static str, &'static [(&'static str, &'static str, bool)]);
+type ToolDef = (
+    &'static str,
+    &'static str,
+    &'static [(&'static str, &'static str, bool)],
+);
 
 pub fn tools() -> Vec<Value> {
     let defs: [ToolDef; 40] = [
@@ -503,6 +512,37 @@ fn run<T: serde::Serialize>(v: Result<T, crate::AppError>) -> Result<Value, Stri
 
 fn call_tool(app: &AppHandle, name: &str, args: Value) -> Result<Value, String> {
     let state: State<AppState> = app.state::<AppState>();
+    let result = call_tool_inner(app, state, name, args);
+    if result.is_ok()
+        && matches!(
+            name,
+            "project_open"
+                | "project_save"
+                | "timeline_save"
+                | "clips_save"
+                | "tracks_save"
+                | "track_add"
+                | "track_delete"
+                | "item_add"
+                | "item_update"
+                | "item_delete"
+                | "dynamic_process"
+                | "highlights_generate"
+        )
+    {
+        if let Err(e) = app.emit("mcp://state-changed", ()) {
+            notify(app, format!("MCP state-changed: {e}"));
+        }
+    }
+    result
+}
+
+fn call_tool_inner(
+    app: &AppHandle,
+    state: State<AppState>,
+    name: &str,
+    args: Value,
+) -> Result<Value, String> {
     match name {
         "app_status" => {
             let tracker = commands::system::tracker_status(state);
