@@ -1,0 +1,99 @@
+import type { Clip, Marker, Track, TrackItem } from "../types";
+import { timelineLayout, type TimelineLayout } from "./geometry";
+
+export type Drag =
+  | { mode: "pan"; startX: number; startView: number }
+  | { mode: "marker"; id: string; t: number }
+  | { mode: "clip"; id: string; grabT: number; in: number; out: number; delta: number }
+  | { mode: "edge"; which: "in" | "out"; t: number }
+  | { mode: "hl"; index: number; grabT: number; start: number; end: number; delta: number }
+  | { mode: "scrub" }
+  | null;
+
+export interface HitState {
+  viewStart: number;
+  pxPerSec: number;
+  duration: number;
+  markers: Marker[];
+  clips: Clip[];
+  highlights: { start: number; end: number }[];
+  tracks: Track[];
+  showFlags: boolean;
+  showClips: boolean;
+  showHighlights: boolean;
+  inPoint: number | null;
+  outPoint: number | null;
+}
+
+export const hitMarker = (x: number, s: HitState): Marker | null => {
+  if (!s.showFlags) return null;
+  let best: Marker | null = null;
+  let bestDist = 10;
+  for (const marker of s.markers) {
+    const dist = Math.abs((marker.t - s.viewStart) * s.pxPerSec - x);
+    if (dist < bestDist) {
+      best = marker;
+      bestDist = dist;
+    }
+  }
+  return best;
+};
+
+export const hitClip = (x: number, y: number, s: HitState, clipTop: number): Clip | null => {
+  if (y < clipTop) return null;
+  if (!s.showClips) return null;
+  for (let i = s.clips.length - 1; i >= 0; i--) {
+    const clip = s.clips[i];
+    const x1 = (clip.in - s.viewStart) * s.pxPerSec;
+    const x2 = (clip.out - s.viewStart) * s.pxPerSec;
+    if (x >= x1 && x <= x2) return clip;
+  }
+  return null;
+};
+
+export const hitHighlight = (
+  x: number,
+  y: number,
+  s: HitState,
+  clipTop: number,
+): number | null => {
+  if (y < clipTop) return null;
+  if (!s.showHighlights) return null;
+  for (let i = s.highlights.length - 1; i >= 0; i--) {
+    const hl = s.highlights[i];
+    const x1 = (hl.start - s.viewStart) * s.pxPerSec;
+    const x2 = (hl.end - s.viewStart) * s.pxPerSec;
+    if (x >= x1 && x <= x2) return i;
+  }
+  return null;
+};
+
+export const hitItem = (
+  x: number,
+  y: number,
+  s: HitState,
+  lay: TimelineLayout,
+): { trackId: string; item: TrackItem } | null => {
+  const lane = Math.floor((y - lay.mid) / lay.laneH);
+  if (lane < 0 || lane >= s.tracks.length) return null;
+  const track = s.tracks[lane];
+  for (const item of track.items ?? []) {
+    const x1 = (item.start - s.viewStart) * s.pxPerSec;
+    const x2 = (item.end - s.viewStart) * s.pxPerSec;
+    if (x >= x1 && x <= x2) return { trackId: track.id, item };
+  }
+  return null;
+};
+
+export const hitEdge = (x: number, s: HitState): "in" | "out" | null => {
+  const near = (t: number | null) =>
+    t !== null && Math.abs((t - s.viewStart) * s.pxPerSec - x) < 6;
+  if (near(s.inPoint)) return "in";
+  if (near(s.outPoint)) return "out";
+  return null;
+};
+
+export const laneIndexAt = (y: number, h: number, u: number, laneCount: number): number => {
+  const lay = timelineLayout(h, u, laneCount);
+  return Math.floor((y - lay.mid) / lay.laneH);
+};

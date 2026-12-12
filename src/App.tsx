@@ -10,6 +10,10 @@ import ClipQueue from "./ClipQueue";
 import LibraryPanel from "./LibraryPanel";
 import Settings from "./Settings";
 import StreamDialog from "./StreamDialog";
+import { usePaneSize } from "./layout/usePaneSize";
+import ResizeGrip from "./layout/ResizeGrip";
+import { useTogglePrefs } from "./useTogglePrefs";
+import { useTrackerStatus } from "./useTrackerStatus";
 import FfmpegPrompt from "./FfmpegPrompt";
 import RecordPrompt from "./RecordPrompt";
 import VideoDynamic from "./VideoDynamic";
@@ -127,7 +131,7 @@ export default function App() {
   const [inPoint, setInPoint] = useState<number | null>(null);
   const [outPoint, setOutPoint] = useState<number | null>(null);
   const [currentFlag, setCurrentFlag] = useState<string>("");
-  const [status, setStatus] = useState<TrackerStatus | null>(null);
+  const { status, setStatus, tracking } = useTrackerStatus();
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [streamDialog, setStreamDialog] = useState(false);
   const [settingsTab, setSettingsTab] = useState<string | undefined>(undefined);
@@ -140,30 +144,29 @@ export default function App() {
     trackingNotice.current = tracking;
     setNoticeRaw(text);
   };
-  const [timelineHeight, setTimelineHeight] = useState(() => {
-    const saved = Number(localStorage.getItem("timelineHeight"));
-    return Number.isFinite(saved) && saved >= 80 ? saved : 180;
+  const [timelineHeight, setTimelineHeight] = usePaneSize("timelineHeight", 180, { min: 80 });
+  const [rightWidth, setRightWidth] = usePaneSize("rightWidth", 420, {
+    min: 300,
+    cssVar: "--right-w",
   });
-  const [rightWidth, setRightWidth] = useState(() => {
-    const saved = Number(localStorage.getItem("rightWidth"));
-    return Number.isFinite(saved) && saved >= 300 ? saved : 420;
-  });
-  const [showFlags, setShowFlags] = useState(() => localStorage.getItem("showFlags") !== "0");
-  const [showApm, setShowApm] = useState(() => localStorage.getItem("showApm") !== "0");
-  const [showMic, setShowMic] = useState(() => localStorage.getItem("showMic") === "1");
-  const [markersLocked, setMarkersLocked] = useState(
-    () => localStorage.getItem("markersLocked") !== "0",
-  );
-  const [showDynamic, setShowDynamic] = useState(
-    () => localStorage.getItem("showDynamic") !== "0",
-  );
-  const [showHighlights, setShowHighlights] = useState(
-    () => localStorage.getItem("showHighlights") !== "0",
-  );
-  const [showTranscript, setShowTranscript] = useState(
-    () => localStorage.getItem("showTranscript") !== "0",
-  );
-  const [showClips, setShowClips] = useState(() => localStorage.getItem("showClips") !== "0");
+  const {
+    showFlags,
+    setShowFlags,
+    showApm,
+    setShowApm,
+    showMic,
+    setShowMic,
+    markersLocked,
+    setMarkersLocked,
+    showDynamic,
+    setShowDynamic,
+    showHighlights,
+    setShowHighlights,
+    showTranscript,
+    setShowTranscript,
+    showClips,
+    setShowClips,
+  } = useTogglePrefs();
   const [dynSamples, setDynSamples] = useState<DynSample[]>([]);
   const [dynStale, setDynStale] = useState(false);
   const [trackStatuses, setTrackStatuses] = useState<Record<string, TrackStatus>>({});
@@ -448,13 +451,6 @@ export default function App() {
       .catch(() => {});
   }, [openProject]);
   useEffect(() => {
-    localStorage.setItem("timelineHeight", String(timelineHeight));
-  }, [timelineHeight]);
-  useEffect(() => {
-    localStorage.setItem("rightWidth", String(rightWidth));
-    document.documentElement.style.setProperty("--right-w", `${rightWidth}px`);
-  }, [rightWidth]);
-  useEffect(() => {
     if (!config) return;
     const root = document.documentElement;
     root.style.setProperty("--track-flags", config.timeline.color_flags);
@@ -462,16 +458,6 @@ export default function App() {
     root.style.setProperty("--track-mic", config.timeline.color_mic);
     root.style.setProperty("--track-dyn", config.timeline.color_dyn);
   }, [config]);
-  useEffect(() => {
-    localStorage.setItem("showFlags", showFlags ? "1" : "0");
-    localStorage.setItem("showApm", showApm ? "1" : "0");
-    localStorage.setItem("showMic", showMic ? "1" : "0");
-    localStorage.setItem("showDynamic", showDynamic ? "1" : "0");
-    localStorage.setItem("showHighlights", showHighlights ? "1" : "0");
-    localStorage.setItem("showTranscript", showTranscript ? "1" : "0");
-    localStorage.setItem("showClips", showClips ? "1" : "0");
-    localStorage.setItem("markersLocked", markersLocked ? "1" : "0");
-  }, [showFlags, showApm, showMic, showDynamic, showHighlights, showTranscript, showClips, markersLocked]);
   const persistTimeline = useCallback(async (next: TimelineFile) => {
     const p = projectRef.current;
     if (!p) return;
@@ -747,28 +733,6 @@ export default function App() {
     if (video.paused) void video.play().catch((e) => void api.logError(`play(): ${String(e)}`));
     else video.pause();
   }, []);
-  const startGripDrag = (
-    e: React.PointerEvent<HTMLElement>,
-    axis: "x" | "y",
-    onDelta: (delta: number) => void,
-  ) => {
-    e.preventDefault();
-    const el = e.currentTarget;
-    el.setPointerCapture(e.pointerId);
-    const startPos = axis === "x" ? e.clientX : e.clientY;
-    const move = (ev: PointerEvent) => {
-      onDelta((axis === "x" ? ev.clientX : ev.clientY) - startPos);
-    };
-    const up = (ev: PointerEvent) => {
-      el.releasePointerCapture(ev.pointerId);
-      el.removeEventListener("pointermove", move);
-      el.removeEventListener("pointerup", up);
-      el.removeEventListener("pointercancel", up);
-    };
-    el.addEventListener("pointermove", move);
-    el.addEventListener("pointerup", up);
-    el.addEventListener("pointercancel", up);
-  };
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement | null)?.tagName;
@@ -824,7 +788,6 @@ export default function App() {
       ),
     );
   if (!config) return <div className="boot">{t("app.boot")}</div>;
-  const tracking = !!status && (status.recording || status.streaming);
   return (
     <div className={tracking ? "app tracking" : "app"}>
       <header className="topbar">
@@ -965,18 +928,13 @@ export default function App() {
             )}
           </div>
           </div>
-          <div
-            className="timeline-grip"
+          <ResizeGrip
+            orientation="timeline"
             title={t("app.grip_timeline")}
-            onPointerDown={(e) => {
-              const startH = timelineHeight;
-              startGripDrag(e, "y", (d) =>
-                setTimelineHeight(Math.max(80, Math.min(startH - d, window.innerHeight * 0.5))),
-              );
-            }}
-          >
-            <span className="grip-bar" />
-          </div>
+            onDelta={(d) =>
+              setTimelineHeight(Math.max(80, Math.min(timelineHeight - d, window.innerHeight * 0.5)))
+            }
+          />
           <div className="transport">
             <button onClick={togglePlay}>⏯</button>
             <span className="time">{fmtHms(currentTime)}</span>
@@ -1184,16 +1142,11 @@ export default function App() {
           />
         </div>
         <div className="right">
-          <div
-            className="sidebar-grip"
+          <ResizeGrip
+            orientation="sidebar"
             title={t("app.grip_sidebar")}
-            onPointerDown={(e) => {
-              const startW = rightWidth;
-              startGripDrag(e, "x", (d) => setRightWidth(Math.min(720, Math.max(300, startW - d))));
-            }}
-          >
-            <span className="grip-bar-v" />
-          </div>
+            onDelta={(d) => setRightWidth(Math.min(720, Math.max(300, rightWidth - d)))}
+          />
           <SidebarTabs
             t={t}
             markers={
