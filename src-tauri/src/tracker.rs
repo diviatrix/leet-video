@@ -779,17 +779,32 @@ pub(crate) fn notice(app: &AppHandle, key: &str, args: &[&str]) {
 }
 fn update_status(app: &AppHandle, f: impl FnOnce(&mut TrackerStatus)) {
     let state = app.state::<AppState>();
-    let (snapshot, was_tracking) = {
+    let (snapshot, was_tray) = {
         let mut status = state.status.lock().unwrap();
-        let was = status.recording || status.streaming;
+        let was = tray_state_of(&status);
         f(&mut status);
         (status.clone(), was)
     };
-    let tracking = snapshot.recording || snapshot.streaming;
-    if tracking != was_tracking {
-        set_tray_icon(app, tracking);
+    let tray_now = tray_state_of(&snapshot);
+    if tray_now != was_tray {
+        set_tray_icon(app, tray_now);
     }
     let _ = app.emit("tracker-status", snapshot);
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum TrayState {
+    Idle,
+    Active,
+    Spinning,
+}
+fn tray_state_of(s: &TrackerStatus) -> TrayState {
+    if s.recording || s.streaming {
+        TrayState::Spinning
+    } else if s.obs_connected {
+        TrayState::Active
+    } else {
+        TrayState::Idle
+    }
 }
 const SPIN_FRAMES: usize = 24;
 const SPIN_STEP: Duration = Duration::from_millis(125);
@@ -846,7 +861,7 @@ fn bilinear_sample(img: &image::RgbaImage, x: f32, y: f32) -> image::Rgba<u8> {
     }
     image::Rgba(out)
 }
-fn set_tray_icon(app: &AppHandle, tracking: bool) {
+fn set_tray_icon(app: &AppHandle, state: TrayState) {
     let mut anim = ICON_ANIM.lock().unwrap();
     if let Some(handle) = anim.take() {
         handle.abort();
@@ -854,7 +869,7 @@ fn set_tray_icon(app: &AppHandle, tracking: bool) {
     let Some(tray) = app.tray_by_id("tray") else {
         return;
     };
-    if tracking {
+    if state == TrayState::Spinning {
         let icons = spin_icons();
         let _ = tray.set_icon(Some(icons[0].clone()));
         let app = app.clone();
@@ -878,9 +893,15 @@ fn set_tray_icon(app: &AppHandle, tracking: bool) {
                 i = (i + 1) % SPIN_FRAMES;
             }
         }));
-    } else if let Ok(image) = tauri::image::Image::from_bytes(include_bytes!("../icons/32x32.png"))
-    {
-        let _ = tray.set_icon(Some(image));
+    } else {
+        let bytes: &[u8] = if state == TrayState::Active {
+            include_bytes!("../icons/32x32-active.png")
+        } else {
+            include_bytes!("../icons/32x32.png")
+        };
+        if let Ok(image) = tauri::image::Image::from_bytes(bytes) {
+            let _ = tray.set_icon(Some(image));
+        }
     }
 }
 #[cfg(test)]

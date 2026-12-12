@@ -89,6 +89,11 @@ other (only on `st-core`).
 6. **React without a "smart" state manager** — the UI is mostly canvas, the
    state is simple.
 7. **The tray icon lives in application state, icons are 8-bit RGBA PNG only.**
+   Tray states: OBS connected — `32x32-active.png` (static), recording or
+   streaming — a spinning frame sequence generated at runtime from
+   `128x128-active.png`, idle — `32x32.png`. Base art lives in `assets/icon.png`
+   and `assets/icon_active.png`; `npx tauri icon assets/icon.png` regenerates
+   the packaged set and the `-active` sizes are resized from `icon_active.png`.
    `tauri::tray::TrayIcon` is reference-counted: the icon is removed from the
    tray when the last reference drops, so it is stored via `app.manage()` (not
    in a local `setup()` variable). PNGs in `src-tauri/icons/` must be 8-bit
