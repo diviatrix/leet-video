@@ -1270,16 +1270,18 @@ export default function App() {
             title={t("app.grip_sidebar")}
             onDelta={(d) => setRightWidth(Math.min(720, Math.max(300, rightWidth - d)))}
           />
-          <OverlayPanel
-            t={t}
-            config={config}
-            onChange={(next) => {
-              setConfig(next);
-              void api.saveConfig(next).catch(() => {});
-            }}
-          />
           <SidebarTabs
             t={t}
+            overlays={
+              <OverlayPanel
+                t={t}
+                config={config}
+                onChange={(next) => {
+                  setConfig(next);
+                  void api.saveConfig(next).catch(() => {});
+                }}
+              />
+            }
             markers={
               <MarkerList
                 t={t}

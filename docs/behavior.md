@@ -330,7 +330,7 @@ The chat overlay (schema.md → Chat) is a frameless, transparent,
 always-on-top window that renders the Twitch or YouTube chat feed while
 streaming. The platform and channel are configured in Settings →
 Integration; enable, Show/Hide, size and position live in the **Overlays**
-block of the right sidebar and apply live. With `chat.enabled` the overlay
+tab of the right sidebar and apply live. With `chat.enabled` the overlay
 opens when OBS reports the stream start and closes when the stream stops;
 the Show/Hide buttons preview it outside of streams. Transparency is the
 panel background opacity, position and size are fractions of the screen and
@@ -504,7 +504,7 @@ with overlays and texts.
   remembered.
 - **Watermark** (Settings → Video): a logo/picture overlaid on every rendered
   clip. The image is chosen in Settings; position, width and transparency are
-  adjusted in the **Overlays** block of the right sidebar (values are relative
+  adjusted in the **Overlays** tab of the right sidebar (values are relative
   to the frame) or directly on the preview: the watermark is always visible
   over the video (including while seeking) and can be dragged and resized
   there. Track video layers are drawn above the watermark,
@@ -537,7 +537,7 @@ with overlays and texts.
   on, the spoken phrases from `<stem>/transcript.json` are burned into the
   rendered clips as captions — per clip, with the phrase times shifted to the
   clip start. Caption size (2–20% of the frame height) and position
-  (bottom/top) are set in the **Overlays** block of the right sidebar. fast_copy cannot burn subtitles —
+  (bottom/top) are set in the **Overlays** tab of the right sidebar. fast_copy cannot burn subtitles —
   the toggle is disabled while it is on; clips without a transcript render
   without captions.
 

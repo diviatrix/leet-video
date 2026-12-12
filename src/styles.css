@@ -376,12 +376,6 @@ button.notice {
   min-height: 0;
   flex: 1;
 }
-.panel.overlay-panel {
-  flex: 0 1 auto;
-  min-height: 0;
-  max-height: 50%;
-  overflow: auto;
-}
 .panel-head {
   display: flex;
   gap: var(--sp-3);

@@ -190,6 +190,7 @@
   "sidebar.tab_library": "Library",
   "sidebar.tab_transcript": "Transcript",
   "sidebar.tab_export": "Export",
+  "sidebar.tab_overlays": "Overlays",
   "sidebar.tab_highlights": "Highlights",
   "highlights.title": "⭐ Highlights",
   "highlights.generate": "Find highlights",
