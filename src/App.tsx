@@ -182,6 +182,10 @@ export default function App() {
   }, [trackStatuses]);
   const [videoPlaying, setVideoPlaying] = useState(false);
   const [highlights, setHighlights] = useState<HighlightItem[]>([]);
+  const [highlightsAiUsed, setHighlightsAiUsed] = useState(false);
+  const [focusRange, setFocusRange] = useState<{ start: number; end: number; nonce: number } | null>(
+    null,
+  );
   useEffect(() => {
     const video = project?.video_path;
     if (!video) {
@@ -190,8 +194,14 @@ export default function App() {
     }
     api
       .loadHighlights(video)
-      .then((h) => setHighlights(h.items))
-      .catch(() => setHighlights([]));
+      .then((h) => {
+        setHighlights(h.items);
+        setHighlightsAiUsed(h.aiUsed);
+      })
+      .catch(() => {
+        setHighlights([]);
+        setHighlightsAiUsed(false);
+      });
   }, [project?.video_path]);
   const [transcriptSegments, setTranscriptSegments] = useState<TranscriptSegment[]>([]);
   useEffect(() => {
@@ -501,6 +511,7 @@ export default function App() {
   const pickPhrase = useCallback((start: number, end: number) => {
     setInPoint(start);
     setOutPoint(end);
+    setFocusRange((f) => ({ start, end, nonce: (f?.nonce ?? 0) + 1 }));
     if (videoRef.current) videoRef.current.currentTime = start;
   }, []);
   const addMarker = useCallback(
@@ -1106,15 +1117,18 @@ export default function App() {
               if (which === "in") setInPoint(outPoint !== null && tt > outPoint ? outPoint : tt);
               else setOutPoint(inPoint !== null && tt < inPoint ? inPoint : tt);
             }}
-            onHighlightMove={(index, start, end) => {
+            onHighlightMove={(index, start) => {
               const old = highlights[index];
-              if (!old) return;
+              const vp = project?.video_path;
+              if (!old || !vp) return;
               const delta = start - old.start;
-              setHighlights(highlights.map((h, i) => (i === index ? { ...h, start, end } : h)));
-              if (project?.video_path) {
-                void api.highlightsMove(project.video_path, old.start, delta).catch(() => {});
-              }
+              void api
+                .highlightsMove(vp, old.start, delta)
+                .then(() => api.loadHighlights(vp))
+                .then((h) => setHighlights(h.items))
+                .catch(() => {});
             }}
+            focusRange={focusRange}
             heatStyle={config.timeline.style}
             heatOpacity={Math.max(0, Math.min(100, config.timeline.opacity)) / 100}
             colors={{
@@ -1269,9 +1283,14 @@ export default function App() {
                   timelinePath={project.timeline_path}
                   videoPath={project.video_path}
                   currentTime={currentTime}
+                  items={highlights}
+                  aiUsed={highlightsAiUsed}
                   onPickPhrase={pickPhrase}
                   onAddMarker={(tt) => addMarker(tt, currentFlag)}
-                  onChanged={setHighlights}
+                  onChanged={(items, aiUsed) => {
+                    setHighlights(items);
+                    setHighlightsAiUsed(aiUsed);
+                  }}
                 />
               ) : (
                 <div className="dim pad">{t("sidebar.open_video")}</div>

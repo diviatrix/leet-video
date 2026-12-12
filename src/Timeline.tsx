@@ -26,6 +26,7 @@ import {
   type LaneHeatItem,
 } from "./timeline/heat";
 import { drawTimeline } from "./timeline/draw";
+import { drawOverview, overviewTimeToT } from "./timeline/overview";
 import {
   hitClip,
   hitEdge,
@@ -70,6 +71,7 @@ interface Props {
   onClipMove: (id: string, inT: number, outT: number) => void;
   onEdgeMove: (which: "in" | "out", t: number) => void;
   onHighlightMove: (index: number, start: number, end: number) => void;
+  focusRange: { start: number; end: number; nonce: number } | null;
   heatStyle: HeatStyle;
   heatOpacity: number;
   colors: HeatColors;
@@ -82,6 +84,7 @@ interface Props {
 
 export default function Timeline(props: Props) {
   const wrapRef = useRef<HTMLDivElement>(null);
+  const ovRef = useRef<HTMLCanvasElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const dragRef = useRef<Drag>(null);
   const thumbRef = useRef<HTMLDivElement>(null);
@@ -208,6 +211,32 @@ export default function Timeline(props: Props) {
       root.style.setProperty("--thumb-w", `${(thumbW / trackW) * 100}%`);
       root.style.setProperty("--thumb-left", `${(Math.max(0, left) / trackW) * 100}%`);
     }
+    const ov = ovRef.current;
+    if (ov) {
+      const octx = ov.getContext("2d");
+      const ow = ov.clientWidth;
+      const oh = ov.clientHeight;
+      if (octx && ow > 0 && oh > 0) {
+        if (ov.width !== Math.round(ow * dpr) || ov.height !== Math.round(oh * dpr)) {
+          ov.width = Math.round(ow * dpr);
+          ov.height = Math.round(oh * dpr);
+        }
+        octx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        drawOverview(octx, {
+          w: ow,
+          h: oh,
+          u,
+          duration: p.duration,
+          viewStart: p.viewStart,
+          viewLen: w / p.pxPerSec,
+          highlights: p.highlights,
+          clips: p.clips.map((c) => ({ in: c.in, out: c.out })),
+          markers: p.markers,
+          inPoint: p.inPoint,
+          outPoint: p.outPoint,
+        });
+      }
+    }
   };
   drawRef.current = draw;
 
@@ -217,6 +246,16 @@ export default function Timeline(props: Props) {
   useEffect(() => {
     draw();
   });
+  useEffect(() => {
+    const fr = props.focusRange;
+    const canvas = canvasRef.current;
+    if (!fr || !canvas) return;
+    const width = canvas.clientWidth;
+    if (width <= 0) return;
+    const pps = Math.max(props.pxPerSec, width / Math.max(1, fr.end - fr.start) / 2);
+    const vs = clamp((fr.start + fr.end) / 2 - width / pps / 2, pps, width);
+    props.onViewChange(vs, pps);
+  }, [props.focusRange?.nonce]);
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
@@ -507,6 +546,18 @@ export default function Timeline(props: Props) {
           onDragOver={onDragOver}
           onDrop={onDrop}
         />
+      </div>
+      <div
+        className="timeline-overview"
+        onPointerDown={(e) => {
+          const p = propsRef.current;
+          const rect = e.currentTarget.getBoundingClientRect();
+          const t = overviewTimeToT(e.clientX - rect.left, rect.width, p.duration);
+          const width = canvasRef.current?.clientWidth ?? rect.width;
+          p.onViewChange(clamp(t - width / p.pxPerSec / 2, p.pxPerSec, width), p.pxPerSec);
+        }}
+      >
+        <canvas ref={ovRef} />
       </div>
       <div
         className="timeline-scrollbar"

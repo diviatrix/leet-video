@@ -314,6 +314,7 @@ export function drawTimeline(ctx: CanvasRenderingContext2D, s: DrawScene) {
     }
   if (showHighlights)
     for (const [i, hl] of highlights.entries()) {
+      if (!Number.isFinite(hl.start) || !Number.isFinite(hl.end)) continue;
       const shift = drag && drag.mode === "hl" && drag.index === i ? drag.delta : 0;
       const hx1 = timeToXFixed(hl.start + shift);
       const hx2 = timeToXFixed(hl.end + shift);

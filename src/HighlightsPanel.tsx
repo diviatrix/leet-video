@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useTauriEvent } from "./useTauriEvent";
 import { api } from "./api";
 import type { TFn } from "./i18n";
@@ -11,9 +11,11 @@ interface Props {
   timelinePath: string;
   videoPath: string;
   currentTime: number;
+  items: HighlightItem[];
+  aiUsed: boolean;
   onPickPhrase: (start: number, end: number) => void;
   onAddMarker: (t: number) => void;
-  onChanged: (items: HighlightItem[]) => void;
+  onChanged: (items: HighlightItem[], aiUsed: boolean) => void;
 }
 
 export default function HighlightsPanel({
@@ -21,38 +23,19 @@ export default function HighlightsPanel({
   timelinePath,
   videoPath,
   currentTime,
+  items,
+  aiUsed,
   onPickPhrase,
   onAddMarker,
   onChanged,
 }: Props) {
-  const [items, setItems] = useState<HighlightItem[]>([]);
-  const [aiUsed, setAiUsed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [stage, setStage] = useState<HighlightProgress | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    api
-      .loadHighlights(videoPath)
-      .then((h) => {
-        setItems(h.items);
-        setAiUsed(h.aiUsed);
-      })
-      .catch(() => {
-        setItems([]);
-        setAiUsed(false);
-      });
-  }, [videoPath]);
-
   useTauriEvent<HighlightProgress>("highlight-progress", (payload) => {
     setStage(payload);
   });
-
-  const apply = (next: HighlightItem[], usedAi: boolean) => {
-    setItems(next);
-    setAiUsed(usedAi);
-    onChanged(next);
-  };
 
   const generate = async () => {
     setBusy(true);
@@ -60,7 +43,7 @@ export default function HighlightsPanel({
     setStage(null);
     try {
       const h = await api.highlightsGenerate(videoPath, timelinePath);
-      apply(h.items, h.aiUsed);
+      onChanged(h.items, h.aiUsed);
     } catch (e) {
       setError(String(e));
     } finally {
@@ -113,11 +96,11 @@ export default function HighlightsPanel({
                   title={t("highlights.delete")}
                   onClick={() => {
                     if (!videoPath) return;
-                    void api.highlightsDelete(videoPath, h.start).then(() => {
-                      const next = items.filter((x) => x.start !== h.start);
-                      setItems(next);
-                      onChanged(next);
-                    });
+                    void api
+                      .highlightsDelete(videoPath, h.start)
+                      .then(() => api.loadHighlights(videoPath))
+                      .then((fresh) => onChanged(fresh.items, fresh.aiUsed))
+                      .catch((e) => setError(String(e)));
                   }}
                 >
                   🗑
