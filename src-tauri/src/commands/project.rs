@@ -143,6 +143,30 @@ fn project_archive_name(video: &Path) -> String {
     format!("{}-project.tar.gz", video_stem(video))
 }
 
+fn project_archive_dest(video: &Path) -> Result<PathBuf, AppError> {
+    video
+        .parent()
+        .map(|p| p.join(project_archive_name(video)))
+        .ok_or_else(|| AppError::from("video has no parent folder"))
+}
+
+#[tauri::command]
+pub fn export_project_to(
+    project_dir: String,
+    video_path: String,
+    dest: String,
+) -> Result<String, AppError> {
+    let dir = PathBuf::from(&project_dir);
+    let video = PathBuf::from(&video_path);
+    let dest = if dest.is_empty() {
+        project_archive_dest(&video)?
+    } else {
+        PathBuf::from(&dest)
+    };
+    write_project_archive(&dir, &video, &dest)?;
+    Ok(dest.to_string_lossy().into_owned())
+}
+
 #[tauri::command]
 pub async fn export_project(
     project_dir: String,
@@ -168,10 +192,7 @@ pub async fn export_project(
 pub fn project_save(project_dir: String, video_path: String) -> Result<String, AppError> {
     let dir = PathBuf::from(&project_dir);
     let video = PathBuf::from(&video_path);
-    let dest = video
-        .parent()
-        .ok_or_else(|| AppError::from("video has no parent folder"))?
-        .join(project_archive_name(&video));
+    let dest = project_archive_dest(&video)?;
     write_project_archive(&dir, &video, &dest)?;
     Ok(dest.to_string_lossy().into_owned())
 }

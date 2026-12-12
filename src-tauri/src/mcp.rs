@@ -473,10 +473,11 @@ pub fn tools() -> Vec<Value> {
         ("render_cancel", "Cancel rendering", &[]),
         (
             "export_project",
-            "Export a render project for external editors",
+            "Write a project archive (no dialogs): dest path optional, default next to the video",
             &[
                 ("project_dir", "string", true),
                 ("video_path", "string", true),
+                ("dest", "string", false),
             ],
         ),
         ("chat_overlay_open", "Open the chat overlay window", &[]),
@@ -713,11 +714,10 @@ fn call_tool_inner(
             commands::render::cancel_render(state);
             Ok(tool_result(json!({"ok": true})))
         }
-        "export_project" => Ok(tool_result(run(tauri::async_runtime::block_on(
-            commands::project::export_project(
-                arg(&args, "project_dir")?,
-                arg(&args, "video_path")?,
-            ),
+        "export_project" => Ok(tool_result(run(commands::project::export_project_to(
+            arg(&args, "project_dir")?,
+            arg(&args, "video_path")?,
+            arg(&args, "dest").unwrap_or_default(),
         ))?)),
         "chat_overlay_open" => Ok(tool_result(run(commands::chat::chat_overlay_open(
             app.clone(),

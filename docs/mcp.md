@@ -53,7 +53,7 @@ Arguments and results are JSON.
 | `dynamic_status` / `dynamic_process` / `dynamic_cancel` | Video dynamics analysis; `dynamic_process` always recomputes |
 | `highlights_generate` / `highlights_get` / `highlights_cancel` | Highlight generation and stored results |
 | `transcribe` / `transcribe_cancel` / `stt_models` | Speech recognition |
-| `render_clips` / `render_full_video` / `render_cancel` / `export_project` | Rendering and export |
+| `render_clips` / `render_full_video` / `render_cancel` / `export_project` | Rendering and export (`export_project` writes a project archive without dialogs) |
 | `chat_overlay_open` / `chat_overlay_close` | Chat overlay window |
 | `show_notification`, `obs_control`, `stream_settings`, `audio_devices`, `hotkeys_supported`, `update_check` | System integration |
 | `window_snapshot` | Screenshot of the app window (PNG base64; Linux builds) |
