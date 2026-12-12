@@ -45,6 +45,7 @@
   "notice.update_available": "Update {0} is available — click to install",
   "notice.video_open_failed": "Could not open video: format is not supported by the player",
   "notice.out_before_in": "out must be later than in",
+  "notice.in_out_required": "Set in/out points first",
   "notice.render_errors": "Render errors: {0}",
   "notice.project_exported": "Project exported to {0}",
   "notice.project_saved": "Project saved to {0}",

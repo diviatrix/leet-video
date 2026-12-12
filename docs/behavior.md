@@ -487,7 +487,8 @@ with overlays and texts.
 ### Clips and export
 
 - A clip is created with the ✂ button from the In→Out range (keys `I`/`O`), or
-  from a marker (±N seconds around it). In/Out are clip boundaries, not a crop.
+  from a marker (±N seconds around it). Without In/Out set the ✂ button does
+  nothing and asks for the points first. In/Out are clip boundaries, not a crop.
   Crop is set with the frame over the preview (in source pixels) or numeric
   fields in the queue.
 - Every clip has **audio edits** (the audio row of the queue): volume

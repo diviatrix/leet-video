@@ -584,8 +584,12 @@ export default function App() {
   );
   const addClip = useCallback(() => {
     const clips = projectRef.current?.clips?.clips ?? [];
-    const inT = inPoint ?? Math.max(0, currentTime - 5);
-    const outT = outPoint ?? Math.min(duration, currentTime + 5);
+    if (inPoint === null || outPoint === null) {
+      setNotice(t("notice.in_out_required"));
+      return;
+    }
+    const inT = inPoint;
+    const outT = outPoint;
     if (outT <= inT) {
       setNotice(t("notice.out_before_in"));
       return;

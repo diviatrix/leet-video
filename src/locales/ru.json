@@ -45,6 +45,7 @@
   "notice.update_available": "Доступно обновление {0} — нажмите для установки",
   "notice.video_open_failed": "Не удалось открыть видео: формат не поддерживается плеером",
   "notice.out_before_in": "out должен быть позже in",
+  "notice.in_out_required": "Сначала задайте точки in/out",
   "notice.render_errors": "Ошибки рендера: {0}",
   "notice.project_exported": "Проект экспортирован в {0}",
   "notice.project_saved": "Проект сохранён в {0}",
