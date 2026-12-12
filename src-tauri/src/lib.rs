@@ -162,6 +162,7 @@ pub fn run() {
                 commands::render::render_clips,
                 commands::render::render_full_video,
                 commands::project::export_project,
+                commands::project::project_save,
                 commands::project::import_project,
                 commands::library::library_list,
                 commands::library::library_import,

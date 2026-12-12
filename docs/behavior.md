@@ -149,6 +149,13 @@ Microphone activity (audio level) is written into the same timeline file
 
 ## Editor
 
+### Project menu
+
+The top-left **Menu** button groups project actions: open a video, open project
+data, import a project archive,**Save project** (writes `<stem>-project.tar.gz`
+ next to the video, overwriting the previous save), **Save project as…** (savedialog, same archive) and clear the editor. Project data itself autosaves into
+the `<stem>/` folder on every change.
+
 ### Settings
 
 Settings is a modal window with tabs: **General** (obs-websocket, window,

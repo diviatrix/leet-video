@@ -78,6 +78,8 @@ export const api = {
     invoke<RenderReport>("render_full_video", { videoPath, watermark: watermark ?? null }),
   exportProject: (projectDir: string, videoPath: string) =>
     invoke<string | null>("export_project", { projectDir, videoPath }),
+  projectSave: (projectDir: string, videoPath: string) =>
+    invoke<string>("project_save", { projectDir, videoPath }),
   importProject: () => invoke<string | null>("import_project"),
   cancelRender: () => invoke<void>("cancel_render"),
   getStartupPath: () => invoke<string | null>("get_startup_path"),

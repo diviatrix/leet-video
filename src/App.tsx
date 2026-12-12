@@ -2,6 +2,7 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "rea
 import { api, convertFileSrc } from "./api";
 import { useTauriEvent } from "./useTauriEvent";
 import SidebarTabs from "./SidebarTabs";
+import Menu from "./ui/Menu";
 import Timeline from "./Timeline";
 import TranscriptPanel from "./TranscriptPanel";
 import HighlightsPanel from "./HighlightsPanel";
@@ -687,6 +688,16 @@ export default function App() {
       setNotice(String(e));
     }
   }, [t]);
+  const saveProject = useCallback(async () => {
+    const p = projectRef.current;
+    if (!p?.video_path) return;
+    try {
+      const path = await api.projectSave(p.project_dir, p.video_path);
+      setNotice(t("notice.project_saved", path));
+    } catch (e) {
+      setNotice(String(e));
+    }
+  }, [t]);
   const primaryTrackId = project?.tracks.tracks[0]?.id ?? null;
   const videoAudioStatus = primaryTrackId ? (trackStatuses[primaryTrackId] ?? null) : null;
   const analyzeVideoAudio = useCallback(() => {
@@ -802,22 +813,41 @@ export default function App() {
   return (
     <div className={tracking ? "app tracking" : "app"}>
       <header className="topbar">
-        <button onClick={openVideo}>{t("app.open_video")}</button>
-        <button onClick={() => void api.pickFile("json").then((p) => { if (p) void openProject(p); })}>
-          {t("app.open_data")}
-        </button>
-        <button
-          onClick={() =>
-            void api.importProject().then((p) => {
-              if (p) void openProject(p);
-            })
-          }
-        >
-          {t("app.import_project")}
-        </button>
-        <button onClick={clearAll} title={t("app.clear_tip")} disabled={!project && !videoSrc}>
-          {t("app.clear")}
-        </button>
+        <Menu
+          label={t("app.menu")}
+          items={[
+            { label: t("app.open_video"), onClick: openVideo },
+            {
+              label: t("app.open_data"),
+              onClick: () =>
+                void api.pickFile("json").then((p) => {
+                  if (p) void openProject(p);
+                }),
+            },
+            {
+              label: t("app.import_project"),
+              onClick: () =>
+                void api.importProject().then((p) => {
+                  if (p) void openProject(p);
+                }),
+            },
+            {
+              label: t("app.save_project"),
+              onClick: () => void saveProject(),
+              disabled: !project?.video_path,
+            },
+            {
+              label: t("app.save_project_as"),
+              onClick: () => void exportProjectArchive(),
+              disabled: !project?.video_path,
+            },
+            {
+              label: t("app.clear"),
+              onClick: clearAll,
+              disabled: !project && !videoSrc,
+            },
+          ]}
+        />
         <button
           onClick={() => {
             setSettingsTab(undefined);

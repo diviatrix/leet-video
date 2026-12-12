@@ -160,6 +160,23 @@ pub async fn export_project(
         return Ok(None);
     };
     let dest = file.path().to_path_buf();
+    write_project_archive(&dir, &video, &dest)?;
+    Ok(Some(dest.to_string_lossy().into_owned()))
+}
+
+#[tauri::command]
+pub fn project_save(project_dir: String, video_path: String) -> Result<String, AppError> {
+    let dir = PathBuf::from(&project_dir);
+    let video = PathBuf::from(&video_path);
+    let dest = video
+        .parent()
+        .ok_or_else(|| AppError::from("video has no parent folder"))?
+        .join(project_archive_name(&video));
+    write_project_archive(&dir, &video, &dest)?;
+    Ok(dest.to_string_lossy().into_owned())
+}
+
+fn write_project_archive(dir: &Path, video: &Path, dest: &Path) -> Result<(), AppError> {
     let video_name = video
         .file_name()
         .map(|s| s.to_string_lossy().into_owned())
@@ -169,20 +186,20 @@ pub async fn export_project(
         .map(|s| s.to_string_lossy().into_owned())
         .unwrap_or_default();
     let mut builder = tar::Builder::new(flate2::write::GzEncoder::new(
-        std::fs::File::create(&dest).map_err(err)?,
+        std::fs::File::create(dest).map_err(err)?,
         flate2::Compression::fast(),
     ));
     builder
-        .append_path_with_name(&video, &video_name)
+        .append_path_with_name(video, &video_name)
         .map_err(err)?;
     let mut archived: Vec<String> = vec![video_name.clone()];
-    let tracks = st_core::load_tracks(&dir).ok().flatten();
+    let tracks = st_core::load_tracks(dir).ok().flatten();
     if let Some(tracks) = &tracks {
         for track in tracks.tracks.iter().skip(1) {
             if track.file.trim().is_empty() {
                 continue;
             }
-            let media = track_media(&dir, &track.file);
+            let media = track_media(dir, &track.file);
             if !media.exists() {
                 continue;
             }
@@ -211,7 +228,7 @@ pub async fn export_project(
                 .map_err(err)?;
         }
     }
-    let assets = st_core::assets_dir(&dir);
+    let assets = st_core::assets_dir(dir);
     if assets.is_dir() {
         for entry in std::fs::read_dir(&assets).map_err(err)? {
             let entry = entry.map_err(err)?;
@@ -246,7 +263,7 @@ pub async fn export_project(
             .map_err(err)?;
     }
     builder.into_inner().map_err(err)?.finish().map_err(err)?;
-    Ok(Some(dest.to_string_lossy().into_owned()))
+    Ok(())
 }
 
 fn extract_project(archive: &Path, target: &Path) -> Result<String, AppError> {
