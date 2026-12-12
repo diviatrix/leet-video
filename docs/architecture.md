@@ -29,7 +29,7 @@ leet-video/
     st-export/   # ffmpeg argument building, render queue, progress
     st-audio/    # microphone capture: device list, per-second level peaks
     st-dynamic/  # Video Dynamic: keyframe matrices, visual dynamics, .vdyn cache
-  src-tauri/     # Tauri app: tray, background tracker, commands for the UI
+  src-tauri/     # Tauri app: tray, background tracker, commands for the UI, embedded MCP server (docs/mcp.md)
   src/           # frontend (React + TS): player, timeline, queues, settings
   src/ui/kit.tsx # the UI design system: every reusable element of the interface
   docs/          # this documentation

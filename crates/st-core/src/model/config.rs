@@ -576,6 +576,31 @@ pub struct HotkeysConfig {
     pub both: String,
 }
 
+fn default_mcp_enabled() -> bool {
+    true
+}
+
+fn default_mcp_port() -> u16 {
+    3210
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct McpConfig {
+    #[serde(default = "default_mcp_enabled")]
+    pub enabled: bool,
+    #[serde(default = "default_mcp_port")]
+    pub port: u16,
+}
+
+impl Default for McpConfig {
+    fn default() -> Self {
+        Self {
+            enabled: default_mcp_enabled(),
+            port: default_mcp_port(),
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Config {
     pub version: u32,
@@ -608,6 +633,8 @@ pub struct Config {
     pub update: UpdateConfig,
     #[serde(default)]
     pub hotkeys: HotkeysConfig,
+    #[serde(default)]
+    pub mcp: McpConfig,
 }
 
 impl Default for Config {
@@ -630,6 +657,7 @@ impl Default for Config {
             data: DataConfig::default(),
             update: UpdateConfig::default(),
             hotkeys: HotkeysConfig::default(),
+            mcp: McpConfig::default(),
         }
     }
 }

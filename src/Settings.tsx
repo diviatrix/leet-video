@@ -10,7 +10,7 @@ import Tabs from "./Tabs";
 import Modal from "./ui/Modal";
 import ObsFields from "./ui/ObsFields";
 import ChatFields from "./ui/ChatFields";
-import { Button, Col, Field, HotkeyButton, IconButton, Label, Notice, Row, Section, Select, TextInput } from "./ui/kit";
+import { Button, Col, Field, HotkeyButton, IconButton, Label, Notice, Row, Section, Select, Switch, TextInput } from "./ui/kit";
 import DepsPanel from "./DepsPanel";
 import HelpPanel from "./HelpPanel";
 import type { TFn } from "./i18n";
@@ -423,6 +423,25 @@ export default function Settings({
                   <span className="dim">{aiHint}</span>
                 </Row>
               )}
+            </Col>
+          </Section>
+          <Section title={t("settings.mcp_section")}>
+            <Col>
+              <Switch
+                checked={draft.mcp.enabled}
+                onChange={(v) => setDraft({ ...draft, mcp: { ...draft.mcp, enabled: v } })}
+                label={t("settings.mcp_enabled")}
+              />
+              <Field>
+                <Label>{t("settings.mcp_port")}</Label>
+                <TextInput min={1} max={65535} value={draft.mcp.port} onChange={(e) =>
+                    setDraft({ ...draft, mcp: { ...draft.mcp, port: Math.min(65535, Math.max(1, Number(e.target.value) || 3210)) } })
+                  }  type="number"/>
+              </Field>
+              <Field>
+                <Label>{t("settings.mcp_endpoint")}</Label>
+                <span>{`http://127.0.0.1:${draft.mcp.port}/mcp`}</span>
+              </Field>
             </Col>
           </Section>
           </>

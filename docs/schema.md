@@ -163,6 +163,8 @@ Windows — `%APPDATA%\leet-video\config.json`.
 | `timeline.color_dyn` | string | Video Dynamic heatmap color (default `#a78bfa`) |
 | `hotkeys` | object | global action hotkeys (added as a compatible field): `chat_overlay` (show/hide the chat overlay window; works when the overlay is enabled and configured), `stream` (start/stop stream), `record` (start/stop recording), `both` (start/stop both). Values are combos like `Ctrl+Alt+1` (same syntax as flag hotkeys); empty — unbound. Actions fire from the tracker hotkey loop while OBS is connected |
 | `update.channel` | string | update channel: `release` (default) — stable releases only; `beta` — also pre-releases |
+| `mcp.enabled` | bool | embedded MCP server on localhost (default `true`) |
+| `mcp.port` | number | MCP server port (default `3210`); endpoint: `http://127.0.0.1:<port>/mcp`; changes apply on next app start |
 
 ### Flag
 

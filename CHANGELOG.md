@@ -30,6 +30,11 @@ release message (`scripts/release-notes.sh`).
   clamped percentages (#74)
 - Tray icon states: idle, OBS connected (static), recording/streaming (spin)
   from the new `assets/icon.png` set (#79)
+- MCP: embedded Model Context Protocol server on localhost (`mcp` config block,
+  Settings → Integration) exposes the full key surface - project, timeline,
+  tracks, items, markers, clips, dynamics, highlights, transcription, render,
+  config, status - plus `window_snapshot` and `timeline_snapshot` PNG tools for
+  visual verification; see `docs/mcp.md` (#88)
 
 ## 0.4.7 - 2026-12-11
 

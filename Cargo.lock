@@ -2662,6 +2662,8 @@ checksum = "7a79a3332a6609480d7d0c9eab957bca6b455b91bb84e66d19f5ff66294b85b8"
 name = "leet-video"
 version = "0.4.8"
 dependencies = [
+ "base64 0.22.1",
+ "cairo-rs",
  "chrono",
  "flate2",
  "image",
@@ -2687,6 +2689,7 @@ dependencies = [
  "thiserror 2.0.21",
  "tokio",
  "uuid",
+ "webkit2gtk",
 ]
 
 [[package]]

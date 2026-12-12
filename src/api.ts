@@ -137,6 +137,7 @@ export const api = {
   updateSetChannel: (channel: UpdateChannel) =>
     invoke<void>("update_set_channel", { channel }),
   updateInstall: (version: string) => invoke<void>("update_install", { version }),
+  mcpTimelineSnapshot: (data: string) => invoke<void>("mcp_timeline_snapshot", { data }),
 };
 export { convertFileSrc };
 export type { RenderProgress };

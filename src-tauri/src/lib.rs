@@ -1,6 +1,7 @@
 mod commands;
 mod downloader;
 mod error;
+mod mcp;
 mod tracker;
 mod updater;
 pub use error::{err, AppError};
@@ -104,6 +105,14 @@ pub fn run() {
                     })
                     .build(app)?;
                 app.manage(tray);
+                let mcp_cfg = {
+                    let state = app.state::<AppState>();
+                    let cfg = state.config.lock().unwrap().mcp.clone();
+                    cfg
+                };
+                if mcp_cfg.enabled {
+                    mcp::spawn(app.handle().clone(), mcp_cfg.port);
+                }
                 Ok(())
             })
             .on_window_event(|window, event| match event {
@@ -125,6 +134,7 @@ pub fn run() {
                 _ => {}
             })
             .invoke_handler(tauri::generate_handler![
+                mcp::mcp_timeline_snapshot,
                 commands::config::get_config,
                 commands::config::save_config,
                 commands::config::export_profile,

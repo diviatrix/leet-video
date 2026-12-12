@@ -151,6 +151,11 @@ export interface DataConfig {
   same_as_records: boolean;
 }
 
+export interface McpConfig {
+  enabled: boolean;
+  port: number;
+}
+
 export interface Config {
   version: number;
   obs: ObsConfig;
@@ -169,6 +174,7 @@ export interface Config {
   data: DataConfig;
   update: { channel: UpdateChannel };
   hotkeys: HotkeysConfig;
+  mcp: McpConfig;
 }
 export interface TranscriptSegment {
   start: number;

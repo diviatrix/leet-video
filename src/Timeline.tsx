@@ -1,4 +1,7 @@
 import { useEffect, useRef } from "react";
+import { api } from "./api";
+import { reportError } from "./errors";
+import { useTauriEvent } from "./useTauriEvent";
 import type { TFn } from "./i18n";
 import type {
   ApmSample,
@@ -251,6 +254,13 @@ export default function Timeline(props: Props) {
     }
   };
   drawRef.current = draw;
+
+  useTauriEvent("mcp://timeline-snapshot", () => {
+    const canvas = canvasRef.current;
+    void api
+      .mcpTimelineSnapshot(canvas ? canvas.toDataURL("image/png") : "")
+      .catch(reportError);
+  });
 
   useEffect(() => {
     document.documentElement.style.setProperty("--timeline-h", `${props.height}px`);
