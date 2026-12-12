@@ -35,7 +35,7 @@ fn open_chat_window(app: &AppHandle, cfg: &st_core::ChatConfig) -> Result<(), Ap
     let win = tauri::webview::WebviewWindowBuilder::new(
         app,
         "chat",
-        tauri::WebviewUrl::App("chat.html".into()),
+        tauri::WebviewUrl::App("/chat.html".into()),
     )
     .title("LeetVideo Chat")
     .inner_size(w, h)
@@ -47,6 +47,8 @@ fn open_chat_window(app: &AppHandle, cfg: &st_core::ChatConfig) -> Result<(), Ap
     .skip_taskbar(true)
     .build()
     .map_err(err)?;
+    let _ = win.show();
+    let _ = win.set_focus();
     apply(&win)
 }
 
