@@ -543,7 +543,7 @@ async fn handle_obs_event(
             Session::None
         }
         ObsEvent::StreamStarted => {
-            if let Err(e) = crate::chat_stream_started(app) {
+            if let Err(e) = crate::commands::chat::chat_stream_started(app) {
                 notice(app, "chat_start_failed", &[&e]);
             }
             match current {
@@ -555,7 +555,7 @@ async fn handle_obs_event(
             }
         }
         ObsEvent::StreamStopped => {
-            crate::chat_stream_stopped(app);
+            crate::commands::chat::chat_stream_stopped(app);
             if matches!(current, Session::Stream { .. }) {
                 update_status(app, |s| {
                     s.streaming = false;
