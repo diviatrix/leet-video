@@ -1,4 +1,4 @@
-import { reportError } from "./errors";
+import { expectArray, reportError } from "./errors";
 import { useEffect, useState } from "react";
 import { Button, Notice, Row, Section } from "./ui/kit";
 import { useTauriEvent } from "./useTauriEvent";
@@ -17,7 +17,7 @@ export default function SttModels({ t }: Props) {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    api.sttModels().then(setModels).catch((err) => {
+    api.sttModels().then((v) => setModels(expectArray(v))).catch((err) => {
       reportError(err);
       setModels([]);
     });
@@ -62,7 +62,7 @@ export default function SttModels({ t }: Props) {
     api
       .sttDelete(id)
       .then(() => api.sttModels())
-      .then(setModels)
+      .then((v) => setModels(expectArray(v)))
       .catch((e) => {
         reportError(e);
         setError(String(e));

@@ -1,4 +1,4 @@
-import { reportError } from "./errors";
+import { expectArray, reportError } from "./errors";
 import { useEffect, useState } from "react";
 import { Button, Col, Field, Label, Row, Section, Select, TextInput } from "./ui/kit";
 import { api } from "./api";
@@ -33,7 +33,7 @@ export default function SttSettings({
   const [models, setModels] = useState<SttModelStatus[]>([]);
 
   useEffect(() => {
-    api.sttModels().then(setModels).catch((err) => {
+    api.sttModels().then((v) => setModels(expectArray(v))).catch((err) => {
       reportError(err);
       setModels([]);
     });

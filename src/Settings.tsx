@@ -1,4 +1,4 @@
-import { reportError } from "./errors";
+import { expectArray, reportError } from "./errors";
 import { useEffect, useState } from "react";
 import { api } from "./api";
 import ModelPicker from "./ModelPicker";
@@ -115,8 +115,9 @@ export default function Settings({
     api
       .aiModels(draft.ai)
       .then((models) => {
-        setAiModels(models);
-        setAiHint(t("settings.ai_models_loaded", String(models.length)));
+        const list = expectArray<AiModel>(models);
+        setAiModels(list);
+        setAiHint(t("settings.ai_models_loaded", String(list.length)));
       })
       .catch((e) => {
       reportError(e);

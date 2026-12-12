@@ -1,4 +1,4 @@
-import { reportError } from "./errors";
+import { expectArray, reportError } from "./errors";
 import { useEffect, useState } from "react";
 import { Button, Col, Field, Label, Row, Section, Select, TextInput } from "./ui/kit";
 import { useTauriEvent } from "./useTauriEvent";
@@ -17,7 +17,7 @@ export default function MicSettings({ t, mic, onChange }: Props) {
   const refresh = () => {
     void api
       .audioDevices()
-      .then(setDevices)
+      .then((v) => setDevices(expectArray(v)))
       .catch((err) => {
       reportError(err);
       setDevices([]);

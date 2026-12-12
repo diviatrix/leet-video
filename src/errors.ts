@@ -14,6 +14,11 @@ export const reportError = (err: unknown): void => {
   handlers.forEach((fn) => fn(message));
 };
 
+export function expectArray<T>(v: unknown): T[] {
+  if (Array.isArray(v)) return v as T[];
+  throw new Error(`expected a list from the backend, got ${v === null ? "null" : typeof v}`);
+}
+
 export const installErrorHandlers = (): void => {
   window.addEventListener("error", (e) => reportError(e.error ?? e.message));
   window.addEventListener("unhandledrejection", (e) => reportError(e.reason));

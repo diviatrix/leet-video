@@ -1,4 +1,4 @@
-import { reportError } from "./errors";
+import { expectArray, reportError } from "./errors";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Button, EmptyState, IconButton, ItemRow, Panel, PanelBody, PanelHead } from "./ui/kit";
 import { api } from "./api";
@@ -44,7 +44,7 @@ export default function LibraryPanel({ t, projectDir, onNotice }: Props) {
     }
     api
       .libraryList(projectDir)
-      .then(setAssets)
+      .then((v) => setAssets(expectArray(v)))
       .catch((err) => {
       reportError(err);
       setAssets([]);
@@ -67,7 +67,7 @@ export default function LibraryPanel({ t, projectDir, onNotice }: Props) {
     if (!projectDir) return;
     void api
       .libraryDelete(projectDir, name)
-      .then(setAssets)
+      .then((v) => setAssets(expectArray(v)))
       .catch((e) => onNotice(String(e)));
   };
   return (

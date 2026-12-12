@@ -1,4 +1,4 @@
-import { reportError } from "./errors";
+import { expectArray, reportError } from "./errors";
 import { useEffect, useRef, useState } from "react";
 import { Button, Field, Notice, Row, Select, TextInput } from "./ui/kit";
 import { useTauriEvent } from "./useTauriEvent";
@@ -81,7 +81,7 @@ export default function TranscriptPanel({
   }, [timelinePath]);
 
   useEffect(() => {
-    api.sttModels().then(setModels).catch((err) => {
+    api.sttModels().then((v) => setModels(expectArray(v))).catch((err) => {
       reportError(err);
       setModels([]);
     });
