@@ -924,28 +924,38 @@ fn track_layers(
     }
     (audio, video, items)
 }
-async fn render_clips_inner(
-    app: AppHandle,
+struct RenderContext {
+    input: PathBuf,
+    stem: String,
+    settings: st_core::ExportConfig,
+    subtitles: Vec<st_core::TranscriptSegment>,
+    audio_layers: Vec<PathBuf>,
+    video_layers: Vec<st_export::VideoLayer>,
+    items: Vec<st_core::TrackItem>,
+    events: Vec<f64>,
+    out_dir: PathBuf,
+}
+
+async fn prepare_render(
+    app: &AppHandle,
     state: &AppState,
-    video_path: String,
-    clips: Vec<Clip>,
-    watermark: Option<WatermarkArg>,
-) -> Result<RenderReportDto, String> {
-    let input = PathBuf::from(&video_path);
+    video_path: &str,
+) -> Result<RenderContext, String> {
+    let input = PathBuf::from(video_path);
     if !input.exists() {
         return Err(format!("video file not found: {video_path}"));
     }
     let settings = state.config.lock().unwrap().export.clone();
     let stem = video_stem(&input);
+    let project_dir = st_core::project_dir(&input);
     let subtitles = if settings.subtitles.enabled {
-        st_core::load_transcript(&st_core::transcript_path(&st_core::project_dir(&input)))
+        st_core::load_transcript(&st_core::transcript_path(&project_dir))
             .map_err(err)?
             .map(|file| file.segments)
             .unwrap_or_default()
     } else {
         Vec::new()
     };
-    let project_dir = st_core::project_dir(&input);
     let (audio_layers, video_layers, items) = track_layers(&project_dir);
     let events: Vec<f64> = st_core::load_timeline(&st_core::timeline_path(&project_dir))
         .map_err(err)?
@@ -960,25 +970,25 @@ async fn render_clips_inner(
         PathBuf::from(&settings.dir)
     };
     std::fs::create_dir_all(&out_dir).map_err(err)?;
-    ensure_ffmpeg(&app).await?;
-    let mut taken = HashSet::new();
-    let mut jobs = Vec::new();
-    for clip in clips.iter().filter(|c| c.enabled) {
-        let name = clip_output_name(&stem, clip, settings.container);
-        let output = unique_output_path(&out_dir, &name, &mut taken);
-        jobs.push(RenderJob {
-            input: input.clone(),
-            output,
-            clip: clip.clone(),
-            settings: settings.clone(),
-            subtitles: subtitles.clone(),
-            audio_layers: audio_layers.clone(),
-            video_layers: video_layers.clone(),
-            watermark: watermark.clone().map(Into::into),
-            items: items.clone(),
-            events: events.clone(),
-        });
-    }
+    ensure_ffmpeg(app).await?;
+    Ok(RenderContext {
+        input,
+        stem,
+        settings,
+        subtitles,
+        audio_layers,
+        video_layers,
+        items,
+        events,
+        out_dir,
+    })
+}
+
+async fn run_render(
+    app: &AppHandle,
+    state: &AppState,
+    jobs: Vec<st_export::RenderJob>,
+) -> Result<RenderReportDto, String> {
     if jobs.is_empty() {
         return Ok(RenderReportDto {
             outputs: Vec::new(),
@@ -1015,6 +1025,35 @@ async fn render_clips_inner(
         cancelled: report.cancelled,
     })
 }
+
+async fn render_clips_inner(
+    app: AppHandle,
+    state: &AppState,
+    video_path: String,
+    clips: Vec<Clip>,
+    watermark: Option<WatermarkArg>,
+) -> Result<RenderReportDto, String> {
+    let ctx = prepare_render(&app, state, &video_path).await?;
+    let mut taken = HashSet::new();
+    let mut jobs = Vec::new();
+    for clip in clips.iter().filter(|c| c.enabled) {
+        let name = clip_output_name(&ctx.stem, clip, ctx.settings.container);
+        let output = unique_output_path(&ctx.out_dir, &name, &mut taken);
+        jobs.push(RenderJob {
+            input: ctx.input.clone(),
+            output,
+            clip: clip.clone(),
+            settings: ctx.settings.clone(),
+            subtitles: ctx.subtitles.clone(),
+            audio_layers: ctx.audio_layers.clone(),
+            video_layers: ctx.video_layers.clone(),
+            watermark: watermark.clone().map(Into::into),
+            items: ctx.items.clone(),
+            events: ctx.events.clone(),
+        });
+    }
+    run_render(&app, state, jobs).await
+}
 #[tauri::command]
 async fn render_full_video(
     app: AppHandle,
@@ -1040,83 +1079,27 @@ async fn render_full_video_inner(
     video_path: String,
     watermark: Option<WatermarkArg>,
 ) -> Result<RenderReportDto, String> {
-    let input = PathBuf::from(&video_path);
-    if !input.exists() {
-        return Err(format!("video file not found: {video_path}"));
-    }
-    let settings = state.config.lock().unwrap().export.clone();
-    let stem = video_stem(&input);
-    let out_dir = if settings.dir.trim().is_empty() {
-        input
-            .parent()
-            .unwrap_or_else(|| Path::new("."))
-            .join("clips")
-    } else {
-        PathBuf::from(&settings.dir)
-    };
-    std::fs::create_dir_all(&out_dir).map_err(err)?;
-    ensure_ffmpeg(&app).await?;
-    let duration = st_export::probe_duration_secs(&input)
+    let ctx = prepare_render(&app, state, &video_path).await?;
+    let duration = st_export::probe_duration_secs(&ctx.input)
         .await
         .ok_or_else(|| "cannot detect the video duration".to_string())?;
     let clip = Clip::new("full", 0.0, duration);
-    let subtitles = if settings.subtitles.enabled {
-        st_core::load_transcript(&st_core::transcript_path(&st_core::project_dir(&input)))
-            .map_err(err)?
-            .map(|file| file.segments)
-            .unwrap_or_default()
-    } else {
-        Vec::new()
-    };
-    let (audio_layers, video_layers, items) = track_layers(&st_core::project_dir(&input));
-    let events: Vec<f64> =
-        st_core::load_timeline(&st_core::timeline_path(&st_core::project_dir(&input)))
-            .map_err(err)?
-            .map(|t| t.markers.into_iter().map(|m| m.t).collect())
-            .unwrap_or_default();
     let mut taken = HashSet::new();
-    let name = clip_output_name(&stem, &clip, settings.container);
-    let output = unique_output_path(&out_dir, &name, &mut taken);
+    let name = clip_output_name(&ctx.stem, &clip, ctx.settings.container);
+    let output = unique_output_path(&ctx.out_dir, &name, &mut taken);
     let jobs = vec![RenderJob {
-        input,
+        input: ctx.input,
         output,
         clip,
-        settings,
-        subtitles,
-        audio_layers,
-        video_layers,
+        settings: ctx.settings,
+        subtitles: ctx.subtitles,
+        audio_layers: ctx.audio_layers,
+        video_layers: ctx.video_layers,
         watermark: watermark.map(Into::into),
-        items,
-        events,
+        items: ctx.items,
+        events: ctx.events,
     }];
-    let cancel = state.render_cancel.clone();
-    let progress = {
-        let app = app.clone();
-        move |p: RenderProgress| {
-            let _ = app.emit(
-                "render-progress",
-                RenderProgressDto {
-                    clip_index: p.clip_index,
-                    clip_count: p.clip_count,
-                    clip_name: p.clip_name.clone(),
-                    seconds_done: p.seconds_done,
-                    duration: p.duration,
-                },
-            );
-        }
-    };
-    let report = render_queue(jobs, cancel, &progress)
-        .await
-        .map_err(|e| e.to_string())?;
-    Ok(RenderReportDto {
-        outputs: report
-            .outputs
-            .iter()
-            .map(|p| p.to_string_lossy().into_owned())
-            .collect(),
-        errors: report.errors,
-        cancelled: report.cancelled,
-    })
+    run_render(&app, state, jobs).await
 }
 fn project_archive_name(video: &Path) -> String {
     format!("{}-project.tar.gz", video_stem(video))
