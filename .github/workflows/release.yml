@@ -26,7 +26,7 @@ jobs:
       - name: Prepare build environment (single Docker image and container)
         run: |
           set -euo pipefail
-          docker build -q -t leet-video-builder -f packaging/ci/Dockerfile packaging/ci
+          docker buildx build -q -t leet-video-builder -f packaging/ci/Dockerfile packaging/ci
           if ! docker container inspect leet-video-builder >/dev/null 2>&1 || \
              [ "$(docker container inspect -f '{{.Image}}' leet-video-builder)" != \
                "$(docker image inspect -f '{{.Id}}' leet-video-builder)" ]; then
