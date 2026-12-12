@@ -31,7 +31,8 @@ export default function FfmpegPrompt({ t, onDecline, onInstalled }: Props) {
       setDl(null);
     }
   };
-  const percent = dl && dl.total > 0 ? Math.round((dl.received / dl.total) * 100) : 0;
+  const percent =
+    dl && dl.total > 0 ? Math.min(100, Math.round((dl.received / dl.total) * 100)) : 0;
   return (
     <Modal title={t("prompt.ffmpeg_title")} onClose={onDecline}>
         <p>{t("prompt.ffmpeg_body")}</p>

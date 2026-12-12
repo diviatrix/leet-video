@@ -22,7 +22,9 @@ export default function SttModels({ t }: Props) {
     setProgress((p) => ({
       ...p,
       [payload.id]:
-        payload.total > 0 ? Math.round((payload.received / payload.total) * 100) : 0,
+        payload.total > 0
+          ? Math.min(100, Math.round((payload.received / payload.total) * 100))
+          : 0,
     }));
   });
 

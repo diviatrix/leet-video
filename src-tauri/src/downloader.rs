@@ -1,11 +1,19 @@
 use serde::Serialize;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 #[derive(Debug, Clone, Copy, Serialize)]
 pub struct DownloadProgress {
     pub received: u64,
     pub total: u64,
+}
+
+fn tmp_path(dest: &Path) -> PathBuf {
+    static SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let n = SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let mut name = dest.file_name().unwrap_or_default().to_os_string();
+    name.push(format!(".part.{}.{}", std::process::id(), n));
+    dest.with_file_name(name)
 }
 
 pub async fn download<F>(url: &str, dest: &Path, mut on_progress: F) -> Result<(), String>
@@ -29,6 +37,13 @@ async fn try_once<F>(url: &str, dest: &Path, on_progress: &mut F) -> Result<(), 
 where
     F: FnMut(DownloadProgress),
 {
+    if dest.is_file() {
+        on_progress(DownloadProgress {
+            received: 1,
+            total: 1,
+        });
+        return Ok(());
+    }
     let client = reqwest::Client::builder()
         .connect_timeout(Duration::from_secs(20))
         .build()
@@ -38,12 +53,17 @@ where
         return Err(format!("download failed: {}", resp.status()));
     }
     let total = resp.content_length().unwrap_or(0);
-    let tmp = dest.with_extension("part");
+    let tmp = tmp_path(dest);
     let mut file = std::fs::File::create(&tmp).map_err(|e| format!("{tmp:?}: {e}"))?;
     let mut received: u64 = 0;
     let mut last_emit = Instant::now();
     use std::io::Write as _;
-    while let Some(chunk) = resp.chunk().await.map_err(|e| e.to_string())? {
+    loop {
+        let chunk = tokio::time::timeout(Duration::from_secs(60), resp.chunk())
+            .await
+            .map_err(|_| format!("download stalled: {url}"))?
+            .map_err(|e| e.to_string())?;
+        let Some(chunk) = chunk else { break };
         file.write_all(&chunk)
             .map_err(|e| format!("{tmp:?}: {e}"))?;
         received += chunk.len() as u64;
@@ -53,7 +73,16 @@ where
         }
     }
     drop(file);
-    std::fs::rename(&tmp, dest).map_err(|e| format!("{dest:?}: {e}"))?;
+    match std::fs::rename(&tmp, dest) {
+        Ok(()) => {}
+        Err(e) => {
+            let lost = dest.is_file();
+            let _ = std::fs::remove_file(&tmp);
+            if !lost {
+                return Err(format!("{dest:?}: {e}"));
+            }
+        }
+    }
     on_progress(DownloadProgress { received, total });
     Ok(())
 }

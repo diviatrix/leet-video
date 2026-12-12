@@ -295,8 +295,8 @@ pub async fn stt_download(app: AppHandle, id: String) -> Result<String, AppError
     let model = st_stt::catalog::model_by_id(&id).ok_or_else(|| format!("unknown model: {id}"))?;
     let dir = st_core::models_dir().map_err(err)?;
     std::fs::create_dir_all(&dir).map_err(err)?;
-    let total_all: u64 = model.files.iter().map(|f| f.size_mb as u64).sum::<u64>() * 1_000_000;
-    let mut done_all: u64 = 0;
+    let estimate_all: u64 = model.files.iter().map(|f| f.size_mb as u64).sum::<u64>() * 1_000_000;
+    let mut done_real: u64 = 0;
     let mut last_dest = dir.clone();
     for f in model.files {
         let dest = st_stt::catalog::file_path(&dir, model, f);
@@ -304,27 +304,41 @@ pub async fn stt_download(app: AppHandle, id: String) -> Result<String, AppError
             std::fs::create_dir_all(parent).map_err(err)?;
         }
         if dest.is_file() {
-            done_all += f.size_mb as u64 * 1_000_000;
+            done_real += std::fs::metadata(&dest).map(|m| m.len()).unwrap_or(0);
             last_dest = dest;
             continue;
         }
         let emit_app = app.clone();
         let emit_id = id.clone();
-        let base = done_all;
+        let base = done_real;
+        let file_est = f.size_mb as u64 * 1_000_000;
         downloader::download(f.url, &dest, move |p| {
+            let file_total = if p.total > 0 {
+                p.total
+            } else {
+                file_est.max(p.received)
+            };
             let _ = emit_app.emit(
                 "stt-download",
                 SttDownloadProgress {
                     id: emit_id.clone(),
                     received: base + p.received,
-                    total: total_all,
+                    total: base + file_total,
                 },
             );
         })
         .await?;
-        done_all += f.size_mb as u64 * 1_000_000;
+        done_real += std::fs::metadata(&dest).map(|m| m.len()).unwrap_or(0);
         last_dest = dest;
     }
+    let _ = app.emit(
+        "stt-download",
+        SttDownloadProgress {
+            id,
+            received: done_real.max(estimate_all),
+            total: done_real.max(estimate_all),
+        },
+    );
     Ok(last_dest.to_string_lossy().into_owned())
 }
 
