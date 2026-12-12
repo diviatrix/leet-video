@@ -16,12 +16,6 @@ interface Props {
   onItemDelete: (trackId: string, itemId: string) => void;
 }
 
-const fileName = (path: string): string => {
-  const norm = path.replace(/\\/g, "/");
-  const base = norm.slice(norm.lastIndexOf("/") + 1);
-  return base.replace(/\.[^.]+$/, "") || base;
-};
-
 export default function TracksPanel({
   t,
   projectDir,
@@ -53,19 +47,11 @@ export default function TracksPanel({
 
   const addTrack = (kind: TrackKind) => {
     setError(null);
+    const label = kind === "audio" ? t("tracks.audio_track") : t("tracks.video_track");
+    const name = `${label} ${tracks.tracks.filter((x) => x.kind === kind).length + 1}`;
     void api
-      .pickFile(kind)
-      .then((path) => {
-        if (!path) return null;
-        return api.addTrack(projectDir, kind, path, fileName(path)).then((next) => {
-          onTracksChange(next);
-          const added = next.tracks[next.tracks.length - 1];
-          void api
-            .trackProcess(projectDir, added.id)
-            .then((status) => onStatusChange(added.id, status))
-            .catch((e) => setError(String(e)));
-        });
-      })
+      .addTrack(projectDir, kind, "", name)
+      .then(onTracksChange)
       .catch((e) => setError(String(e)));
   };
 

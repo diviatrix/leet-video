@@ -4,6 +4,7 @@ import { useTauriEvent } from "./useTauriEvent";
 import SidebarTabs from "./SidebarTabs";
 import Menu from "./ui/Menu";
 import OverlayPanel from "./OverlayPanel";
+import PreviewWatermark from "./PreviewWatermark";
 import Timeline from "./Timeline";
 import TranscriptPanel from "./TranscriptPanel";
 import HighlightsPanel from "./HighlightsPanel";
@@ -947,6 +948,22 @@ export default function App() {
             )}
           </button>
           <div className="preview-overlay">
+            {config?.export.watermark.enabled && config.export.watermark.image ? (
+              <PreviewWatermark
+                wm={config.export.watermark}
+                onChange={(patch) => {
+                  const next = {
+                    ...config,
+                    export: {
+                      ...config.export,
+                      watermark: { ...config.export.watermark, ...patch },
+                    },
+                  };
+                  setConfig(next);
+                  void api.saveConfig(next).catch(() => {});
+                }}
+              />
+            ) : null}
             {previewItems.map((item) =>
               item.kind === "text" ? (
                 <div
@@ -1111,6 +1128,7 @@ export default function App() {
             </select>
           </div>
           <Timeline
+            t={t}
             height={timelineHeight}
             duration={duration}
             currentTime={currentTime}
@@ -1179,6 +1197,44 @@ export default function App() {
               } else {
                 addOverlayItem(trackId, "image", `assets/${name}`, "", at);
               }
+              seek(at);
+            }}
+            onFilesDrop={(paths, trackId, at) => {
+              const p = projectRef.current;
+              if (!p) return;
+              let chain = Promise.resolve<string | null>(null);
+              for (const src of paths) {
+                chain = chain
+                  .then(() => api.libraryImport(p.project_dir, src))
+                  .then((list) => {
+                    const item = list && list.length > 0 ? list[list.length - 1] : null;
+                    if (!item) return null;
+                    const track = p.tracks.tracks.find((tr) => tr.id === trackId);
+                    if (item.kind === "image" && track?.kind === "video") {
+                      addOverlayItem(trackId, "image", `assets/${item.name}`, "", at);
+                    } else if (item.kind === "audio" && track?.kind === "audio") {
+                      void assetAudioDuration(p.project_dir, item.name).then((dur) =>
+                        addOverlayItem(trackId, "audio", `assets/${item.name}`, "", at, at + dur),
+                      );
+                    }
+                    return item.name;
+                  });
+              }
+              chain.catch((e) => setNotice(String(e)));
+              seek(at);
+            }}
+            onTrackReorder={(from, to) => {
+              const p = projectRef.current;
+              if (!p) return;
+              const list = [...p.tracks.tracks];
+              if (from <= 0 || to <= 0 || from >= list.length || to >= list.length) return;
+              const [moved] = list.splice(from, 1);
+              list.splice(to, 0, moved);
+              const next = { ...p.tracks, tracks: list };
+              void api
+                .saveTracks(p.project_dir, next)
+                .then(() => setProject((cur) => (cur ? { ...cur, tracks: next } : cur)))
+                .catch((e) => setNotice(String(e)));
             }}
             onAddTextItem={(trackId, at) =>
               addOverlayItem(trackId, "text", "", t("overlay.default_text"), at)

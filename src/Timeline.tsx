@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import type { TFn } from "./i18n";
 import type {
   ApmSample,
   Clip,
@@ -27,6 +28,7 @@ import {
 } from "./timeline/heat";
 import { drawTimeline } from "./timeline/draw";
 import { drawOverview, overviewTimeToT } from "./timeline/overview";
+import { useFileDrop } from "./useFileDrop";
 import {
   hitClip,
   hitEdge,
@@ -39,6 +41,7 @@ import {
 } from "./timeline/interaction";
 
 interface Props {
+  t: TFn;
   height: number;
   duration: number;
   currentTime: number;
@@ -79,6 +82,8 @@ interface Props {
   selectedItemId: string | null;
   onSelectItem: (trackId: string, itemId: string | null) => void;
   onAssetDrop: (trackId: string, kind: "image" | "audio", name: string, t: number) => void;
+  onFilesDrop: (paths: string[], trackId: string, at: number) => void;
+  onTrackReorder: (fromIndex: number, toIndex: number) => void;
   onAddTextItem: (trackId: string, t: number) => void;
 }
 
@@ -512,6 +517,16 @@ export default function Timeline(props: Props) {
       e.dataTransfer.dropEffect = "copy";
     }
   };
+  const trackForDrop = (y: number, kind: "image" | "audio") => {
+    const p = propsRef.current;
+    const wrap = wrapRef.current!;
+    const want = kind === "audio" ? "audio" : "video";
+    const lane = laneIndexAt(y, wrap.clientHeight, rootUnit(), p.tracks.length);
+    if (lane >= 0 && lane < p.tracks.length) {
+      return p.tracks[lane].kind === want ? p.tracks[lane] : null;
+    }
+    return p.tracks.find((tr) => tr.kind === want) ?? null;
+  };
   const onDrop = (e: React.DragEvent) => {
     const raw = e.dataTransfer.getData("application/x-leet-asset");
     if (!raw) return;
@@ -527,25 +542,82 @@ export default function Timeline(props: Props) {
     const x = e.clientX - e.currentTarget.getBoundingClientRect().left;
     const y = e.clientY - e.currentTarget.getBoundingClientRect().top;
     const t = Math.min(Math.max(0, xToTime(x, p.viewStart, p.pxPerSec)), p.duration);
-    const lane = laneIndexAt(y, e.currentTarget.clientHeight, rootUnit(), p.tracks.length);
-    if (lane < 0 || lane >= p.tracks.length) return;
-    const track = p.tracks[lane];
-    if (track.kind !== (payload.kind === "audio" ? "audio" : "video")) return;
+    const track = trackForDrop(y, payload.kind);
+    if (!track) return;
     p.onAssetDrop(track.id, payload.kind, payload.name, t);
   };
+  useFileDrop(wrapRef, (paths, cx, cy) => {
+    const p = propsRef.current;
+    const wrap = wrapRef.current;
+    if (!wrap || paths.length === 0) return;
+    const rect = wrap.getBoundingClientRect();
+    const t = Math.min(Math.max(0, xToTime(cx - rect.left, p.viewStart, p.pxPerSec)), p.duration);
+    const lane = laneIndexAt(cy - rect.top, wrap.clientHeight, rootUnit(), p.tracks.length);
+    const track = lane >= 0 && lane < p.tracks.length ? p.tracks[lane] : p.tracks[0];
+    if (!track) return;
+    p.onFilesDrop(paths, track.id, t);
+  });
   return (
     <>
-      <div className="timeline-wrap" ref={wrapRef}>
-        <canvas
-          ref={canvasRef}
-          onMouseDown={onMouseDown}
-          onMouseMove={onMouseMove}
-          onMouseUp={onMouseUp}
-          onMouseLeave={onMouseUp}
-          onDoubleClick={onDoubleClick}
-          onDragOver={onDragOver}
-          onDrop={onDrop}
-        />
+      <div className="timeline-row">
+        <div className="timeline-heads">
+          <div className="timeline-heads-spacer" />
+          <div className="timeline-heads-lanes">
+            {props.tracks.map((tr, i) => (
+              <div
+                key={tr.id}
+                className="timeline-head"
+                draggable
+                onDragStart={(e) => e.dataTransfer.setData("application/x-leet-index", String(i))}
+                onDragOver={(e) => {
+                  if (e.dataTransfer.types.includes("application/x-leet-index")) e.preventDefault();
+                }}
+                onDrop={(e) => {
+                  const raw = e.dataTransfer.getData("application/x-leet-index");
+                  if (!raw) return;
+                  e.preventDefault();
+                  const from = Number(raw);
+                  if (Number.isInteger(from) && from !== i) props.onTrackReorder(from, i);
+                }}
+              >
+                <span className="timeline-head-name" title={tr.name}>
+                  {tr.name}
+                </span>
+                <span className="dim">{tr.kind === "audio" ? "♪" : "▣"}</span>
+                <button
+                  type="button"
+                  className="icon-btn"
+                  title={props.t("tracks.move_up")}
+                  disabled={i <= 1}
+                  onClick={() => props.onTrackReorder(i, i - 1)}
+                >
+                  ↑
+                </button>
+                <button
+                  type="button"
+                  className="icon-btn"
+                  title={props.t("tracks.move_down")}
+                  disabled={i === 0 || i >= props.tracks.length - 1}
+                  onClick={() => props.onTrackReorder(i, i + 1)}
+                >
+                  ↓
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
+        <div className="timeline-wrap" ref={wrapRef}>
+          <canvas
+            ref={canvasRef}
+            onMouseDown={onMouseDown}
+            onMouseMove={onMouseMove}
+            onMouseUp={onMouseUp}
+            onMouseLeave={onMouseUp}
+            onDoubleClick={onDoubleClick}
+            onDragOver={onDragOver}
+            onDrop={onDrop}
+          />
+        </div>
       </div>
       <div
         className="timeline-overview"

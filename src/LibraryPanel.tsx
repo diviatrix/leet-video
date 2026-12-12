@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "./api";
 import type { TFn } from "./i18n";
 import type { AssetItem } from "./types";
+import { useFileDrop } from "./useFileDrop";
 
 interface Props {
   t: TFn;
@@ -17,6 +18,23 @@ function fmtSize(bytes: number): string {
 
 export default function LibraryPanel({ t, projectDir, onNotice }: Props) {
   const [assets, setAssets] = useState<AssetItem[]>([]);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const importPaths = useCallback(
+    (paths: string[]) => {
+      if (!projectDir) return;
+      let chain = Promise.resolve<AssetItem[] | null>(null);
+      for (const src of paths) {
+        chain = chain.then(() => api.libraryImport(projectDir, src));
+      }
+      chain
+        .then((list) => {
+          if (list) setAssets(list);
+        })
+        .catch((e) => onNotice(String(e)));
+    },
+    [projectDir, onNotice],
+  );
+  useFileDrop(rootRef, (paths) => importPaths(paths));
   const reload = useCallback(() => {
     if (!projectDir) {
       setAssets([]);
@@ -48,7 +66,7 @@ export default function LibraryPanel({ t, projectDir, onNotice }: Props) {
       .catch((e) => onNotice(String(e)));
   };
   return (
-    <div className="panel">
+    <div className="panel" ref={rootRef}>
       <div className="panel-head">
         <span>{t("library.title", assets.length)}</span>
         <button onClick={() => importAs("image")}>{t("library.import_image")}</button>

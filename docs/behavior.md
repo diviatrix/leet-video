@@ -149,6 +149,15 @@ Microphone activity (audio level) is written into the same timeline file
 
 ## Editor
 
+### Timeline tracks
+
+Track lanes have headers on the left of the timeline: name, kind, move up/down
+and drag-and-drop reorder (the primary video track always stays first). New
+tracks are added empty — no file dialog; media is placed by dragging files or
+library assets onto the lane (an image or sound becomes an item at the drop
+time, the drop seeks the playhead to it). Files dropped onto the media library
+are imported into `<stem>/assets/` the same way as the import buttons.
+
 ### Project menu
 
 The top-left **Menu** button groups project actions: open a video, open project
@@ -491,7 +500,9 @@ with overlays and texts.
 - **Watermark** (Settings → Video): a logo/picture overlaid on every rendered
   clip. The image is chosen in Settings; position, width and transparency are
   adjusted in the **Overlays** block of the right sidebar (values are relative
-  to the frame). Track video layers are drawn above the watermark,
+  to the frame) or directly on the preview: the watermark is always visible
+  over the video (including while seeking) and can be dragged and resized
+  there. Track video layers are drawn above the watermark,
   burned subtitles above everything; watermark requires a re-encode (fast
   copy is disabled while it is on).
 - **"Render"** → `st-export` runs the queue through ffmpeg: frame-accurate
