@@ -1,3 +1,4 @@
+import { reportError } from "./errors";
 import { useEffect, useRef, useState } from "react";
 import { Button, Field, Notice, Row, Select, TextInput } from "./ui/kit";
 import { useTauriEvent } from "./useTauriEvent";
@@ -59,7 +60,10 @@ export default function TranscriptPanel({
   const [confirmDelete, setConfirmDelete] = useState(false);
 
   const reload = () => {
-    api.loadTranscript(timelinePath).then(setTranscript).catch(() => setTranscript(null));
+    api.loadTranscript(timelinePath).then(setTranscript).catch((err) => {
+      reportError(err);
+      setTranscript(null);
+    });
   };
 
   useEffect(() => {
@@ -77,7 +81,10 @@ export default function TranscriptPanel({
   }, [timelinePath]);
 
   useEffect(() => {
-    api.sttModels().then(setModels).catch(() => setModels([]));
+    api.sttModels().then(setModels).catch((err) => {
+      reportError(err);
+      setModels([]);
+    });
   }, []);
 
   useTauriEvent<Stage>("transcribe-progress", (payload) => {
@@ -112,7 +119,10 @@ export default function TranscriptPanel({
 
   const stop = () => {
     setStopping(true);
-    api.transcribeCancel().catch(() => setStopping(false));
+    api.transcribeCancel().catch((err) => {
+      reportError(err);
+      setStopping(false);
+    });
   };
 
   const toggle = (start: number) => {
@@ -140,7 +150,10 @@ export default function TranscriptPanel({
     editActionRef.current = save ? "save" : "cancel";
     setEditing(null);
     if (!save) return;
-    api.transcriptEdit(timelinePath, start, text).then(reload).catch((e) => setError(String(e)));
+    api.transcriptEdit(timelinePath, start, text).then(reload).catch((e) => {
+        reportError(e);
+        setError(String(e));
+      });
   };
 
   const onEditBlur = () => {
@@ -154,7 +167,10 @@ export default function TranscriptPanel({
     api
       .transcriptDeleteSegment(timelinePath, start)
       .then(reload)
-      .catch((e) => setError(String(e)));
+      .catch((e) => {
+        reportError(e);
+        setError(String(e));
+      });
     setSelected((cur) => {
       const next = new Set(cur);
       next.delete(start);
@@ -170,7 +186,10 @@ export default function TranscriptPanel({
         setSelected(new Set());
         setConfirmDelete(false);
       })
-      .catch((e) => setError(String(e)));
+      .catch((e) => {
+        reportError(e);
+        setError(String(e));
+      });
   };
 
   const installed = models.filter((m) => m.downloaded);

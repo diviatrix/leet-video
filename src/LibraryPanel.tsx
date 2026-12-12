@@ -1,3 +1,4 @@
+import { reportError } from "./errors";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Button, EmptyState, IconButton, ItemRow, Panel, PanelBody, PanelHead } from "./ui/kit";
 import { api } from "./api";
@@ -44,7 +45,10 @@ export default function LibraryPanel({ t, projectDir, onNotice }: Props) {
     api
       .libraryList(projectDir)
       .then(setAssets)
-      .catch(() => setAssets([]));
+      .catch((err) => {
+      reportError(err);
+      setAssets([]);
+    });
   }, [projectDir]);
   useEffect(() => {
     reload();

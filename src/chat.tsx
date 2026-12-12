@@ -1,3 +1,4 @@
+import { reportError } from "./errors";
 import { useEffect, useRef, useState } from "react";
 import { IconButton } from "./ui/kit";
 import { useTauriEvent } from "./useTauriEvent";
@@ -48,7 +49,15 @@ export default function ChatOverlay() {
     <div className="chat-window">
       <div className="chat-head" data-tauri-drag-region>
         <span data-tauri-drag-region>{t("chat.overlay_title")}</span>
-        <IconButton title={t("chat.hide")} onClick={() => void api.chatOverlayClose().catch((e) => setError(String(e)))}>
+        <IconButton
+          title={t("chat.hide")}
+          onClick={() =>
+            void api.chatOverlayClose().catch((e) => {
+              reportError(e);
+              setError(String(e));
+            })
+          }
+        >
           ✕
         </IconButton>
       </div>

@@ -1,3 +1,4 @@
+import { reportError } from "./errors";
 import { useState } from "react";
 import { Button, Notice } from "./ui/kit";
 import { useTauriEvent } from "./useTauriEvent";
@@ -23,14 +24,17 @@ export default function FfmpegPrompt({ t, onDecline, onInstalled }: Props) {
     setBusy(true);
     setError(null);
     setDl(null);
-    try {
-      onInstalled(await api.installFfmpeg());
-    } catch (e) {
-      setError(t("help.install_failed", String(e)));
-    } finally {
-      setBusy(false);
-      setDl(null);
-    }
+    await api
+      .installFfmpeg()
+      .then(onInstalled)
+      .catch((e) => {
+        reportError(e);
+        setError(t("help.install_failed", String(e)));
+      })
+      .finally(() => {
+        setBusy(false);
+        setDl(null);
+      });
   };
   const percent =
     dl && dl.total > 0 ? Math.min(100, Math.round((dl.received / dl.total) * 100)) : 0;

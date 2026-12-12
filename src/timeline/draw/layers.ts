@@ -143,12 +143,13 @@ export const drawHeat = (ctx: CanvasRenderingContext2D, lay: TimelineLayout, s: 
   const { w, u, viewStart, pxPerSec, heatStyle, heatOpacity, colors, heat, laneHeat } = s;
   const base = lay.subTop;
   const height = Math.max(4 * u, base - lay.rulerH);
-  const barW = 4 * u;
+  const colPx = 4 * u;
+  const barW = colPx;
   const series = (values: Float32Array, peak: number, color: string, floor: number, from: number, span: number) => {
     if (peak <= 0) return;
     const rgb = hexToRgb(color);
     const levelOf = (t: number) => {
-      const v = values[Math.floor(t * 10)] ?? 0;
+      const v = values[Math.floor((t * pxPerSec) / colPx)] ?? 0;
       return Math.min(1, Math.max(0, (v / peak - floor) / (1 - floor) || 0));
     };
     if (heatStyle === "curve" || heatStyle === "filled") {
@@ -187,7 +188,7 @@ export const drawHeat = (ctx: CanvasRenderingContext2D, lay: TimelineLayout, s: 
     const laneBase = laneBottom(lay, i + 1);
     const span = Math.max(4 * u, lay.laneH * 0.8);
     for (let x = 0; x < w; x += barW) {
-      const v = lane.values[Math.floor((viewStart + x / pxPerSec) * 10)] ?? 0;
+      const v = lane.values[Math.floor(((viewStart + x / pxPerSec) * pxPerSec) / colPx)] ?? 0;
       const barH = Math.min(1, v / (lane.peak || 1)) * span;
       if (barH > 0.5) {
         ctx.fillStyle = `rgba(${rgb}, 0.4)`;

@@ -1,3 +1,4 @@
+import { reportError } from "./errors";
 import { useEffect, useState } from "react";
 import { Button, Notice, Row, Section } from "./ui/kit";
 import { useTauriEvent } from "./useTauriEvent";
@@ -16,7 +17,10 @@ export default function SttModels({ t }: Props) {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    api.sttModels().then(setModels).catch(() => setModels([]));
+    api.sttModels().then(setModels).catch((err) => {
+      reportError(err);
+      setModels([]);
+    });
   }, []);
 
   useTauriEvent<{ id: string; received: number; total: number }>("stt-download", (payload) => {
@@ -59,7 +63,10 @@ export default function SttModels({ t }: Props) {
       .sttDelete(id)
       .then(() => api.sttModels())
       .then(setModels)
-      .catch((e) => setError(String(e)));
+      .catch((e) => {
+        reportError(e);
+        setError(String(e));
+      });
   };
 
   const openModelsDir = () => {
@@ -67,7 +74,10 @@ export default function SttModels({ t }: Props) {
     api
       .sttModelsDir()
       .then((p) => api.openFolder(p))
-      .catch((e) => setError(String(e)));
+      .catch((e) => {
+        reportError(e);
+        setError(String(e));
+      });
   };
 
   return (

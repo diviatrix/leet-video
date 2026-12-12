@@ -1,3 +1,4 @@
+import { reportError } from "./errors";
 import { useEffect, useState } from "react";
 import { api } from "./api";
 import ModelPicker from "./ModelPicker";
@@ -117,14 +118,20 @@ export default function Settings({
         setAiModels(models);
         setAiHint(t("settings.ai_models_loaded", String(models.length)));
       })
-      .catch((e) => setAiHint(String(e)));
+      .catch((e) => {
+      reportError(e);
+      setAiHint(String(e));
+    });
   };
   const checkAi = () => {
     setAiResult(null);
     api
       .aiCheck(draft.ai)
       .then((m) => setAiResult(t("settings.ai_check_ok", m)))
-      .catch((e) => setAiResult(String(e)));
+      .catch((e) => {
+      reportError(e);
+      setAiResult(String(e));
+    });
   };
   useEffect(() => {
     if (!capturing) return;
@@ -170,19 +177,21 @@ export default function Settings({
       ],
     }));
   const importFlags = async () => {
-    try {
-      const set = await api.importFlags();
-      if (set) setDraft((d) => ({ ...d, flags: set.flags }));
-    } catch (e) {
-      setError(String(e));
-    }
+    await api
+      .importFlags()
+      .then((set) => {
+        if (set) setDraft((d) => ({ ...d, flags: set.flags }));
+      })
+      .catch((e) => {
+        setError(String(e));
+        reportError(e);
+      });
   };
   const exportFlags = async () => {
-    try {
-      await api.exportFlags(draft.flags);
-    } catch (e) {
+    await api.exportFlags(draft.flags).catch((e) => {
       setError(String(e));
-    }
+      reportError(e);
+    });
   };
   const save = async () => {
     const ids = new Set<string>();
@@ -205,13 +214,16 @@ export default function Settings({
       setError(t("settings.err_hotkey_conflict"));
       return;
     }
-    try {
-      await api.saveConfig(draft);
-      setLastSaved(JSON.stringify(draft));
-      onSaved(draft);
-    } catch (e) {
-      setError(String(e));
-    }
+    await api
+      .saveConfig(draft)
+      .then(() => {
+        setLastSaved(JSON.stringify(draft));
+        onSaved(draft);
+      })
+      .catch((e) => {
+        setError(String(e));
+        reportError(e);
+      });
   };
   return (
     <Modal

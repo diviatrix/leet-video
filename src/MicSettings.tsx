@@ -1,3 +1,4 @@
+import { reportError } from "./errors";
 import { useEffect, useState } from "react";
 import { Button, Col, Field, Label, Row, Section, Select, TextInput } from "./ui/kit";
 import { useTauriEvent } from "./useTauriEvent";
@@ -17,7 +18,10 @@ export default function MicSettings({ t, mic, onChange }: Props) {
     void api
       .audioDevices()
       .then(setDevices)
-      .catch(() => setDevices([]));
+      .catch((err) => {
+      reportError(err);
+      setDevices([]);
+    });
   };
   useEffect(() => {
     refresh();

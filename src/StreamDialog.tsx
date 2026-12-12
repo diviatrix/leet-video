@@ -1,3 +1,4 @@
+import { reportError } from "./errors";
 import { useEffect, useState } from "react";
 import { Button, Col, Label, Row, Section } from "./ui/kit";
 import { api } from "./api";
@@ -40,7 +41,10 @@ export default function StreamDialog({ t, config, onClose, onConfirm }: Props) {
     setError(null);
     onConfirm(draft)
       .then(() => onClose())
-      .catch((e) => setError(String(e)))
+      .catch((e) => {
+        reportError(e);
+        setError(String(e));
+      })
       .finally(() => setBusy(false));
   };
 

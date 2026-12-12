@@ -1,3 +1,4 @@
+import { reportError } from "./errors";
 import { useEffect, useState } from "react";
 import { Button, Notice, Row, Section } from "./ui/kit";
 import { api } from "./api";
@@ -18,22 +19,32 @@ export default function DepsPanel({ t }: { t: TFn }) {
   const [copied, setCopied] = useState<string | null>(null);
 
   useEffect(() => {
-    api.depsStatus().then(setDeps).catch((e) => setError(String(e)));
+    api.depsStatus().then(setDeps).catch((e) => {
+        reportError(e);
+        setError(String(e));
+      });
   }, []);
 
   const install = async () => {
     setInstalling(true);
     setError(null);
-    try {
-      const path = await api.installFfmpeg();
-      setInstalled(path);
-      const fresh = await api.depsStatus().catch(() => null);
-      if (fresh) setDeps(fresh);
-    } catch (e) {
-      setError(String(e));
-    } finally {
-      setInstalling(false);
-    }
+    await api
+      .installFfmpeg()
+      .then(async (path) => {
+        setInstalled(path);
+        const fresh = await api.depsStatus().catch((err) => {
+          reportError(err);
+          return null;
+        });
+        if (fresh) setDeps(fresh);
+      })
+      .catch((e) => {
+        setError(String(e));
+        reportError(e);
+      })
+      .finally(() => {
+        setInstalling(false);
+      });
   };
 
   const copy = (cmd: string) => {

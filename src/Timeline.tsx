@@ -512,13 +512,8 @@ export default function Timeline(props: Props) {
     const raw = e.dataTransfer.getData("application/x-leet-asset");
     if (!raw) return;
     e.preventDefault();
-    let payload: { name: string; kind: string } | null = null;
-    try {
-      payload = JSON.parse(raw);
-    } catch {
-      return;
-    }
-    if (!payload || (payload.kind !== "image" && payload.kind !== "audio")) return;
+    const payload: { name: string; kind: string } = JSON.parse(raw);
+    if (payload.kind !== "image" && payload.kind !== "audio") return;
     const p = propsRef.current;
     const x = e.clientX - e.currentTarget.getBoundingClientRect().left;
     const y = e.clientY - e.currentTarget.getBoundingClientRect().top;

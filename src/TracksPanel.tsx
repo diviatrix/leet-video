@@ -1,3 +1,4 @@
+import { reportError } from "./errors";
 import { useState } from "react";
 import { Button, CheckboxField, Field, IconButton, ItemRow, Label, Notice, Panel, PanelBody, PanelHead, Row, TextInput } from "./ui/kit";
 import { api } from "./api";
@@ -43,7 +44,10 @@ export default function TracksPanel({
     api
       .saveTracks(projectDir, next)
       .then(() => onTracksChange(next))
-      .catch((e) => setError(String(e)));
+      .catch((e) => {
+        reportError(e);
+        setError(String(e));
+      });
   };
 
   const addTrack = (kind: TrackKind) => {
@@ -53,7 +57,10 @@ export default function TracksPanel({
     void api
       .addTrack(projectDir, kind, "", name)
       .then(onTracksChange)
-      .catch((e) => setError(String(e)));
+      .catch((e) => {
+        reportError(e);
+        setError(String(e));
+      });
   };
 
   const move = (index: number, delta: number) => {
@@ -84,7 +91,10 @@ export default function TracksPanel({
     api
       .deleteTrack(projectDir, id)
       .then((next) => onTracksChange(next))
-      .catch((e) => setError(String(e)));
+      .catch((e) => {
+        reportError(e);
+        setError(String(e));
+      });
   };
 
   const analyze = (id: string) => {
@@ -92,7 +102,10 @@ export default function TracksPanel({
     api
       .trackProcess(projectDir, id)
       .then((status) => onStatusChange(id, status))
-      .catch((e) => setError(String(e)));
+      .catch((e) => {
+        reportError(e);
+        setError(String(e));
+      });
   };
 
   const statusLabel = (track: Track): string => {

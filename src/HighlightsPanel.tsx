@@ -1,3 +1,4 @@
+import { reportError } from "./errors";
 import { useState } from "react";
 import { Button, Notice, Panel, Row } from "./ui/kit";
 import { useTauriEvent } from "./useTauriEvent";
@@ -42,15 +43,19 @@ export default function HighlightsPanel({
     setBusy(true);
     setError(null);
     setStage(null);
-    try {
-      const h = await api.highlightsGenerate(videoPath, timelinePath);
-      onChanged(h.items, h.aiUsed);
-    } catch (e) {
-      setError(String(e));
-    } finally {
-      setBusy(false);
-      setStage(null);
-    }
+    await api
+      .highlightsGenerate(videoPath, timelinePath)
+      .then((h) => {
+        onChanged(h.items, h.aiUsed);
+      })
+      .catch((e) => {
+        setError(String(e));
+        reportError(e);
+      })
+      .finally(() => {
+        setBusy(false);
+        setStage(null);
+      });
   };
 
   return (
@@ -89,7 +94,10 @@ export default function HighlightsPanel({
                       .highlightsDelete(videoPath, h.start)
                       .then(() => api.loadHighlights(videoPath))
                       .then((fresh) => onChanged(fresh.items, fresh.aiUsed))
-                      .catch((e) => setError(String(e)));
+                      .catch((e) => {
+        reportError(e);
+        setError(String(e));
+      });
                   }}>
                   🗑
                 </Button>

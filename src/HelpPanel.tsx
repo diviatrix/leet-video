@@ -43,7 +43,7 @@ export default function HelpPanel({ t }: { t: TFn }) {
         void api
           .getConfig()
           .then((c) => setChannel(c.update.channel))
-          .catch(() => {});
+          .catch(reportError);
       });
   };
 
@@ -59,11 +59,11 @@ export default function HelpPanel({ t }: { t: TFn }) {
   };
 
   useEffect(() => {
-    api.appVersion().then(setVersion).catch(() => {});
+    api.appVersion().then(setVersion).catch(reportError);
     api
       .getConfig()
       .then((c) => setChannel(c.update.channel))
-      .catch(() => {});
+      .catch(reportError);
     check();
   }, []);
 

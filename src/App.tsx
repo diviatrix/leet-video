@@ -1,9 +1,11 @@
+import { reportError } from "./errors";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button, EmptyState, IconButton, Select, TextInput } from "./ui/kit";
 import { api, convertFileSrc } from "./api";
 import { useTauriEvent } from "./useTauriEvent";
 import SidebarTabs from "./SidebarTabs";
 import Menu from "./ui/Menu";
+import ErrorPopup from "./ErrorPopup";
 import OverlayPanel from "./OverlayPanel";
 import PreviewWatermark from "./PreviewWatermark";
 import Timeline from "./Timeline";
@@ -98,7 +100,7 @@ export default function App() {
           const last = track ? track.items[track.items.length - 1] : null;
           if (last) setSelectedItem({ trackId, itemId: last.id });
         })
-        .catch((e) => setNotice(String(e)));
+        .catch(reportError);
     },
     [],
   );
@@ -108,7 +110,7 @@ export default function App() {
     void api
       .updateOverlayItem(p.project_dir, trackId, item)
       .then((tracks) => setProject((cur) => (cur ? { ...cur, tracks } : cur)))
-      .catch((e) => setNotice(String(e)));
+      .catch(reportError);
   }, []);
   const deleteOverlayItem = useCallback((trackId: string, itemId: string) => {
     const p = projectRef.current;
@@ -119,7 +121,7 @@ export default function App() {
         setProject((cur) => (cur ? { ...cur, tracks } : cur));
         setSelectedItem(null);
       })
-      .catch((e) => setNotice(String(e)));
+      .catch(reportError);
   }, []);
   const previewItems = useMemo(() => {
     const out: TrackItem[] = [];
@@ -202,7 +204,8 @@ export default function App() {
         setHighlights(h.items);
         setHighlightsAiUsed(h.aiUsed);
       })
-      .catch(() => {
+      .catch((err) => {
+      reportError(err);
         setHighlights([]);
         setHighlightsAiUsed(false);
       });
@@ -217,7 +220,10 @@ export default function App() {
     api
       .loadTranscript(path)
       .then((f) => setTranscriptSegments(f?.segments ?? []))
-      .catch(() => setTranscriptSegments([]));
+      .catch((err) => {
+      reportError(err);
+      setTranscriptSegments([]);
+    });
   }, [project?.timeline_path]);
   const [dynProcessing, setDynProcessing] = useState(false);
   const [dynProgress, setDynProgress] = useState<DynamicProgress | null>(null);
@@ -260,7 +266,7 @@ export default function App() {
       setConfig(cfg);
       setCurrentFlag(cfg.flags[0]?.id ?? "");
     });
-    api.trackerStatus().then(setStatus).catch(() => {});
+    api.trackerStatus().then(setStatus).catch(reportError);
   }, []);
   useTauriEvent<TrackerStatus>("tracker-status", (payload) => {
     setStatus(payload);
@@ -285,7 +291,7 @@ export default function App() {
             : cur,
         );
       })
-      .catch(() => {});
+      .catch(reportError);
   });
   useTauriEvent<RenderProgress>("render-progress", setRenderProgress);
   useTauriEvent<DynamicProgress>("dynamic-progress", setDynProgress);
@@ -303,7 +309,7 @@ export default function App() {
           ),
           tRef.current("notify.tracking_body"),
         )
-        .catch(() => {});
+        .catch(reportError);
     }
   });
   useTauriEvent<unknown>("app-hidden", () => videoRef.current?.pause());
@@ -313,20 +319,24 @@ export default function App() {
     setDynError(null);
     setDynCancelled(false);
     setDynProgress(null);
-    try {
-      const st = await api.dynamicProcess(videoPath);
-      setDynSamples(st.samples);
-      setDynStale(false);
-    } catch (e) {
-      const msg = String(e);
-      if (msg.includes("cancelled")) {
-        setDynCancelled(true);
-      } else {
-        setDynError(msg);
-      }
-    } finally {
-      setDynProcessing(false);
-    }
+    await api
+      .dynamicProcess(videoPath)
+      .then((st) => {
+        setDynSamples(st.samples);
+        setDynStale(false);
+      })
+      .catch((e) => {
+        const msg = String(e);
+        if (msg.includes("cancelled")) {
+          setDynCancelled(true);
+        } else {
+          setDynError(msg);
+          reportError(e);
+        }
+      })
+      .finally(() => {
+        setDynProcessing(false);
+      });
   }, []);
   const refreshDynamic = useCallback(
     async (videoPath: string | null) => {
@@ -336,22 +346,25 @@ export default function App() {
       setDynCancelled(false);
       setDynProgress(null);
       if (!videoPath) return;
-      try {
-        const st = await api.dynamicStatus(videoPath);
-        if (st.processed && !st.stale) {
-          setDynSamples(st.samples);
-          return;
-        }
-        if (st.processed) {
-          setDynSamples(st.samples);
-          setDynStale(true);
-        }
-        if (configRef.current?.dynamic.auto) {
-          await runDynamic(videoPath);
-        }
-      } catch (e) {
-        setDynError(String(e));
-      }
+      await api
+        .dynamicStatus(videoPath)
+        .then(async (st) => {
+          if (st.processed && !st.stale) {
+            setDynSamples(st.samples);
+            return;
+          }
+          if (st.processed) {
+            setDynSamples(st.samples);
+            setDynStale(true);
+          }
+          if (configRef.current?.dynamic.auto) {
+            await runDynamic(videoPath);
+          }
+        })
+        .catch((e) => {
+          setDynError(String(e));
+          reportError(e);
+        });
     },
     [runDynamic],
   );
@@ -363,7 +376,7 @@ export default function App() {
       .then((d) => {
         if (alive && !d.ffmpeg && config.deps.ffmpeg_prompt) setFfmpegPrompt(true);
       })
-      .catch(() => {});
+      .catch(reportError);
     return () => {
       alive = false;
     };
@@ -374,7 +387,7 @@ export default function App() {
     if (cur) {
       const next: Config = { ...cur, deps: { ...cur.deps, ffmpeg_prompt: false } };
       setConfig(next);
-      void api.saveConfig(next).catch(() => {});
+      void api.saveConfig(next).catch(reportError);
     }
   };
   const ffmpegInstalled = (path: string) => {
@@ -382,8 +395,9 @@ export default function App() {
     setNotice(tRef.current("notice.ffmpeg_installed", path));
   };
   const openProject = useCallback(async (path: string) => {
-    try {
-      const dto = await api.loadProject(path);
+    await api
+      .loadProject(path)
+      .then(async (dto) => {
       setProject(dto);
       const statusMap: Record<string, TrackStatus> = {};
       await Promise.all(
@@ -393,7 +407,7 @@ export default function App() {
             .then((s) => {
               statusMap[tr.id] = s;
             })
-            .catch(() => {}),
+            .catch(reportError),
         ),
       );
       setTrackStatuses(statusMap);
@@ -411,10 +425,12 @@ export default function App() {
       }
       const maxT = dto.timeline?.markers.reduce((m, x) => Math.max(m, x.t), 0) ?? 0;
       setDuration((d) => Math.max(dto.video_path ? d : 600, maxT * 1.2 || 600));
-      void refreshDynamic(dto.video_path);
-    } catch (e) {
-      setNotice(String(e));
-    }
+        void refreshDynamic(dto.video_path);
+      })
+      .catch((e) => {
+        setNotice(String(e));
+        reportError(e);
+      });
   }, [t, refreshDynamic]);
   const openVideo = useCallback(async () => {
     const path = await api.pickFile("video");
@@ -442,11 +458,10 @@ export default function App() {
     setDuration(600);
   }, []);
   const obsAction = useCallback(async (action: "start_record" | "stop_record" | "start_stream" | "stop_stream") => {
-    try {
-      await api.obsControl(action);
-    } catch (e) {
+    await api.obsControl(action).catch((e) => {
       setNotice(String(e));
-    }
+      reportError(e);
+    });
   }, []);
   const confirmStream = useCallback(async (draft: Config) => {
     await api.saveConfig(draft);
@@ -454,7 +469,7 @@ export default function App() {
     await api.obsControl("start_stream");
   }, []);
   useEffect(() => {
-    api.updateCheck().then(setUpdateInfo).catch(() => {});
+    api.updateCheck().then(setUpdateInfo).catch(reportError);
   }, []);
   useEffect(() => {
     api
@@ -462,7 +477,7 @@ export default function App() {
       .then((p) => {
         if (p) void openProject(p);
       })
-      .catch(() => {});
+      .catch(reportError);
   }, [openProject]);
   useEffect(() => {
     if (!config) return;
@@ -475,20 +490,23 @@ export default function App() {
   const persistTimeline = useCallback(async (next: TimelineFile) => {
     const p = projectRef.current;
     if (!p) return;
-    try {
-      const merged = await api.saveTimeline(p.timeline_path, next, p.known_marker_ids);
-      setProject((cur) =>
-        cur
-          ? {
-              ...cur,
-              timeline: merged,
-              known_marker_ids: merged.markers.map((m) => m.id),
-            }
-          : cur,
-      );
-    } catch (e) {
-      setNotice(String(e));
-    }
+    await api
+      .saveTimeline(p.timeline_path, next, p.known_marker_ids)
+      .then((merged) => {
+        setProject((cur) =>
+          cur
+            ? {
+                ...cur,
+                timeline: merged,
+                known_marker_ids: merged.markers.map((m) => m.id),
+              }
+            : cur,
+        );
+      })
+      .catch((e) => {
+        setNotice(String(e));
+        reportError(e);
+      });
   }, []);
   const withTimeline = useCallback(
     (fn: (tl: TimelineFile) => TimelineFile) => {
@@ -570,11 +588,10 @@ export default function App() {
     if (!p) return;
     const next: ClipsFile = { version: 1, clips };
     setProject((cur) => (cur ? { ...cur, clips: next } : cur));
-    try {
-      await api.saveClips(p.clips_path, next);
-    } catch (e) {
+    await api.saveClips(p.clips_path, next).catch((e) => {
       setNotice(String(e));
-    }
+      reportError(e);
+    });
   }, []);
   const moveClip = useCallback(
     (id: string, inT: number, outT: number) => {
@@ -636,7 +653,10 @@ export default function App() {
       setNotice(t("notice.queue_empty"));
       return;
     }
-    const deps = await api.depsStatus().catch(() => null);
+    const deps = await api.depsStatus().catch((err) => {
+      reportError(err);
+      return null;
+    });
     if (deps && !deps.ffmpeg) {
       setSettingsTab("deps");
       setSettingsOpen(true);
@@ -646,23 +666,30 @@ export default function App() {
     setRendering(true);
     setRenderReport(null);
     setRenderProgress(null);
-    try {
-      const report = await api.renderClips(p.video_path, queue, watermarkJob());
-      setRenderReport(report);
-      if (report.errors.length > 0) {
-        setNotice(t("notice.render_errors", report.errors.map(([n]) => n).join(", ")));
-      }
-    } catch (e) {
-      setNotice(String(e));
-    } finally {
-      setRendering(false);
-      setRenderProgress(null);
-    }
+    await api
+      .renderClips(p.video_path, queue, watermarkJob())
+      .then((report) => {
+        setRenderReport(report);
+        if (report.errors.length > 0) {
+          setNotice(t("notice.render_errors", report.errors.map(([n]) => n).join(", ")));
+        }
+      })
+      .catch((e) => {
+        setNotice(String(e));
+        reportError(e);
+      })
+      .finally(() => {
+        setRendering(false);
+        setRenderProgress(null);
+      });
   }, [t]);
   const startRenderFull = useCallback(async () => {
     const p = projectRef.current;
     if (!p?.video_path) return;
-    const deps = await api.depsStatus().catch(() => null);
+    const deps = await api.depsStatus().catch((err) => {
+      reportError(err);
+      return null;
+    });
     if (deps && !deps.ffmpeg) {
       setSettingsTab("deps");
       setSettingsOpen(true);
@@ -672,38 +699,48 @@ export default function App() {
     setRendering(true);
     setRenderReport(null);
     setRenderProgress(null);
-    try {
-      const report = await api.renderFullVideo(p.video_path, watermarkJob());
-      setRenderReport(report);
-      if (report.errors.length > 0) {
-        setNotice(t("notice.render_errors", report.errors.map(([n]) => n).join(", ")));
-      }
-    } catch (e) {
-      setNotice(String(e));
-    } finally {
-      setRendering(false);
-      setRenderProgress(null);
-    }
+    await api
+      .renderFullVideo(p.video_path, watermarkJob())
+      .then((report) => {
+        setRenderReport(report);
+        if (report.errors.length > 0) {
+          setNotice(t("notice.render_errors", report.errors.map(([n]) => n).join(", ")));
+        }
+      })
+      .catch((e) => {
+        setNotice(String(e));
+        reportError(e);
+      })
+      .finally(() => {
+        setRendering(false);
+        setRenderProgress(null);
+      });
   }, [t]);
   const exportProjectArchive = useCallback(async () => {
     const p = projectRef.current;
     if (!p?.video_path) return;
-    try {
-      const path = await api.exportProject(p.project_dir, p.video_path);
-      if (path) setNotice(t("notice.project_exported", path));
-    } catch (e) {
-      setNotice(String(e));
-    }
+    await api
+      .exportProject(p.project_dir, p.video_path)
+      .then((path) => {
+        if (path) setNotice(t("notice.project_exported", path));
+      })
+      .catch((e) => {
+        setNotice(String(e));
+        reportError(e);
+      });
   }, [t]);
   const saveProject = useCallback(async () => {
     const p = projectRef.current;
     if (!p?.video_path) return;
-    try {
-      const path = await api.projectSave(p.project_dir, p.video_path);
-      setNotice(t("notice.project_saved", path));
-    } catch (e) {
-      setNotice(String(e));
-    }
+    await api
+      .projectSave(p.project_dir, p.video_path)
+      .then((path) => {
+        setNotice(t("notice.project_saved", path));
+      })
+      .catch((e) => {
+        setNotice(String(e));
+        reportError(e);
+      });
   }, [t]);
   const primaryTrackId = project?.tracks.tracks[0]?.id ?? null;
   const videoAudioStatus = primaryTrackId ? (trackStatuses[primaryTrackId] ?? null) : null;
@@ -718,7 +755,10 @@ export default function App() {
         setTrackProgress(null);
         setTrackStatuses((cur) => ({ ...cur, [id]: status }));
       })
-      .catch(() => setTrackProgress(null));
+      .catch((err) => {
+      reportError(err);
+      setTrackProgress(null);
+    });
   }, []);
   const autoAudioRef = useRef<string | null>(null);
   useEffect(() => {
@@ -891,6 +931,7 @@ export default function App() {
           ))}
         </span>
       </header>
+      <ErrorPopup t={t} />
       {notice && (
         <div className="notice" onClick={() => setNotice(null)}>
           {notice}
@@ -954,7 +995,7 @@ export default function App() {
                     },
                   };
                   setConfig(next);
-                  void api.saveConfig(next).catch(() => {});
+                  void api.saveConfig(next).catch(reportError);
                 }}
               />
             ) : null}
@@ -1064,7 +1105,7 @@ export default function App() {
                   timeline: { ...config.timeline, style },
                 };
                 setConfig(next);
-                void api.saveConfig(next).catch(() => {});
+                void api.saveConfig(next).catch(reportError);
               }}>
               <option value="bars">{t("timeline.style_bars")}</option>
               <option value="curve">{t("timeline.style_curve")}</option>
@@ -1119,7 +1160,7 @@ export default function App() {
                 .highlightsMove(vp, old.start, delta)
                 .then(() => api.loadHighlights(vp))
                 .then((h) => setHighlights(h.items))
-                .catch(() => {});
+                .catch(reportError);
             }}
             focusRange={focusRange}
             heatStyle={config.timeline.style}
@@ -1164,7 +1205,7 @@ export default function App() {
                     return item.name;
                   });
               }
-              chain.catch((e) => setNotice(String(e)));
+              chain.catch(reportError);
               seek(at);
             }}
             onTrackReorder={(from, to) => {
@@ -1178,7 +1219,7 @@ export default function App() {
               void api
                 .saveTracks(p.project_dir, next)
                 .then(() => setProject((cur) => (cur ? { ...cur, tracks: next } : cur)))
-                .catch((e) => setNotice(String(e)));
+                .catch(reportError);
             }}
             onAddTrack={(kind) => {
               const p = projectRef.current;
@@ -1188,7 +1229,7 @@ export default function App() {
               void api
                 .addTrack(p.project_dir, kind, "", name)
                 .then((tracks) => setProject((cur) => (cur ? { ...cur, tracks } : cur)))
-                .catch((e) => setNotice(String(e)));
+                .catch(reportError);
             }}
             onDeleteTrack={(id) => {
               const p = projectRef.current;
@@ -1196,7 +1237,7 @@ export default function App() {
               void api
                 .deleteTrack(p.project_dir, id)
                 .then((tracks) => setProject((cur) => (cur ? { ...cur, tracks } : cur)))
-                .catch((e) => setNotice(String(e)));
+                .catch(reportError);
             }}
             onAddTextItem={(trackId, at) =>
               addOverlayItem(trackId, "text", "", t("overlay.default_text"), at)
@@ -1218,7 +1259,7 @@ export default function App() {
                 config={config}
                 onChange={(next) => {
                   setConfig(next);
-                  void api.saveConfig(next).catch(() => {});
+                  void api.saveConfig(next).catch(reportError);
                 }}
               />
             }
@@ -1249,7 +1290,7 @@ export default function App() {
                   onDynamicChange={(dynamic) => {
                     const next: Config = { ...config, dynamic };
                     setConfig(next);
-                    void api.saveConfig(next).catch(() => {});
+                    void api.saveConfig(next).catch(reportError);
                   }}
                   onProcess={() => void runDynamic(project.video_path!)}
                   onCancel={() => void api.dynamicCancel()}
@@ -1301,7 +1342,7 @@ export default function App() {
                   onModelChange={(model) => {
                     const next: Config = { ...config, stt: { ...config.stt, model } };
                     setConfig(next);
-                    void api.saveConfig(next).catch(() => {});
+                    void api.saveConfig(next).catch(reportError);
                   }}
                   onPickPhrase={pickPhrase}
                   onSegmentsChange={setTranscriptSegments}

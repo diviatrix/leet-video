@@ -2,14 +2,17 @@ import React from "react";
 import ReactDOM from "react-dom/client";
 import App from "./App";
 import { api } from "./api";
+import { installErrorHandlers, reportError } from "./errors";
 import "./styles.css";
-function reportError(prefix: string, error: unknown) {
-  const message =
-    error instanceof Error ? `${prefix}: ${error.stack ?? error.message}` : `${prefix}: ${String(error)}`;
-  void api.logError(message).catch(() => {});
-}
-window.addEventListener("error", (e) => reportError("error", e.error ?? e.message));
-window.addEventListener("unhandledrejection", (e) => reportError("unhandledrejection", e.reason));
+
+installErrorHandlers();
+window.addEventListener("error", (e) => {
+  void api.logError(String(e.error ?? e.message)).catch((err) => reportError(err));
+});
+window.addEventListener("unhandledrejection", (e) => {
+  void api.logError(String(e.reason)).catch((err) => reportError(err));
+});
+
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>
     <App />
