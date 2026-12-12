@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { IconButton } from "./ui/kit";
 import type { TFn } from "./i18n";
 import type {
   ApmSample,
@@ -565,22 +566,12 @@ export default function Timeline(props: Props) {
       <div className="timeline-row">
         <div className="timeline-heads">
           <div className="timeline-heads-spacer">
-            <button
-              type="button"
-              className="icon-btn"
-              title={props.t("tracks.add_audio")}
-              onClick={() => props.onAddTrack("audio")}
-            >
+            <IconButton title={props.t("tracks.add_audio")} onClick={() => props.onAddTrack("audio")}>
               +♪
-            </button>
-            <button
-              type="button"
-              className="icon-btn"
-              title={props.t("tracks.add_video")}
-              onClick={() => props.onAddTrack("video")}
-            >
+            </IconButton>
+            <IconButton title={props.t("tracks.add_video")} onClick={() => props.onAddTrack("video")}>
               +▣
-            </button>
+            </IconButton>
           </div>
           <div className="timeline-heads-lanes">
             {props.tracks.map((tr, i) => (
@@ -604,32 +595,15 @@ export default function Timeline(props: Props) {
                   {tr.name}
                 </span>
                 <span className="dim">{tr.kind === "audio" ? "♪" : "▣"}</span>
-                <button
-                  type="button"
-                  className="icon-btn"
-                  title={props.t("tracks.move_up")}
-                  disabled={i <= 1}
-                  onClick={() => props.onTrackReorder(i, i - 1)}
-                >
+                <IconButton title={props.t("tracks.move_up")} disabled={i <= 1} onClick={() => props.onTrackReorder(i, i - 1)}>
                   ↑
-                </button>
-                <button
-                  type="button"
-                  className="icon-btn"
-                  title={props.t("tracks.move_down")}
-                  disabled={i === 0 || i >= props.tracks.length - 1}
-                  onClick={() => props.onTrackReorder(i, i + 1)}
-                >
+                </IconButton>
+                <IconButton title={props.t("tracks.move_down")} disabled={i === 0 || i >= props.tracks.length - 1} onClick={() => props.onTrackReorder(i, i + 1)}>
                   ↓
-                </button>
-                <button
-                  type="button"
-                  className="icon-btn"
-                  title={props.t("tracks.delete")}
-                  onClick={() => props.onDeleteTrack(tr.id)}
-                >
+                </IconButton>
+                <IconButton title={props.t("tracks.delete")} onClick={() => props.onDeleteTrack(tr.id)}>
                   ✕
-                </button>
+                </IconButton>
               </div>
             ))}
           </div>

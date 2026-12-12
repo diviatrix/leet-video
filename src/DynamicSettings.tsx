@@ -1,4 +1,5 @@
 import type { TFn } from "./i18n";
+import { Col, Field, Label, Row, Select, TextInput } from "./ui/kit";
 import type { DynamicConfig } from "./types";
 
 interface Props {
@@ -9,60 +10,39 @@ interface Props {
 
 export default function DynamicSettings({ t, value, onChange }: Props) {
   return (
-    <div className="form-col">
-      <label className="field checkbox-field">
-        <input
-          type="checkbox"
-          checked={value.auto}
-          onChange={(e) => onChange({ ...value, auto: e.target.checked })}
-        />
-        <span className="field-label">{t("dynamic.auto")}</span>
+    <Col>
+      <Field variant="check">
+        <TextInput checked={value.auto} onChange={(e) => onChange({ ...value, auto: e.target.checked })}  type="checkbox"/>
+        <Label>{t("dynamic.auto")}</Label>
         <span className="dim">{t("dynamic.auto_hint")}</span>
-      </label>
-      <div className="field">
-        <span className="field-label">{t("dynamic.mode")}</span>
-        <div className="field-row">
-          <select
-            value={value.mode}
-            onChange={(e) =>
+      </Field>
+      <Field>
+        <Label>{t("dynamic.mode")}</Label>
+        <Row>
+          <Select value={value.mode} onChange={(e) =>
               onChange({ ...value, mode: e.target.value as "every_nth" | "keyframes" })
-            }
-          >
+            }>
             <option value="every_nth">{t("dynamic.mode_every_nth")}</option>
             <option value="keyframes">{t("dynamic.mode_keyframes")}</option>
-          </select>
+          </Select>
           {value.mode === "every_nth" && (
-            <input
-              type="number"
-              className="number-input"
-              min={1}
-              max={600}
-              value={value.stride}
-              onChange={(e) =>
+            <TextInput min={1} max={600} value={value.stride} onChange={(e) =>
                 onChange({ ...value, stride: Math.min(600, Math.max(1, Number(e.target.value) || 1)) })
-              }
-            />
+              }  type="number"/>
           )}
           {value.mode === "every_nth" && <span>{t("dynamic.stride_suffix")}</span>}
-        </div>
+        </Row>
         <span className="dim">
           {value.mode === "keyframes"
             ? t("dynamic.mode_keyframes_hint")
             : t("dynamic.mode_every_nth_hint")}
         </span>
-      </div>
-      <label className="field">
-        <span className="field-label">{t("dynamic.matrix_size", value.matrix_size)}</span>
-        <input
-          type="range"
-          min={8}
-          max={128}
-          step={8}
-          value={value.matrix_size}
-          onChange={(e) => onChange({ ...value, matrix_size: Number(e.target.value) })}
-        />
+      </Field>
+      <Field>
+        <Label>{t("dynamic.matrix_size", value.matrix_size)}</Label>
+        <TextInput min={8} max={128} step={8} value={value.matrix_size} onChange={(e) => onChange({ ...value, matrix_size: Number(e.target.value) })}  type="range"/>
         <span className="dim">{t("dynamic.matrix_size_hint")}</span>
-      </label>
-    </div>
+      </Field>
+    </Col>
   );
 }

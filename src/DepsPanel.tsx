@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Button, Notice, Row, Section } from "./ui/kit";
 import { api } from "./api";
 import type { TFn } from "./i18n";
 import type { DepsStatus } from "./types";
@@ -45,9 +46,9 @@ export default function DepsPanel({ t }: { t: TFn }) {
   const cmdRow = (cmd: string) => (
     <div className="cmd-row">
       <code>{cmd}</code>
-      <button type="button" onClick={() => copy(cmd)}>
+      <Button onClick={() => copy(cmd)}>
         {copied === cmd ? t("help.copied") : t("help.copy")}
-      </button>
+      </Button>
     </div>
   );
 
@@ -56,8 +57,7 @@ export default function DepsPanel({ t }: { t: TFn }) {
 
   return (
     <>
-      <section>
-        <h3>{t("deps.title")}</h3>
+      <Section title={t("deps.title")}>
         {deps?.ffmpeg && <p className="ok">{t("help.ffmpeg_found", deps.ffmpeg_path ?? "")}</p>}
         {deps && !deps.ffmpeg && (
           <>
@@ -65,13 +65,13 @@ export default function DepsPanel({ t }: { t: TFn }) {
             {deps.packaging === "appimage" ? (
               <p>{t("help.appimage_included")}</p>
             ) : deps.os === "windows" ? (
-              <div className="form-row">
+              <Row>
                 <span>{t("help.windows_auto")}</span>
-                <button type="button" disabled={installing} onClick={() => void install()}>
+                <Button disabled={installing} onClick={() => void install()}>
                   {installing ? t("help.installing") : t("help.install_auto")}
-                </button>
+                </Button>
                 {installed && <span className="ok">{t("help.installed", installed)}</span>}
-              </div>
+              </Row>
             ) : (
               <>
                 {(!deps.distro || isDebian) && (
@@ -90,8 +90,8 @@ export default function DepsPanel({ t }: { t: TFn }) {
             )}
           </>
         )}
-        {error && <div className="bad">{error}</div>}
-      </section>
+        {error && <Notice>{error}</Notice>}
+      </Section>
       <SttModels t={t} />
     </>
   );

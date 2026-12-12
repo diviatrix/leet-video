@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Button, Col, Field, IconButton, Row, Section, Select, Switch, TextInput } from "./ui/kit";
 import type { TFn } from "./i18n";
 import KeyboardPicker from "./KeyboardPicker";
 import { APM_PRESETS } from "./keyboardLayout";
@@ -33,32 +34,23 @@ export default function ApmSettings({ t, apm, onChange }: Props) {
     onChange({ ...apm, key_profile: p, keys: preset ? [...preset] : apm.keys });
   };
   return (
-    <section>
-      <h3>{t("apm.title")}</h3>
-      <div className="form-col">
-        <div className="form-row">
-          <label className="switch">
-            <input
-              type="checkbox"
-              checked={apm.keyboard}
-              onChange={(e) => onChange({ ...apm, keyboard: e.target.checked })}
-            />
-            <span className="switch-track" />
-            {t("apm.keyboard")}
-          </label>
-          <label className="switch">
-            <input
-              type="checkbox"
-              checked={apm.mouse}
-              onChange={(e) => onChange({ ...apm, mouse: e.target.checked })}
-            />
-            <span className="switch-track" />
-            {t("apm.mouse")}
-          </label>
-        </div>
-      </div>
+    <Section title={t("apm.title")}>
+      <Col>
+        <Row>
+          <Switch
+            checked={apm.keyboard}
+            onChange={(v) => onChange({ ...apm, keyboard: v })}
+            label={t("apm.keyboard")}
+          />
+          <Switch
+            checked={apm.mouse}
+            onChange={(v) => onChange({ ...apm, mouse: v })}
+            label={t("apm.mouse")}
+          />
+        </Row>
+      </Col>
       <h3>{t("apm.excluded")}</h3>
-      <div className="form-col">
+      <Col>
         <span className="dim">{t("apm.excluded_hint")}</span>
         <table className="app-table">
           <tbody>
@@ -66,16 +58,11 @@ export default function ApmSettings({ t, apm, onChange }: Props) {
               <tr key={`${app}-${i}`}>
                 <td>{app}</td>
                 <td className="cell-btn">
-                  <button
-                    type="button"
-                    className="icon-btn"
-                    title={t("apm.remove")}
-                    onClick={() =>
+                  <IconButton title={t("apm.remove")} onClick={() =>
                       onChange({ ...apm, excluded_apps: apm.excluded_apps.filter((_, j) => j !== i) })
-                    }
-                  >
+                    }>
                     ✕
-                  </button>
+                  </IconButton>
                 </td>
               </tr>
             ))}
@@ -87,42 +74,37 @@ export default function ApmSettings({ t, apm, onChange }: Props) {
             )}
           </tbody>
         </table>
-        <div className="field-row">
-          <input
-            placeholder={t("app_placeholder")}
-            value={newApp}
-            onChange={(e) => setNewApp(e.target.value)}
-            onKeyDown={(e) => {
+        <Row>
+          <TextInput placeholder={t("app_placeholder")} value={newApp} onChange={(e) => setNewApp(e.target.value)} onKeyDown={(e) => {
               if (e.key === "Enter") addApp();
-            }}
-          />
-          <button type="button" onClick={addApp}>
+            }} />
+          <Button onClick={addApp}>
             {t("apm.add")}
-          </button>
-        </div>
-      </div>
+          </Button>
+        </Row>
+      </Col>
       <h3>{t("apm.keys")}</h3>
-      <div className="form-col">
-        <div className="field-row">
-          <label className="inline-field">
+      <Col>
+        <Row>
+          <Field variant="inline">
             {t("kb.profile")}{" "}
-            <select value={apm.key_profile} onChange={(e) => onProfile(e.target.value as ApmKeyProfile)}>
+            <Select value={apm.key_profile} onChange={(e) => onProfile(e.target.value as ApmKeyProfile)}>
               {(Object.keys(PROFILE_KEY) as ApmKeyProfile[]).map((p) => (
                 <option key={p} value={p}>
                   {t(PROFILE_KEY[p])}
                 </option>
               ))}
-            </select>
-          </label>
-          <button type="button" onClick={() => setPickerOpen(true)}>
+            </Select>
+          </Field>
+          <Button onClick={() => setPickerOpen(true)}>
             {t("apm.keys_button")}
-          </button>
+          </Button>
           <span className="dim">
             {t("apm.keys_summary", t(PROFILE_NAME[apm.key_profile]), apm.keys.length)}
           </span>
-        </div>
+        </Row>
         <span className="dim">{t("apm.mouse_hint")}</span>
-      </div>
+      </Col>
       {pickerOpen && (
         <KeyboardPicker
           t={t}
@@ -131,6 +113,6 @@ export default function ApmSettings({ t, apm, onChange }: Props) {
           onClose={() => setPickerOpen(false)}
         />
       )}
-    </section>
+    </Section>
   );
 }

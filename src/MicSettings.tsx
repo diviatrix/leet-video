@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Button, Col, Field, Label, Row, Section, Select, TextInput } from "./ui/kit";
 import { useTauriEvent } from "./useTauriEvent";
 import { api } from "./api";
 import type { TFn } from "./i18n";
@@ -26,49 +27,40 @@ export default function MicSettings({ t, mic, onChange }: Props) {
     setActive(payload.mic_active);
   });
   return (
-    <section>
-      <h3>{t("mic.title")}</h3>
-      <div className="form-col">
-        <label className="checkbox-field">
-          <input
-            type="checkbox"
-            checked={mic.enabled}
-            onChange={(e) => onChange({ ...mic, enabled: e.target.checked })}
-          />
-          <span className="field-label">{t("mic.enable")}</span>
+    <Section title={t("mic.title")}>
+      <Col>
+        <Field variant="check">
+          <TextInput checked={mic.enabled} onChange={(e) => onChange({ ...mic, enabled: e.target.checked })}  type="checkbox"/>
+          <Label>{t("mic.enable")}</Label>
           <span className="dim">{t("mic.enable_hint")}</span>
-        </label>
-        <div className="field">
-          <span className="field-label">{t("mic.device")}</span>
-          <div className="field-row">
-            <select
-              value={mic.device_id}
-              disabled={!mic.enabled}
-              onChange={(e) => onChange({ ...mic, device_id: e.target.value })}
-            >
+        </Field>
+        <Field>
+          <Label>{t("mic.device")}</Label>
+          <Row>
+            <Select value={mic.device_id} disabled={!mic.enabled} onChange={(e) => onChange({ ...mic, device_id: e.target.value })}>
               <option value="">{t("mic.device_default")}</option>
               {devices.map((d) => (
                 <option key={d.id} value={d.id}>
                   {d.name}
                 </option>
               ))}
-            </select>
-            <button type="button" onClick={refresh}>
+            </Select>
+            <Button onClick={refresh}>
               {t("mic.refresh")}
-            </button>
+            </Button>
             {devices.length === 0 && <span className="dim">{t("mic.no_devices")}</span>}
-          </div>
-        </div>
-        <div className="field">
-          <span className="field-label">{t("mic.level")}</span>
-          <div className="field-row">
+          </Row>
+        </Field>
+        <Field>
+          <Label>{t("mic.level")}</Label>
+          <Row>
             <meter className="mic-meter" min={0} max={1} value={level} />
             <span className="dim">
               {mic.enabled && active ? t("mic.listening") : t("mic.off")}
             </span>
-          </div>
-        </div>
-      </div>
-    </section>
+          </Row>
+        </Field>
+      </Col>
+    </Section>
   );
 }

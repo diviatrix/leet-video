@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Button, Field, Select } from "./ui/kit";
 import type { TFn } from "./i18n";
 import { APM_PRESETS, KEY_ROWS, isKey, type KeyDef } from "./keyboardLayout";
 import type { ApmConfig, ApmKeyProfile } from "./types";
@@ -35,38 +36,29 @@ export default function KeyboardPicker({ t, apm, onChange, onClose }: Props) {
   const keyNode = (key: KeyDef) => {
     const on = keys.has(key.code);
     return (
-      <button
-        key={key.code}
-        type="button"
-        className="key"
-        data-on={on || undefined}
-        data-w={Math.round((key.w ?? 1) * 100)}
-        data-h={Math.round((key.h ?? 1) * 100)}
-        title={t(on ? "kb.key_on" : "kb.key_off", key.label)}
-        onClick={() => toggleKey(key.code)}
-      >
+      <Button className="key" key={key.code} data-on={on || undefined} data-w={Math.round((key.w ?? 1) * 100)} data-h={Math.round((key.h ?? 1) * 100)} title={t(on ? "kb.key_on" : "kb.key_off", key.label)} onClick={() => toggleKey(key.code)}>
         {key.label}
-      </button>
+      </Button>
     );
   };
   return (
     <Modal title={t("kb.title")} className="modal-kb" backdropCloses onClose={onClose}>
         <div className="kb-toolbar">
-          <label className="inline-field">
+          <Field variant="inline">
             {t("kb.profile")}{" "}
-            <select value={profile} onChange={(e) => onProfile(e.target.value as ApmKeyProfile)}>
+            <Select value={profile} onChange={(e) => onProfile(e.target.value as ApmKeyProfile)}>
               {(Object.keys(PROFILE_KEY) as ApmKeyProfile[]).map((p) => (
                 <option key={p} value={p}>
                   {t(PROFILE_KEY[p])}
                 </option>
               ))}
-            </select>
-          </label>
+            </Select>
+          </Field>
           <span className="dim">{t("kb.tracked_count", keys.size)}</span>
           <span className="spacer" />
-          <button type="button" onClick={() => apply(new Set(), "custom")}>
+          <Button onClick={() => apply(new Set(), "custom")}>
             {t("kb.clear_all")}
-          </button>
+          </Button>
         </div>
         <div className="kb">
           {KEY_ROWS.map((row, i) => (
@@ -86,9 +78,9 @@ export default function KeyboardPicker({ t, apm, onChange, onClose }: Props) {
           ))}
         </div>
         <div className="modal-actions">
-          <button className="primary" onClick={onClose}>
+          <Button variant="primary" onClick={onClose}>
             {t("kb.done")}
-          </button>
+          </Button>
         </div>
     </Modal>
   );

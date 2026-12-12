@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Button, Field, Label, Notice, Row, Section, TextInput } from "./ui/kit";
 import { useTauriEvent } from "./useTauriEvent";
 import { api } from "./api";
 import type { TFn } from "./i18n";
@@ -69,49 +70,38 @@ export default function HelpPanel({ t }: { t: TFn }) {
   useTauriEvent<{ percent: number }>("update-progress", (payload) => setPercent(payload.percent));
 
   return (
-    <section>
-      <h3>{t("help.title")}</h3>
+    <Section title={t("help.title")}>
       {version && <p>{t("help.version", version)}</p>}
-      <div className="field">
-        <span className="field-label">{t("help.channel")}</span>
-        <div className="field-row">
-          <label className="radio-field">
-            <input
-              type="radio"
-              name="update-channel"
-              checked={channel === "release"}
-              onChange={() => changeChannel("release")}
-            />
+      <Field>
+        <Label>{t("help.channel")}</Label>
+        <Row>
+          <Field variant="radio">
+            <TextInput name="update-channel" checked={channel === "release"} onChange={() => changeChannel("release")}  type="radio"/>
             {t("help.channel_release")}
-          </label>
-          <label className="radio-field">
-            <input
-              type="radio"
-              name="update-channel"
-              checked={channel === "beta"}
-              onChange={() => changeChannel("beta")}
-            />
+          </Field>
+          <Field variant="radio">
+            <TextInput name="update-channel" checked={channel === "beta"} onChange={() => changeChannel("beta")}  type="radio"/>
             {t("help.channel_beta")}
-          </label>
-        </div>
+          </Field>
+        </Row>
         <span className="dim">{t("help.channel_hint")}</span>
-      </div>
-      <div className="form-row">
+      </Field>
+      <Row>
         {checking ? (
           <span className="dim">{t("help.update_checking")}</span>
         ) : latest ? (
           <>
             <span className="ok">{t("help.update_available", latest.version)}</span>
-            <button type="button" disabled={installing} onClick={install}>
+            <Button disabled={installing} onClick={install}>
               {installing ? t("help.updating", String(percent)) : t("help.update_button")}
-            </button>
+            </Button>
           </>
         ) : (
           <span className="dim">{t("help.up_to_date")}</span>
         )}
-      </div>
-      {error && <div className="bad">{error}</div>}
+      </Row>
+      {error && <Notice>{error}</Notice>}
       <p className="dim">{t("help.obs_hint")}</p>
-    </section>
+    </Section>
   );
 }

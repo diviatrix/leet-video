@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { Button, TextInput } from "./ui/kit";
 import type { TFn } from "./i18n";
 import type { AiModel } from "./types";
 export default function ModelPicker({
@@ -32,41 +33,24 @@ export default function ModelPicker({
   }, [models, query]);
   return (
     <div className="model-picker" ref={root}>
-      <input
-        value={value}
-        placeholder={t("settings.ai_model_placeholder")}
-        onFocus={() => setOpen(true)}
-        onChange={(e) => onChange(e.target.value)}
-      />
+      <TextInput value={value} placeholder={t("settings.ai_model_placeholder")} onFocus={() => setOpen(true)} onChange={(e) => onChange(e.target.value)} />
       {open && (
         <div className="model-picker-list">
-          <input
-            className="model-picker-search"
-            value={query}
-            autoFocus
-            placeholder={t("settings.ai_model_search")}
-            onChange={(e) => setQuery(e.target.value)}
-            onKeyDown={(e) => {
+          <TextInput value={query} autoFocus placeholder={t("settings.ai_model_search")} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => {
               if (e.key === "Escape") setOpen(false);
               if (e.key === "Enter" && filtered[0]) {
                 onChange(filtered[0].id);
                 setOpen(false);
               }
-            }}
-          />
+            }} />
           {filtered.length === 0 ? (
             <div className="model-picker-item dim">{t("settings.ai_no_models")}</div>
           ) : (
             filtered.map((m) => (
-              <button
-                type="button"
-                key={m.id}
-                className="model-picker-item" data-active={m.id === value || undefined}
-                onClick={() => {
+              <Button className="model-picker-item" key={m.id} data-active={m.id === value || undefined} onClick={() => {
                   onChange(m.id);
                   setOpen(false);
-                }}
-              >
+                }}>
                 <span className="model-picker-id">{m.id}</span>
                 {m.name && m.name !== m.id && <span className="dim">{m.name}</span>}
                 {(m.price_in || m.price_out) && (
@@ -79,7 +63,7 @@ export default function ModelPicker({
                       .join(" · ")}
                   </span>
                 )}
-              </button>
+              </Button>
             ))
           )}
         </div>

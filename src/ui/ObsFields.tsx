@@ -1,6 +1,6 @@
 import type { TFn } from "../i18n";
 import type { ObsConfig } from "../types";
-import { NumberField, TextField } from "./fields";
+import { NumberField, Row, TextField } from "./kit";
 
 interface Props {
   t: TFn;
@@ -10,7 +10,7 @@ interface Props {
 
 export default function ObsFields({ t, obs, onChange }: Props) {
   return (
-    <div className="field-row">
+    <Row>
       <TextField
         label={t("settings.host")}
         value={obs.host}
@@ -27,6 +27,6 @@ export default function ObsFields({ t, obs, onChange }: Props) {
         value={obs.password}
         onChange={(password) => onChange({ ...obs, password })}
       />
-    </div>
+    </Row>
   );
 }

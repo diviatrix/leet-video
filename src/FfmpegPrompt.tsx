@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Button, Notice } from "./ui/kit";
 import { useTauriEvent } from "./useTauriEvent";
 import { api } from "./api";
 import type { TFn } from "./i18n";
@@ -42,19 +43,14 @@ export default function FfmpegPrompt({ t, onDecline, onInstalled }: Props) {
           ) : (
             <p className="dim">{t("prompt.downloading")}</p>
           ))}
-        {error && <div className="bad">{error}</div>}
+        {error && <Notice>{error}</Notice>}
         <div className="modal-actions">
-          <button type="button" onClick={onDecline} disabled={busy}>
+          <Button onClick={onDecline} disabled={busy}>
             {t("prompt.decline")}
-          </button>
-          <button
-            type="button"
-            className="primary"
-            onClick={() => void install()}
-            disabled={busy}
-          >
+          </Button>
+          <Button variant="primary" onClick={() => void install()} disabled={busy}>
             {t("prompt.download")}
-          </button>
+          </Button>
         </div>
     </Modal>
   );

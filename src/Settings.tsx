@@ -9,7 +9,7 @@ import Tabs from "./Tabs";
 import Modal from "./ui/Modal";
 import ObsFields from "./ui/ObsFields";
 import ChatFields from "./ui/ChatFields";
-import { HotkeyButton } from "./ui/fields";
+import { Button, Col, Field, HotkeyButton, IconButton, Label, Notice, Row, Section, Select, TextInput } from "./ui/kit";
 import DepsPanel from "./DepsPanel";
 import HelpPanel from "./HelpPanel";
 import type { TFn } from "./i18n";
@@ -239,21 +239,17 @@ export default function Settings({
         <div className="modal-body">
         {tab === "general" && (
           <>
-            <section>
-              <h3>{t("settings.obs")}</h3>
+            <Section title={t("settings.obs")}>
               <ObsFields
                 t={t}
                 obs={draft.obs}
                 onChange={(obs) => setDraft((d) => ({ ...d, obs }))}
               />
-            </section>
-            <section>
-              <h3>{t("settings.window")}</h3>
-              <label className="field">
-                <span className="field-label">{t("settings.close_behavior")}</span>
-                <select
-                  value={draft.window.close_behavior}
-                  onChange={(e) =>
+            </Section>
+            <Section title={t("settings.window")}>
+              <Field>
+                <Label>{t("settings.close_behavior")}</Label>
+                <Select value={draft.window.close_behavior} onChange={(e) =>
                     setDraft((d) => ({
                       ...d,
                       window: {
@@ -261,38 +257,30 @@ export default function Settings({
                         close_behavior: e.target.value as CloseBehavior,
                       },
                     }))
-                  }
-                >
+                  }>
                   <option value="hide_to_tray">{t("settings.close_hide")}</option>
                   <option value="close">{t("settings.close_quit")}</option>
-                </select>
+                </Select>
                 <span className="dim">{t("settings.close_hint")}</span>
-              </label>
-            </section>
-            <section>
-              <h3>{t("settings.language")}</h3>
-              <label className="field">
-                <select
-                  value={draft.ui.language}
-                  onChange={(e) =>
+              </Field>
+            </Section>
+            <Section title={t("settings.language")}>
+              <Field>
+                <Select value={draft.ui.language} onChange={(e) =>
                     setDraft((d) => ({ ...d, ui: { ...d.ui, language: e.target.value as Language } }))
-                  }
-                >
+                  }>
                   <option value="en">English</option>
                   <option value="ru">Русский</option>
-                </select>
-              </label>
-            </section>
-            <section>
-              <h3>{t("settings.profile")}</h3>
-              <div className="form-col">
-                <div className="field-row">
-                  <button type="button" onClick={() => void api.exportProfile()}>
+                </Select>
+              </Field>
+            </Section>
+            <Section title={t("settings.profile")}>
+              <Col>
+                <Row>
+                  <Button onClick={() => void api.exportProfile()}>
                     {t("settings.profile_export")}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() =>
+                  </Button>
+                  <Button onClick={() =>
                       void api.importProfile().then((cfg) => {
                         if (cfg) {
                           setDraft(cfg);
@@ -300,118 +288,82 @@ export default function Settings({
                           onSaved(cfg);
                         }
                       })
-                    }
-                  >
+                    }>
                     {t("settings.profile_import")}
-                  </button>
-                </div>
+                  </Button>
+                </Row>
                 <span className="dim">{t("settings.profile_hint")}</span>
-              </div>
-            </section>
-            <section>
-              <h3>{t("data.title")}</h3>
-              <div className="form-col">
-                <div className="field">
-                  <div className="field-row">
-                    <input
-                      value={draft.data.dir}
-                      placeholder={t("data.dir_placeholder")}
-                      onChange={(e) =>
+              </Col>
+            </Section>
+            <Section title={t("data.title")}>
+              <Col>
+                <Field>
+                  <Row>
+                    <TextInput value={draft.data.dir} placeholder={t("data.dir_placeholder")} onChange={(e) =>
                         setDraft((d) => ({ ...d, data: { ...d.data, dir: e.target.value } }))
-                      }
-                    />
-                    <button
-                      type="button"
-                      onClick={() =>
+                      } />
+                    <Button onClick={() =>
                         void api.pickFolder().then((p) => {
                           if (p) setDraft((d) => ({ ...d, data: { ...d.data, dir: p } }));
                         })
-                      }
-                    >
+                      }>
                       {t("settings.choose")}
-                    </button>
-                    <button
-                      type="button"
-                      disabled={!draft.data.dir}
-                      onClick={() => setDraft((d) => ({ ...d, data: { ...d.data, dir: "" } }))}
-                    >
+                    </Button>
+                    <Button disabled={!draft.data.dir} onClick={() => setDraft((d) => ({ ...d, data: { ...d.data, dir: "" } }))}>
                       {t("settings.reset")}
-                    </button>
-                  </div>
+                    </Button>
+                  </Row>
                   <span className="dim">{t("data.dir_hint")}</span>
-                </div>
-                <label className="checkbox-field">
-                  <input
-                    type="checkbox"
-                    checked={draft.data.same_as_records}
-                    onChange={(e) =>
+                </Field>
+                <Field variant="check">
+                  <TextInput checked={draft.data.same_as_records} onChange={(e) =>
                       setDraft((d) => ({
                         ...d,
                         data: { ...d.data, same_as_records: e.target.checked },
                       }))
-                    }
-                  />
-                  <span className="field-label">{t("data.same_as_records")}</span>
+                    }  type="checkbox"/>
+                  <Label>{t("data.same_as_records")}</Label>
                   <span className="dim">{t("data.same_as_records_hint")}</span>
-                </label>
-              </div>
-            </section>
-            <section>
-              <h3>{t("settings.export")}</h3>
-              <div className="form-col">
-                <div className="field">
-                  <div className="field-row">
-                    <input
-                      value={draft.export.dir}
-                      placeholder={t("settings.export_dir_placeholder")}
-                      onChange={(e) => setDraft((d) => ({ ...d, export: { ...d.export, dir: e.target.value } }))}
-                    />
-                    <button
-                      type="button"
-                      onClick={() =>
+                </Field>
+              </Col>
+            </Section>
+            <Section title={t("settings.export")}>
+              <Col>
+                <Field>
+                  <Row>
+                    <TextInput value={draft.export.dir} placeholder={t("settings.export_dir_placeholder")} onChange={(e) => setDraft((d) => ({ ...d, export: { ...d.export, dir: e.target.value } }))} />
+                    <Button onClick={() =>
                         void api.pickFolder().then((p) => {
                           if (p) setDraft((d) => ({ ...d, export: { ...d.export, dir: p } }));
                         })
-                      }
-                    >
+                      }>
                       {t("settings.choose")}
-                    </button>
-                    <button
-                      type="button"
-                      disabled={!draft.export.dir}
-                      onClick={() => setDraft((d) => ({ ...d, export: { ...d.export, dir: "" } }))}
-                    >
+                    </Button>
+                    <Button disabled={!draft.export.dir} onClick={() => setDraft((d) => ({ ...d, export: { ...d.export, dir: "" } }))}>
                       {t("settings.reset")}
-                    </button>
-                  </div>
+                    </Button>
+                  </Row>
                   <span className="dim">{t("settings.export_dir_hint")}</span>
-                </div>
-                <label className="field checkbox-field">
-                  <input
-                    type="checkbox"
-                    checked={draft.export.fast_copy}
-                    onChange={(e) =>
+                </Field>
+                <Field variant="check">
+                  <TextInput checked={draft.export.fast_copy} onChange={(e) =>
                       setDraft((d) => ({ ...d, export: { ...d.export, fast_copy: e.target.checked } }))
-                    }
-                  />
-                  <span className="field-label">{t("settings.fast_copy")}</span>
+                    }  type="checkbox"/>
+                  <Label>{t("settings.fast_copy")}</Label>
                   <span className="dim">{t("settings.fast_copy_hint")}</span>
-                </label>
-              </div>
-            </section>
+                </Field>
+              </Col>
+            </Section>
           </>
         )}
         {tab === "deps" && <DepsPanel t={t} />}
         {tab === "help" && <HelpPanel t={t} />}
         {tab === "integration" && (
-          <section>
-            <h3>{t("settings.ai")}</h3>
-            <div className="form-col">
-              <label className="field">
-                <span className="field-label">{t("settings.ai_provider")}</span>
-                <select
-                  value={draft.ai.provider}
-                  onChange={(e) => {
+          <Section title={t("settings.ai")}>
+            <Col>
+              <Field>
+                <Label>{t("settings.ai_provider")}</Label>
+                <Select value={draft.ai.provider} onChange={(e) => {
                     const provider = e.target.value as AiConfig["provider"];
                     const base_url =
                       provider === "ollama" && !draft.ai.base_url
@@ -420,35 +372,26 @@ export default function Settings({
                     setDraft({ ...draft, ai: { ...draft.ai, provider, base_url } });
                     setAiModels([]);
                     setAiHint(null);
-                  }}
-                >
+                  }}>
                   <option value="none">{t("settings.ai_provider_none")}</option>
                   <option value="openai">OpenAI</option>
                   <option value="claude">Claude</option>
                   <option value="openrouter">OpenRouter</option>
                   <option value="ollama">Ollama</option>
                   <option value="custom">{t("settings.ai_provider_custom")}</option>
-                </select>
-              </label>
+                </Select>
+              </Field>
               {showAiKey && (
-                <label className="field">
-                  <span className="field-label">{t("settings.ai_api_key")}</span>
-                  <input
-                    type="password"
-                    value={draft.ai.api_key}
-                    onChange={(e) => setDraft({ ...draft, ai: { ...draft.ai, api_key: e.target.value } })}
-                  />
-                </label>
+                <Field>
+                  <Label>{t("settings.ai_api_key")}</Label>
+                  <TextInput value={draft.ai.api_key} onChange={(e) => setDraft({ ...draft, ai: { ...draft.ai, api_key: e.target.value } })}  type="password"/>
+                </Field>
               )}
               {showAiBaseUrl && (
-                <label className="field">
-                  <span className="field-label">{t("settings.ai_base_url")}</span>
-                  <input
-                    value={draft.ai.base_url}
-                    placeholder={aiProvider === "ollama" ? "http://localhost:11434" : "https://"}
-                    onChange={(e) => setDraft({ ...draft, ai: { ...draft.ai, base_url: e.target.value } })}
-                  />
-                </label>
+                <Field>
+                  <Label>{t("settings.ai_base_url")}</Label>
+                  <TextInput value={draft.ai.base_url} placeholder={aiProvider === "ollama" ? "http://localhost:11434" : "https://"} onChange={(e) => setDraft({ ...draft, ai: { ...draft.ai, base_url: e.target.value } })} />
+                </Field>
               )}
               <ChatFields
                 t={t}
@@ -456,25 +399,24 @@ export default function Settings({
                 hideEnabled
                 onChange={(chat) => setDraft((d) => ({ ...d, chat }))}
               />
-              <div className="form-row">
-                <button type="button" onClick={checkAi}>
+              <Row>
+                <Button onClick={checkAi}>
                   {t("settings.ai_check")}
-                </button>
+                </Button>
                 {aiResult && <span>{aiResult}</span>}
-              </div>
+              </Row>
               {aiHint && (
-                <div className="form-row">
+                <Row>
                   <span className="dim">{aiHint}</span>
-                </div>
+                </Row>
               )}
-            </div>
-          </section>
+            </Col>
+          </Section>
         )}
         {tab === "hotkeys" && (
           <>
-            <section>
-              <h3>{t("settings.hotkeys_actions")}</h3>
-              <div className="form-col">
+            <Section title={t("settings.hotkeys_actions")}>
+              <Col>
                 {(
                   [
                     ["chat_overlay", "settings.hotkey_chat_overlay"],
@@ -483,8 +425,8 @@ export default function Settings({
                     ["both", "settings.hotkey_both"],
                   ] as const
                 ).map(([key, label]) => (
-                  <div className="form-row" key={key}>
-                    <span className="field-label">{t(label)}</span>
+                  <Row key={key}>
+                    <Label>{t(label)}</Label>
                     <HotkeyButton
                       value={draft.hotkeys[key]}
                       capturing={capturing === `hk:${key}`}
@@ -492,35 +434,27 @@ export default function Settings({
                       emptyLabel={t("settings.assign_hotkey")}
                       onToggle={() => setCapturing(capturing === `hk:${key}` ? null : `hk:${key}`)}
                     />
-                  </div>
+                  </Row>
                 ))}
                 <span className="dim">{t("settings.hotkeys_hint")}</span>
-              </div>
-            </section>
-            <section>
-            <h3>{t("settings.flags")}</h3>
-            <div className="form-row">
-              <button type="button" onClick={addFlag}>
+              </Col>
+            </Section>
+            <Section title={t("settings.flags")}>
+            <Row>
+              <Button onClick={addFlag}>
                 {t("settings.add_flag")}
-              </button>
-              <button type="button" onClick={() => void importFlags()}>
+              </Button>
+              <Button onClick={() => void importFlags()}>
                 {t("settings.import_flags")}
-              </button>
-              <button type="button" onClick={() => void exportFlags()}>
+              </Button>
+              <Button onClick={() => void exportFlags()}>
                 {t("settings.export_flags")}
-              </button>
-            </div>
+              </Button>
+            </Row>
             {draft.flags.map((f) => (
-              <div className="form-row" key={f.id}>
-                <input
-                  className="emoji-input"
-                  value={f.emoji}
-                  onChange={(e) => patchFlag(f.id, { emoji: e.target.value })}
-                />
-                <input
-                  value={f.name}
-                  onChange={(e) => patchFlag(f.id, { name: e.target.value })}
-                />
+              <Row key={f.id}>
+                <TextInput value={f.emoji} onChange={(e) => patchFlag(f.id, { emoji: e.target.value })} />
+                <TextInput value={f.name} onChange={(e) => patchFlag(f.id, { name: e.target.value })} />
                 <HotkeyButton
                   value={f.hotkey}
                   capturing={capturing === f.id}
@@ -528,17 +462,12 @@ export default function Settings({
                   emptyLabel={t("settings.assign_hotkey")}
                   onToggle={() => setCapturing(capturing === f.id ? null : f.id)}
                 />
-                <button
-                  type="button"
-                  className="icon-btn"
-                  title={t("settings.delete_flag")}
-                  onClick={() => setDraft((d) => ({ ...d, flags: d.flags.filter((x) => x.id !== f.id) }))}
-                >
+                <IconButton title={t("settings.delete_flag")} onClick={() => setDraft((d) => ({ ...d, flags: d.flags.filter((x) => x.id !== f.id) }))}>
                   ✕
-                </button>
-              </div>
+                </IconButton>
+              </Row>
             ))}
-          </section>
+          </Section>
           </>
         )}
         {tab === "apm" && (
@@ -550,14 +479,11 @@ export default function Settings({
         )}
         {tab === "voice" && (
           <>
-            <section>
-              <h3>{t("settings.audio_source")}</h3>
-              <div className="form-col">
-                <label className="field">
-                  <span className="field-label">{t("settings.audio_source")}</span>
-                  <select
-                    value={draft.timeline.audio_source}
-                    onChange={(e) =>
+            <Section title={t("settings.audio_source")}>
+              <Col>
+                <Field>
+                  <Label>{t("settings.audio_source")}</Label>
+                  <Select value={draft.timeline.audio_source} onChange={(e) =>
                       setDraft((d) => ({
                         ...d,
                         timeline: {
@@ -565,15 +491,14 @@ export default function Settings({
                           audio_source: e.target.value as AudioSource,
                         },
                       }))
-                    }
-                  >
+                    }>
                     <option value="microphone">{t("settings.audio_source_mic")}</option>
                     <option value="video">{t("settings.audio_source_video")}</option>
-                  </select>
+                  </Select>
                   <span className="dim">{t("settings.audio_source_hint")}</span>
-                </label>
+                </Field>
                 {draft.timeline.audio_source === "video" && (
-                  <div className="field-row">
+                  <Row>
                     <span className="dim">
                       {videoAudioBusy
                         ? t("tracks.analyzing", 0)
@@ -583,13 +508,13 @@ export default function Settings({
                             ? t("tracks.stale")
                             : t("tracks.analyzed")}
                     </span>
-                    <button type="button" onClick={onAnalyzeVideoAudio} disabled={videoAudioBusy}>
+                    <Button onClick={onAnalyzeVideoAudio} disabled={videoAudioBusy}>
                       {t("tracks.analyze")}
-                    </button>
-                  </div>
+                    </Button>
+                  </Row>
                 )}
-              </div>
-            </section>
+              </Col>
+            </Section>
             <MicSettings
               t={t}
               mic={draft.mic}
@@ -611,85 +536,65 @@ export default function Settings({
         )}
         {tab === "video" && (
           <>
-            <section>
-              <h3>{t("settings.ai_model")}</h3>
-              <div className="form-col">
-              <div className="field">
-                <span className="field-label">{t("settings.ai_model")}</span>
-                <div className="field-row">
+            <Section title={t("settings.ai_model")}>
+              <Col>
+              <Field>
+                <Label>{t("settings.ai_model")}</Label>
+                <Row>
                   <ModelPicker
                     t={t}
                     value={draft.ai.model}
                     models={aiModels}
                     onChange={(model) => setDraft({ ...draft, ai: { ...draft.ai, model } })}
                   />
-                  <button type="button" onClick={loadAiModels}>
+                  <Button onClick={loadAiModels}>
                     {t("settings.ai_load_models")}
-                  </button>
-                </div>
-              </div>
-              </div>
-            </section>
-            <section>
-              <h3>{t("settings.export")}</h3>
-              <div className="form-col">
-                <div className="field-row">
-                  <label className="field">
-                    <span className="field-label">{t("settings.container")}</span>
-                    <select
-                      value={draft.export.container}
-                      onChange={(e) =>
+                  </Button>
+                </Row>
+              </Field>
+              </Col>
+            </Section>
+            <Section title={t("settings.export")}>
+              <Col>
+                <Row>
+                  <Field>
+                    <Label>{t("settings.container")}</Label>
+                    <Select value={draft.export.container} onChange={(e) =>
                         setDraft((d) => ({
                           ...d,
                           export: { ...d.export, container: e.target.value as "mp4" | "mkv" },
                         }))
-                      }
-                    >
+                      }>
                       <option value="mp4">mp4</option>
                       <option value="mkv">mkv</option>
-                    </select>
+                    </Select>
                     <span className="dim">{t("settings.container_hint")}</span>
-                  </label>
-                  <label className="field">
-                    <span className="field-label">{t("settings.codec")}</span>
-                    <select
-                      value={draft.export.codec}
-                      disabled={draft.export.fast_copy}
-                      onChange={(e) =>
+                  </Field>
+                  <Field>
+                    <Label>{t("settings.codec")}</Label>
+                    <Select value={draft.export.codec} disabled={draft.export.fast_copy} onChange={(e) =>
                         setDraft((d) => ({ ...d, export: { ...d.export, codec: e.target.value as "h264" | "h265" } }))
-                      }
-                    >
+                      }>
                       <option value="h264">h264</option>
                       <option value="h265">h265</option>
-                    </select>
+                    </Select>
                     <span className="dim">{t("settings.codec_hint")}</span>
-                  </label>
-                </div>
-                <label className="field">
-                  <span className="field-label">{t("settings.quality", draft.export.quality)}</span>
-                  <input
-                    type="range"
-                    min={0}
-                    max={100}
-                    value={draft.export.quality}
-                    disabled={draft.export.fast_copy}
-                    onChange={(e) =>
+                  </Field>
+                </Row>
+                <Field>
+                  <Label>{t("settings.quality", draft.export.quality)}</Label>
+                  <TextInput min={0} max={100} value={draft.export.quality} disabled={draft.export.fast_copy} onChange={(e) =>
                       setDraft((d) => ({
                         ...d,
                         export: { ...d.export, quality: Number(e.target.value) },
                       }))
-                    }
-                  />
+                    }  type="range"/>
                   <span className="dim">
                     {draft.export.fast_copy ? t("settings.quality_unused") : t("settings.quality_hint")}
                   </span>
-                </label>
-                <label className="field checkbox-field">
-                  <input
-                    type="checkbox"
-                    checked={draft.export.subtitles.enabled}
-                    disabled={draft.export.fast_copy}
-                    onChange={(e) =>
+                </Field>
+                <Field variant="check">
+                  <TextInput checked={draft.export.subtitles.enabled} disabled={draft.export.fast_copy} onChange={(e) =>
                       setDraft((d) => ({
                         ...d,
                         export: {
@@ -697,26 +602,19 @@ export default function Settings({
                           subtitles: { ...d.export.subtitles, enabled: e.target.checked },
                         },
                       }))
-                    }
-                  />
-                  <span className="field-label">{t("settings.subtitles")}</span>
+                    }  type="checkbox"/>
+                  <Label>{t("settings.subtitles")}</Label>
                   <span className="dim">
                     {draft.export.fast_copy ? t("settings.subtitles_unused") : t("settings.subtitles_hint")}
                   </span>
-                </label>
+                </Field>
                 {draft.export.subtitles.enabled && (
                   <>
-                    <label className="field">
-                      <span className="field-label">
+                    <Field>
+                      <Label>
                         {t("settings.subtitles_size", draft.export.subtitles.size)}
-                      </span>
-                      <input
-                        type="range"
-                        min={2}
-                        max={20}
-                        value={draft.export.subtitles.size}
-                        disabled={draft.export.fast_copy}
-                        onChange={(e) =>
+                      </Label>
+                      <TextInput min={2} max={20} value={draft.export.subtitles.size} disabled={draft.export.fast_copy} onChange={(e) =>
                           setDraft((d) => ({
                             ...d,
                             export: {
@@ -724,15 +622,11 @@ export default function Settings({
                               subtitles: { ...d.export.subtitles, size: Number(e.target.value) },
                             },
                           }))
-                        }
-                      />
-                    </label>
-                    <label className="field">
-                      <span className="field-label">{t("settings.subtitles_position")}</span>
-                      <select
-                        value={draft.export.subtitles.position}
-                        disabled={draft.export.fast_copy}
-                        onChange={(e) =>
+                        }  type="range"/>
+                    </Field>
+                    <Field>
+                      <Label>{t("settings.subtitles_position")}</Label>
+                      <Select value={draft.export.subtitles.position} disabled={draft.export.fast_copy} onChange={(e) =>
                           setDraft((d) => ({
                             ...d,
                             export: {
@@ -743,20 +637,15 @@ export default function Settings({
                               },
                             },
                           }))
-                        }
-                      >
+                        }>
                         <option value="bottom">{t("settings.subtitles_bottom")}</option>
                         <option value="top">{t("settings.subtitles_top")}</option>
-                      </select>
-                    </label>
+                      </Select>
+                    </Field>
                   </>
                 )}
-                <label className="field checkbox-field">
-                  <input
-                    type="checkbox"
-                    checked={draft.export.watermark.enabled}
-                    disabled={draft.export.fast_copy}
-                    onChange={(e) =>
+                <Field variant="check">
+                  <TextInput checked={draft.export.watermark.enabled} disabled={draft.export.fast_copy} onChange={(e) =>
                       setDraft((d) => ({
                         ...d,
                         export: {
@@ -764,27 +653,19 @@ export default function Settings({
                           watermark: { ...d.export.watermark, enabled: e.target.checked },
                         },
                       }))
-                    }
-                  />
-                  <span className="field-label">{t("settings.watermark")}</span>
+                    }  type="checkbox"/>
+                  <Label>{t("settings.watermark")}</Label>
                   <span className="dim">
                     {draft.export.fast_copy
                       ? t("settings.watermark_unused")
                       : t("settings.watermark_hint")}
                   </span>
-                </label>
+                </Field>
                 {draft.export.watermark.enabled && (
                   <>
-                    <div className="field-row">
-                      <input
-                        value={draft.export.watermark.image}
-                        readOnly
-                        placeholder={t("settings.watermark_image")}
-                      />
-                      <button
-                        type="button"
-                        disabled={draft.export.fast_copy}
-                        onClick={() => {
+                    <Row>
+                      <TextInput value={draft.export.watermark.image} readOnly placeholder={t("settings.watermark_image")} />
+                      <Button disabled={draft.export.fast_copy} onClick={() => {
                           void api.pickFile("image").then((path) => {
                             if (path) {
                               setDraft((d) => ({
@@ -796,22 +677,15 @@ export default function Settings({
                               }));
                             }
                           });
-                        }}
-                      >
+                        }}>
                         {t("settings.watermark_pick")}
-                      </button>
-                    </div>
-                    <label className="field">
-                      <span className="field-label">
+                      </Button>
+                    </Row>
+                    <Field>
+                      <Label>
                         {t("settings.watermark_x", Math.round(draft.export.watermark.x * 100))}
-                      </span>
-                      <input
-                        type="range"
-                        min={0}
-                        max={100}
-                        value={Math.round(draft.export.watermark.x * 100)}
-                        disabled={draft.export.fast_copy}
-                        onChange={(e) =>
+                      </Label>
+                      <TextInput min={0} max={100} value={Math.round(draft.export.watermark.x * 100)} disabled={draft.export.fast_copy} onChange={(e) =>
                           setDraft((d) => ({
                             ...d,
                             export: {
@@ -822,20 +696,13 @@ export default function Settings({
                               },
                             },
                           }))
-                        }
-                      />
-                    </label>
-                    <label className="field">
-                      <span className="field-label">
+                        }  type="range"/>
+                    </Field>
+                    <Field>
+                      <Label>
                         {t("settings.watermark_y", Math.round(draft.export.watermark.y * 100))}
-                      </span>
-                      <input
-                        type="range"
-                        min={0}
-                        max={100}
-                        value={Math.round(draft.export.watermark.y * 100)}
-                        disabled={draft.export.fast_copy}
-                        onChange={(e) =>
+                      </Label>
+                      <TextInput min={0} max={100} value={Math.round(draft.export.watermark.y * 100)} disabled={draft.export.fast_copy} onChange={(e) =>
                           setDraft((d) => ({
                             ...d,
                             export: {
@@ -846,20 +713,13 @@ export default function Settings({
                               },
                             },
                           }))
-                        }
-                      />
-                    </label>
-                    <label className="field">
-                      <span className="field-label">
+                        }  type="range"/>
+                    </Field>
+                    <Field>
+                      <Label>
                         {t("settings.watermark_scale", Math.round(draft.export.watermark.scale * 100))}
-                      </span>
-                      <input
-                        type="range"
-                        min={2}
-                        max={50}
-                        value={Math.round(draft.export.watermark.scale * 100)}
-                        disabled={draft.export.fast_copy}
-                        onChange={(e) =>
+                      </Label>
+                      <TextInput min={2} max={50} value={Math.round(draft.export.watermark.scale * 100)} disabled={draft.export.fast_copy} onChange={(e) =>
                           setDraft((d) => ({
                             ...d,
                             export: {
@@ -870,20 +730,13 @@ export default function Settings({
                               },
                             },
                           }))
-                        }
-                      />
-                    </label>
-                    <label className="field">
-                      <span className="field-label">
+                        }  type="range"/>
+                    </Field>
+                    <Field>
+                      <Label>
                         {t("settings.watermark_opacity", Math.round(draft.export.watermark.opacity * 100))}
-                      </span>
-                      <input
-                        type="range"
-                        min={0}
-                        max={100}
-                        value={Math.round(draft.export.watermark.opacity * 100)}
-                        disabled={draft.export.fast_copy}
-                        onChange={(e) =>
+                      </Label>
+                      <TextInput min={0} max={100} value={Math.round(draft.export.watermark.opacity * 100)} disabled={draft.export.fast_copy} onChange={(e) =>
                           setDraft((d) => ({
                             ...d,
                             export: {
@@ -894,83 +747,59 @@ export default function Settings({
                               },
                             },
                           }))
-                        }
-                      />
-                    </label>
+                        }  type="range"/>
+                    </Field>
                   </>
                 )}
-              </div>
-            </section>
-            <section>
-              <h3>{t("dynamic.analysis")}</h3>
+              </Col>
+            </Section>
+            <Section title={t("dynamic.analysis")}>
               <DynamicSettings
                 t={t}
                 value={draft.dynamic}
                 onChange={(dynamic) => setDraft((d) => ({ ...d, dynamic }))}
               />
-            </section>
+            </Section>
           </>
         )}
         {tab === "timeline" && (
           <>
-            <section>
-              <h3>{t("timeline.style")}</h3>
-              <div className="form-col">
-                <div className="field-row">
-                  <label className="radio-field">
-                    <input
-                      type="radio"
-                      name="heat-style"
-                      checked={draft.timeline.style === "bars"}
-                      onChange={() =>
+            <Section title={t("timeline.style")}>
+              <Col>
+                <Row>
+                  <Field variant="radio">
+                    <TextInput name="heat-style" checked={draft.timeline.style === "bars"} onChange={() =>
                         setDraft((d) => ({ ...d, timeline: { ...d.timeline, style: "bars" } }))
-                      }
-                    />
+                      }  type="radio"/>
                     {t("timeline.style_bars")}
-                  </label>
-                  <label className="radio-field">
-                    <input
-                      type="radio"
-                      name="heat-style"
-                      checked={draft.timeline.style === "curve"}
-                      onChange={() =>
+                  </Field>
+                  <Field variant="radio">
+                    <TextInput name="heat-style" checked={draft.timeline.style === "curve"} onChange={() =>
                         setDraft((d) => ({ ...d, timeline: { ...d.timeline, style: "curve" } }))
-                      }
-                    />
+                      }  type="radio"/>
                     {t("timeline.style_curve")}
-                  </label>
-                  <label className="radio-field">
-                    <input
-                      type="radio"
-                      name="heat-style"
-                      checked={draft.timeline.style === "filled"}
-                      onChange={() =>
+                  </Field>
+                  <Field variant="radio">
+                    <TextInput name="heat-style" checked={draft.timeline.style === "filled"} onChange={() =>
                         setDraft((d) => ({ ...d, timeline: { ...d.timeline, style: "filled" } }))
-                      }
-                    />
+                      }  type="radio"/>
                     {t("timeline.style_filled")}
-                  </label>
-                </div>
-                <label className="field">
-                  <span className="field-label">
+                  </Field>
+                </Row>
+                <Field>
+                  <Label>
                     {t("timeline.opacity", draft.timeline.opacity)}
-                  </span>
-                  <input
-                    type="range"
-                    min={0}
-                    max={100}
-                    value={draft.timeline.opacity}
-                    onChange={(e) =>
+                  </Label>
+                  <TextInput min={0} max={100} value={draft.timeline.opacity} onChange={(e) =>
                       setDraft((d) => ({
                         ...d,
                         timeline: { ...d.timeline, opacity: Number(e.target.value) },
                       }))
-                    }
-                  />
+                    }  type="range"/>
                   <span className="dim">{t("timeline.opacity_hint")}</span>
-                </label>
-                <div className="field">
-                  <span className="field-label">{t("timeline.colors")}</span>
+                </Field>
+                <Field>
+                  <Label>{t("timeline.colors")}</Label>
                   <div className="color-grid">
                     {(
                       [
@@ -981,33 +810,29 @@ export default function Settings({
                       ] as const
                     ).map(([key, labelKey]) => (
                       <label key={key} className="color-field">
-                        <input
-                          type="color"
-                          value={draft.timeline[key]}
-                          onChange={(e) =>
+                        <TextInput value={draft.timeline[key]} onChange={(e) =>
                             setDraft((d) => ({
                               ...d,
                               timeline: { ...d.timeline, [key]: e.target.value },
                             }))
-                          }
-                        />
+                          }  type="color"/>
                         <span className="track-key" data-track={key.replace("color_", "")}>{t(labelKey)}</span>
                       </label>
                     ))}
                   </div>
-                </div>
-              </div>
-            </section>
+                </Field>
+              </Col>
+            </Section>
           </>
         )}
         </div>
-        {error && <div className="bad">{error}</div>}
+        {error && <Notice>{error}</Notice>}
         <div className="modal-actions">
           {!dirty && <span className="dim">{t("settings.saved")}</span>}
-          <button type="button" onClick={() => onClose()}>{t("settings.cancel")}</button>
-          <button type="button" className="primary" onClick={save}>
+          <Button onClick={() => onClose()}>{t("settings.cancel")}</Button>
+          <Button variant="primary" onClick={save}>
             {t("settings.save")}
-          </button>
+          </Button>
         </div>
     </Modal>
   );

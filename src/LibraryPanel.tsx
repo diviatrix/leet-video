@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { Button, EmptyState, IconButton, ItemRow, Panel, PanelBody, PanelHead } from "./ui/kit";
 import { api } from "./api";
 import type { TFn } from "./i18n";
 import type { AssetItem } from "./types";
@@ -66,19 +67,18 @@ export default function LibraryPanel({ t, projectDir, onNotice }: Props) {
       .catch((e) => onNotice(String(e)));
   };
   return (
-    <div className="panel" ref={rootRef}>
-      <div className="panel-head">
+    <Panel ref={rootRef}>
+      <PanelHead>
         <span>{t("library.title", assets.length)}</span>
-        <button onClick={() => importAs("image")}>{t("library.import_image")}</button>
-        <button onClick={() => importAs("audio")}>{t("library.import_audio")}</button>
-        <button onClick={() => importAs("video")}>{t("library.import_video")}</button>
-      </div>
-      <div className="panel-body">
-        {assets.length === 0 && <div className="dim pad">{t("library.empty")}</div>}
+        <Button onClick={() => importAs("image")}>{t("library.import_image")}</Button>
+        <Button onClick={() => importAs("audio")}>{t("library.import_audio")}</Button>
+        <Button onClick={() => importAs("video")}>{t("library.import_video")}</Button>
+      </PanelHead>
+      <PanelBody>
+        {assets.length === 0 && <EmptyState>{t("library.empty")}</EmptyState>}
         {assets.map((a) => (
-          <div
+          <ItemRow
             key={a.name}
-            className="row"
             draggable
             onDragStart={(e) => {
               e.dataTransfer.setData(
@@ -92,16 +92,12 @@ export default function LibraryPanel({ t, projectDir, onNotice }: Props) {
               {a.name}
             </span>
             <span className="dim">{fmtSize(a.size)}</span>
-            <button
-              className="icon-btn"
-              title={t("library.delete")}
-              onClick={() => remove(a.name)}
-            >
+            <IconButton title={t("library.delete")} onClick={() => remove(a.name)}>
               ✕
-            </button>
-          </div>
+            </IconButton>
+          </ItemRow>
         ))}
-      </div>
-    </div>
+      </PanelBody>
+    </Panel>
   );
 }

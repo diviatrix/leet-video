@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Button, EmptyState, IconButton, ItemRow, Panel, PanelBody, PanelHead, Select, TextInput } from "./ui/kit";
 import type { TFn } from "./i18n";
 import type { FlagDef, Marker } from "./types";
 import { fmtHms, parseHms } from "./time";
@@ -18,31 +19,29 @@ export default function MarkerList(props: Props) {
   const [timeDraft, setTimeDraft] = useState<Record<string, string>>({});
   const flagById = new Map(flags.map((f) => [f.id, f]));
   return (
-    <div className="panel">
-      <div className="panel-head">
+    <Panel>
+      <PanelHead>
         <span>{t("markers.title", markers.length)}</span>
-        <button onClick={props.onAdd}>{t("markers.add")}</button>
-      </div>
-      <div className="panel-body">
-        {markers.length === 0 && <div className="dim pad">{t("markers.empty")}</div>}
+        <Button onClick={props.onAdd}>{t("markers.add")}</Button>
+      </PanelHead>
+      <PanelBody>
+        {markers.length === 0 && <EmptyState>{t("markers.empty")}</EmptyState>}
         {markers.map((m) => {
           const flag = flagById.get(m.flag);
           const known = Boolean(flag);
           return (
-            <div
+            <ItemRow
               key={m.id}
-              className={"row marker-row" + (m.id === selectedId ? " selected" : "") + (known ? "" : " unknown")}
+              className="marker-row"
+              selected={m.id === selectedId}
+              unknown={!known}
               onClick={() => {
                 props.onSelect(m.id);
                 props.onSeek(m.t);
               }}
             >
               <span className="emoji">{flag?.emoji ?? "❓"}</span>
-              <input
-                className="time-input"
-                value={timeDraft[m.id] ?? fmtHms(m.t)}
-                onChange={(e) => setTimeDraft((d) => ({ ...d, [m.id]: e.target.value }))}
-                onBlur={(e) => {
+              <TextInput value={timeDraft[m.id] ?? fmtHms(m.t)} onChange={(e) => setTimeDraft((d) => ({ ...d, [m.id]: e.target.value }))} onBlur={(e) => {
                   const parsed = parseHms(e.target.value);
                   if (parsed === null) {
                     setTimeDraft((d) => {
@@ -56,42 +55,26 @@ export default function MarkerList(props: Props) {
                       return rest;
                     });
                   }
-                }}
-                onClick={(e) => e.stopPropagation()}
-              />
-              <select
-                value={known ? m.flag : ""}
-                onClick={(e) => e.stopPropagation()}
-                onChange={(e) => props.onPatch(m.id, { flag: e.target.value })}
-              >
+                }} onClick={(e) => e.stopPropagation()} />
+              <Select value={known ? m.flag : ""} onClick={(e) => e.stopPropagation()} onChange={(e) => props.onPatch(m.id, { flag: e.target.value })}>
                 {!known && <option value="">{t("markers.deleted_flag")}</option>}
                 {flags.map((f) => (
                   <option key={f.id} value={f.id}>
                     {f.emoji} {f.name}
                   </option>
                 ))}
-              </select>
-              <input
-                className="note-input"
-                placeholder={t("markers.note")}
-                value={m.note}
-                onClick={(e) => e.stopPropagation()}
-                onChange={(e) => props.onPatch(m.id, { note: e.target.value })}
-              />
-              <button
-                className="icon-btn"
-                title={t("markers.delete")}
-                onClick={(e) => {
+              </Select>
+              <TextInput placeholder={t("markers.note")} value={m.note} onClick={(e) => e.stopPropagation()} onChange={(e) => props.onPatch(m.id, { note: e.target.value })} />
+              <IconButton title={t("markers.delete")} onClick={(e) => {
                   e.stopPropagation();
                   props.onDelete(m.id);
-                }}
-              >
+                }}>
                 ✕
-              </button>
-            </div>
+              </IconButton>
+            </ItemRow>
           );
         })}
-      </div>
-    </div>
+      </PanelBody>
+    </Panel>
   );
 }

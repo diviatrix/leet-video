@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { Button } from "./kit";
 
 export interface MenuItem {
   label: string;
@@ -33,24 +34,18 @@ export default function Menu({ label, items }: Props) {
 
   return (
     <div className="menu-root" ref={rootRef}>
-      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}>
+      <Button aria-expanded={open} onClick={() => setOpen(!open)}>
         {label}
-      </button>
+      </Button>
       {open && (
         <div className="menu-pop" role="menu">
           {items.map((it) => (
-            <button
-              type="button"
-              role="menuitem"
-              key={it.label}
-              disabled={it.disabled}
-              onClick={() => {
+            <Button role="menuitem" key={it.label} disabled={it.disabled} onClick={() => {
                 setOpen(false);
                 it.onClick();
-              }}
-            >
+              }}>
               {it.label}
-            </button>
+            </Button>
           ))}
         </div>
       )}

@@ -1,6 +1,6 @@
 import type { TFn } from "../i18n";
 import type { ChatConfig } from "../types";
-import { CheckboxField, SelectField, TextField } from "./fields";
+import { CheckboxField, Col, SelectField, TextField } from "./kit";
 
 interface Props {
   t: TFn;
@@ -12,7 +12,7 @@ interface Props {
 export default function ChatFields({ t, chat, hideEnabled, onChange }: Props) {
   const twitch = chat.platform === "twitch";
   return (
-    <div className="form-col">
+    <Col>
       {!hideEnabled && (
         <CheckboxField
           label={t("chat.enabled")}
@@ -37,6 +37,6 @@ export default function ChatFields({ t, chat, hideEnabled, onChange }: Props) {
         value={chat.channel}
         onChange={(channel) => onChange({ ...chat, channel })}
       />
-    </div>
+    </Col>
   );
 }

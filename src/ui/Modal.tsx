@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { Button } from "./kit";
 
 interface Props {
   title: string;
@@ -33,9 +34,9 @@ export default function Modal({
       >
         <h2>{title}</h2>
         {closeButton && (
-          <button type="button" className="modal-close" title={closeTitle ?? title} onClick={onClose}>
+          <Button className="modal-close" title={closeTitle ?? title} onClick={onClose}>
             ✕
-          </button>
+          </Button>
         )}
         {children}
       </div>

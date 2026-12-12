@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Button, CheckboxField, Field, IconButton, ItemRow, Label, Notice, Panel, PanelBody, PanelHead, Row, TextInput } from "./ui/kit";
 import { api } from "./api";
 import type { TFn } from "./i18n";
 import type { Track, TrackItem, TrackKind, TrackStatus, TracksFile } from "./types";
@@ -102,100 +103,84 @@ export default function TracksPanel({
   };
 
   return (
-    <div className="panel">
-      <div className="panel-head">
+    <Panel>
+      <PanelHead>
         <h3>{t("tracks.title")}</h3>
-        <div className="form-row">
-          <button type="button" onClick={() => addTrack("audio")}>
+        <Row>
+          <Button onClick={() => addTrack("audio")}>
             {t("tracks.add_audio")}
-          </button>
-          <button type="button" onClick={() => addTrack("video")}>
+          </Button>
+          <Button onClick={() => addTrack("video")}>
             {t("tracks.add_video")}
-          </button>
-        </div>
-      </div>
-      <div className="panel-body">
-        {error && <div className="bad">{error}</div>}
+          </Button>
+        </Row>
+      </PanelHead>
+      <PanelBody>
+        {error && <Notice>{error}</Notice>}
         {tracks.tracks.map((track, i) => {
           const primary = i === 0;
           return (
-            <div className="row marker-row" key={track.id}>
+            <ItemRow className="marker-row" key={track.id}>
               <span className="emoji">{track.kind === "video" ? "🎬" : "🎵"}</span>
-              <input
-                className="note-input"
-                value={track.name}
-                onChange={(e) =>
+              <TextInput value={track.name} onChange={(e) =>
                   onTracksChange({
                     ...tracks,
                     tracks: tracks.tracks.map((tr) =>
                       tr.id === track.id ? { ...tr, name: e.target.value } : tr,
                     ),
                   })
-                }
-                onBlur={(e) => patch(track.id, { name: e.target.value.trim() || track.name })}
-              />
+                } onBlur={(e) => patch(track.id, { name: e.target.value.trim() || track.name })} />
               <span className="dim">{primary ? t("tracks.primary") : statusLabel(track)}</span>
               {!primary && (
                 <>
-                  <label className="dim">
-                    <input
-                      type="checkbox"
-                      checked={track.muted}
-                      onChange={(e) => patch(track.id, { muted: e.target.checked })}
-                    />
-                    {t("tracks.mute")}
-                  </label>
-                  <button type="button" className="icon-btn" title={t("tracks.analyze")} onClick={() => analyze(track.id)}>
+                  <CheckboxField
+                    className="dim"
+                    checked={track.muted}
+                    onChange={(v) => patch(track.id, { muted: v })}
+                    label={t("tracks.mute")}
+                  />
+                  <IconButton title={t("tracks.analyze")} onClick={() => analyze(track.id)}>
                     ▶
-                  </button>
-                  <button type="button" className="icon-btn" title={t("tracks.up")} onClick={() => move(i, -1)}>
+                  </IconButton>
+                  <IconButton title={t("tracks.up")} onClick={() => move(i, -1)}>
                     ↑
-                  </button>
-                  <button type="button" className="icon-btn" title={t("tracks.down")} onClick={() => move(i, 1)}>
+                  </IconButton>
+                  <IconButton title={t("tracks.down")} onClick={() => move(i, 1)}>
                     ↓
-                  </button>
-                  <button type="button" className="icon-btn" title={t("tracks.delete")} onClick={() => remove(track.id)}>
+                  </IconButton>
+                  <IconButton title={t("tracks.delete")} onClick={() => remove(track.id)}>
                     ✕
-                  </button>
+                  </IconButton>
                   {track.kind === "video" && (
                     <div className="crop-row">
                       <span className="dim">{t("tracks.crop")}</span>
                       {(["x", "y", "w", "h"] as const).map((field) => (
                         <label key={field}>
                           {field}
-                          <input
-                            type="number"
-                            min={0}
-                            value={track.crop?.[field] ?? 0}
-                            onChange={(e) =>
+                          <TextInput min={0} value={track.crop?.[field] ?? 0} onChange={(e) =>
                               patchCrop(track.id, field, Math.max(0, Number(e.target.value)))
-                            }
-                          />
+                            }  type="number"/>
                         </label>
                       ))}
                       <label>
-                        <input
-                          type="checkbox"
-                          checked={track.crop !== null}
-                          onChange={(e) =>
+                        <TextInput checked={track.crop !== null} onChange={(e) =>
                             patch(track.id, {
                               crop: e.target.checked ? { x: 0, y: 0, w: 640, h: 360 } : null,
                             })
-                          }
-                        />
+                          }  type="checkbox"/>
                         {t("tracks.crop_enabled")}
                       </label>
                     </div>
                   )}
                 </>
               )}
-            </div>
+            </ItemRow>
           );
         })}
         {selectedTrack && selectedItemObj && (
           <div className="item-editor">
-            <div className="field-row">
-              <span className="field-label">
+            <Row>
+              <Label>
                 {t(
                   selectedItemObj.kind === "text"
                     ? "overlay.item_text"
@@ -203,42 +188,29 @@ export default function TracksPanel({
                       ? "overlay.item_audio"
                       : "overlay.item_image",
                 )}
-              </span>
-              <button
-                className="icon-btn"
-                title={t("overlay.item_delete")}
-                onClick={() => onItemDelete(selectedTrack.id, selectedItemObj.id)}
-              >
+              </Label>
+              <IconButton title={t("overlay.item_delete")} onClick={() => onItemDelete(selectedTrack.id, selectedItemObj.id)}>
                 ✕
-              </button>
-            </div>
+              </IconButton>
+            </Row>
             {selectedItemObj.kind === "text" && (
-              <label className="field">
-                <span className="field-label">{t("overlay.text")}</span>
-                <input
-                  value={selectedItemObj.text}
-                  onChange={(e) =>
+              <Field>
+                <Label>{t("overlay.text")}</Label>
+                <TextInput value={selectedItemObj.text} onChange={(e) =>
                     onItemChange(selectedTrack.id, { ...selectedItemObj, text: e.target.value })
-                  }
-                />
-              </label>
+                  } />
+              </Field>
             )}
             <div className="crop-row">
               {(["start", "end"] as const).map((key) => (
                 <label key={key}>
                   {t(`overlay.${key}`)}
-                  <input
-                    type="number"
-                    step={0.1}
-                    min={0}
-                    value={Math.round(selectedItemObj[key] * 10) / 10}
-                    onChange={(e) =>
+                  <TextInput step={0.1} min={0} value={Math.round(selectedItemObj[key] * 10) / 10} onChange={(e) =>
                       onItemChange(selectedTrack.id, {
                         ...selectedItemObj,
                         [key]: Math.max(0, Number(e.target.value)),
                       })
-                    }
-                  />
+                    }  type="number"/>
                 </label>
               ))}
             </div>
@@ -247,34 +219,22 @@ export default function TracksPanel({
                 {(["x", "y", "w"] as const).map((key) => (
                   <label key={key}>
                     {key}
-                    <input
-                      type="range"
-                      min={0}
-                      max={100}
-                      value={Math.round(selectedItemObj[key] * 100)}
-                      onChange={(e) =>
+                    <TextInput min={0} max={100} value={Math.round(selectedItemObj[key] * 100)} onChange={(e) =>
                         onItemChange(selectedTrack.id, {
                           ...selectedItemObj,
                           [key]: Number(e.target.value) / 100,
                         })
-                      }
-                    />
+                      }  type="range"/>
                   </label>
                 ))}
                 <label>
                   {t("overlay.opacity")}
-                  <input
-                    type="range"
-                    min={0}
-                    max={100}
-                    value={Math.round(selectedItemObj.opacity * 100)}
-                    onChange={(e) =>
+                  <TextInput min={0} max={100} value={Math.round(selectedItemObj.opacity * 100)} onChange={(e) =>
                       onItemChange(selectedTrack.id, {
                         ...selectedItemObj,
                         opacity: Number(e.target.value) / 100,
                       })
-                    }
-                  />
+                    }  type="range"/>
                 </label>
               </div>
             )}
@@ -282,18 +242,12 @@ export default function TracksPanel({
               <div className="crop-row">
                 <label>
                   {t("overlay.volume")}
-                  <input
-                    type="range"
-                    min={0}
-                    max={200}
-                    value={Math.round(selectedItemObj.volume * 100)}
-                    onChange={(e) =>
+                  <TextInput min={0} max={200} value={Math.round(selectedItemObj.volume * 100)} onChange={(e) =>
                       onItemChange(selectedTrack.id, {
                         ...selectedItemObj,
                         volume: Number(e.target.value) / 100,
                       })
-                    }
-                  />
+                    }  type="range"/>
                 </label>
               </div>
             )}
@@ -301,31 +255,21 @@ export default function TracksPanel({
               <div className="crop-row">
                 <label>
                   {t("overlay.size")}
-                  <input
-                    type="range"
-                    min={1}
-                    max={50}
-                    value={Math.round(selectedItemObj.size * 100)}
-                    onChange={(e) =>
+                  <TextInput min={1} max={50} value={Math.round(selectedItemObj.size * 100)} onChange={(e) =>
                       onItemChange(selectedTrack.id, {
                         ...selectedItemObj,
                         size: Number(e.target.value) / 100,
                       })
-                    }
-                  />
+                    }  type="range"/>
                 </label>
                 <label>
                   {t("overlay.color")}
-                  <input
-                    type="color"
-                    value={selectedItemObj.color}
-                    onChange={(e) =>
+                  <TextInput value={selectedItemObj.color} onChange={(e) =>
                       onItemChange(selectedTrack.id, {
                         ...selectedItemObj,
                         color: e.target.value,
                       })
-                    }
-                  />
+                    }  type="color"/>
                 </label>
               </div>
             )}
@@ -333,7 +277,7 @@ export default function TracksPanel({
         )}
         <div className="dim">{t("tracks.hint")}</div>
         <div className="dim">{t("overlay.hint")}</div>
-      </div>
-    </div>
+      </PanelBody>
+    </Panel>
   );
 }

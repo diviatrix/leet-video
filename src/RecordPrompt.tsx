@@ -1,4 +1,5 @@
 import type { TFn } from "./i18n";
+import { Button } from "./ui/kit";
 import Modal from "./ui/Modal";
 
 interface Props {
@@ -14,12 +15,12 @@ export default function RecordPrompt({ t, video, onOpen, onDismiss }: Props) {
     <Modal title={t("prompt.record_title")} onClose={onDismiss}>
         <p>{t("prompt.record_body", name)}</p>
         <div className="modal-actions">
-          <button type="button" onClick={onDismiss}>
+          <Button onClick={onDismiss}>
             {t("prompt.decline")}
-          </button>
-          <button type="button" className="primary" onClick={onOpen}>
+          </Button>
+          <Button variant="primary" onClick={onOpen}>
             {t("app.open_video")}
-          </button>
+          </Button>
         </div>
     </Modal>
   );

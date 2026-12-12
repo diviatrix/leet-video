@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Button, Notice, Row, Section } from "./ui/kit";
 import { useTauriEvent } from "./useTauriEvent";
 import { api } from "./api";
 import type { TFn } from "./i18n";
@@ -70,14 +71,14 @@ export default function SttModels({ t }: Props) {
   };
 
   return (
-    <section>
+    <Section>
       <details className="spoiler" open>
         <summary>{t("deps.models")}</summary>
-        <div className="form-row">
-          <button type="button" onClick={openModelsDir}>
+        <Row>
+          <Button onClick={openModelsDir}>
             {t("deps.open_models_dir")}
-          </button>
-        </div>
+          </Button>
+        </Row>
         <div className="stt-models">
           {models.map((m) => (
             <div className="stt-model" key={m.id} data-downloaded={m.downloaded || undefined}>
@@ -86,13 +87,13 @@ export default function SttModels({ t }: Props) {
               <span className="stt-model-size dim">≈ {m.size_mb} MB</span>
               <span className="stt-model-action">
                 {m.id in progress ? null : m.downloaded ? (
-                  <button type="button" onClick={() => remove(m.id)}>
+                  <Button onClick={() => remove(m.id)}>
                     {t("voice.delete")}
-                  </button>
+                  </Button>
                 ) : (
-                  <button type="button" onClick={() => download(m.id)}>
+                  <Button onClick={() => download(m.id)}>
                     {t("voice.download")}
-                  </button>
+                  </Button>
                 )}
               </span>
               {m.id in progress && (
@@ -103,8 +104,8 @@ export default function SttModels({ t }: Props) {
             </div>
           ))}
         </div>
-        {error && <div className="bad">{error}</div>}
+        {error && <Notice>{error}</Notice>}
       </details>
-    </section>
+    </Section>
   );
 }

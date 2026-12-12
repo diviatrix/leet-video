@@ -1,4 +1,5 @@
 import type { TFn } from "./i18n";
+import { Button, Notice, Row } from "./ui/kit";
 import type { DynSample, DynamicConfig, DynamicProgress } from "./types";
 import DynamicSettings from "./DynamicSettings";
 import WorkProgress from "./WorkProgress";
@@ -38,11 +39,11 @@ export default function VideoDynamic({
       {processing ? (
         <>
           <WorkProgress label={`${t("dynamic.processing", pct)} · ${stageLabel}`} value={pct} />
-          <div className="form-row">
-            <button type="button" onClick={onCancel}>
+          <Row>
+            <Button onClick={onCancel}>
               {t("dynamic.cancel")}
-            </button>
-          </div>
+            </Button>
+          </Row>
         </>
       ) : (
         <>
@@ -50,7 +51,7 @@ export default function VideoDynamic({
             <p className="dim">{t("dynamic.stale")}</p>
           )}
           <DynamicSettings t={t} value={dynamic} onChange={onDynamicChange} />
-          <div className="form-row">
+          <Row>
             {samples.length > 0 ? (
             <span className="ok">{t("dynamic.ready", samples.length)}</span>
           ) : (
@@ -58,13 +59,13 @@ export default function VideoDynamic({
                 {cancelled ? t("dynamic.cancelled") : t("dynamic.not_processed")}
               </span>
             )}
-            <button type="button" className="primary" onClick={onProcess}>
+            <Button variant="primary" onClick={onProcess}>
               {samples.length > 0 ? t("dynamic.reprocess") : t("dynamic.process")}
-            </button>
-          </div>
+            </Button>
+          </Row>
         </>
       )}
-      {error && <div className="bad">{t("dynamic.error", error)}</div>}
+      {error && <Notice>{t("dynamic.error", error)}</Notice>}
     </section>
   );
 }

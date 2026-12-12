@@ -1,3 +1,5 @@
+import { Button } from "./ui/kit";
+
 export interface TabDef {
   id: string;
   label: string;
@@ -14,16 +16,9 @@ export default function Tabs({ tabs, active, onSelect, className }: Props) {
   return (
     <div className={className ? `tabs ${className}` : "tabs"} role="tablist">
       {tabs.map((tab) => (
-        <button
-          key={tab.id}
-          type="button"
-          role="tab"
-          className="tab"
-          data-active={active === tab.id || undefined}
-          onClick={() => onSelect(tab.id)}
-        >
+        <Button className="tab" key={tab.id} role="tab" data-active={active === tab.id || undefined} onClick={() => onSelect(tab.id)}>
           {tab.label}
-        </button>
+        </Button>
       ))}
     </div>
   );

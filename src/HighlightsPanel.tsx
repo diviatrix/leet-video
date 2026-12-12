@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Button, Notice, Panel, Row } from "./ui/kit";
 import { useTauriEvent } from "./useTauriEvent";
 import { api } from "./api";
 import type { TFn } from "./i18n";
@@ -53,20 +54,20 @@ export default function HighlightsPanel({
   };
 
   return (
-    <div className="panel">
+    <Panel>
       <h3>{t("highlights.title")}</h3>
-      <div className="form-row">
-        <button type="button" onClick={generate} disabled={busy}>
+      <Row>
+        <Button onClick={generate} disabled={busy}>
           {t("highlights.generate")}
-        </button>
+        </Button>
         {busy && (
-          <button type="button" onClick={() => api.highlightsCancel()}>
+          <Button onClick={() => api.highlightsCancel()}>
             {t("highlights.cancel")}
-          </button>
+          </Button>
         )}
-      </div>
+      </Row>
       {busy && stage && <WorkProgress label={stageLabel(stage.stage, t)} value={stage.percent} />}
-      {error && <div className="bad">{error}</div>}
+      {error && <Notice>{error}</Notice>}
       {!busy && items.length === 0 && <div className="dim">{t("highlights.empty")}</div>}
       {items.length > 0 && (
         <>
@@ -74,43 +75,30 @@ export default function HighlightsPanel({
           <div className="transcript-list">
             {items.map((h, i) => (
               <div className="hl-row" key={`${h.start}-${i}`}>
-                <button
-                  type="button"
-                  className="transcript-row"
-                  data-current={(h.start <= currentTime && currentTime < h.end) || undefined}
-                  onClick={() => onPickPhrase(h.start, h.end)}
-                >
+                <Button className="transcript-row" data-current={(h.start <= currentTime && currentTime < h.end) || undefined} onClick={() => onPickPhrase(h.start, h.end)}>
                   <span className="transcript-time">{fmtShort(h.start)}</span>
                   <span>{h.reason}</span>
                   <span className="dim">{Math.round(h.score * 100)}%</span>
-                </button>
-                <button
-                  type="button"
-                  title={t("highlights.marker")}
-                  onClick={() => onAddMarker(h.start)}
-                >
+                </Button>
+                <Button title={t("highlights.marker")} onClick={() => onAddMarker(h.start)}>
                   🚩
-                </button>
-                <button
-                  type="button"
-                  title={t("highlights.delete")}
-                  onClick={() => {
+                </Button>
+                <Button title={t("highlights.delete")} onClick={() => {
                     if (!videoPath) return;
                     void api
                       .highlightsDelete(videoPath, h.start)
                       .then(() => api.loadHighlights(videoPath))
                       .then((fresh) => onChanged(fresh.items, fresh.aiUsed))
                       .catch((e) => setError(String(e)));
-                  }}
-                >
+                  }}>
                   🗑
-                </button>
+                </Button>
               </div>
             ))}
           </div>
         </>
       )}
-    </div>
+    </Panel>
   );
 }
 

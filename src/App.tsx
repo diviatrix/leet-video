@@ -1,4 +1,5 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Button, EmptyState, IconButton, Select, TextInput } from "./ui/kit";
 import { api, convertFileSrc } from "./api";
 import { useTauriEvent } from "./useTauriEvent";
 import SidebarTabs from "./SidebarTabs";
@@ -854,25 +855,23 @@ export default function App() {
             },
           ]}
         />
-        <button
-          onClick={() => {
+        <Button onClick={() => {
             setSettingsTab(undefined);
             setSettingsOpen(true);
-          }}
-        >
+          }}>
           {t("app.settings")}
-        </button>
+        </Button>
         <span className="spacer" />
-        <button
-          className={status?.recording ? "rec" : ""}
+        <Button
+          className={status?.recording ? "rec" : undefined}
           title={t("app.rec_tip")}
           disabled={!status?.obs_connected}
           onClick={() => void obsAction(status?.recording ? "stop_record" : "start_record")}
         >
           {status?.recording ? t("app.stop_rec") : t("app.start_rec")}
-        </button>
-        <button
-          className={status?.streaming ? "rec" : ""}
+        </Button>
+        <Button
+          className={status?.streaming ? "rec" : undefined}
           title={t("app.stream_tip")}
           disabled={!status?.obs_connected}
           onClick={() => {
@@ -881,7 +880,7 @@ export default function App() {
           }}
         >
           {status?.streaming ? t("app.stop_stream") : t("app.start_stream")}
-        </button>
+        </Button>
         <span className="spacer" />
         <span className="status" title={status?.error ?? ""}>
           {statusSegments.map((seg, i) => (
@@ -898,16 +897,12 @@ export default function App() {
         </div>
       )}
       {updateInfo && (
-        <button
-          type="button"
-          className="notice"
-          onClick={() => {
+        <Button className="notice" onClick={() => {
             setSettingsTab("help");
             setSettingsOpen(true);
-          }}
-        >
+          }}>
           {t("notice.update_available", updateInfo.version)}
-        </button>
+        </Button>
       )}
       <div className="main">
         <div className="left">
@@ -935,12 +930,7 @@ export default function App() {
             }}
             onClick={togglePlay}
           />
-          <button
-            type="button"
-            className="video-play-overlay"
-            title={videoPlaying ? t("app.pause") : t("app.play")}
-            onClick={togglePlay}
-          >
+          <Button className="video-play-overlay" title={videoPlaying ? t("app.pause") : t("app.play")} onClick={togglePlay}>
             {videoPlaying ? (
               <svg viewBox="0 0 24 24" aria-hidden="true">
                 <path d="M6 5h4v14H6zM14 5h4v14h-4z" />
@@ -950,7 +940,7 @@ export default function App() {
                 <path d="M8 5v14l11-7z" />
               </svg>
             )}
-          </button>
+          </Button>
           <div className="preview-overlay">
             {config?.export.watermark.enabled && config.export.watermark.image ? (
               <PreviewWatermark
@@ -999,48 +989,33 @@ export default function App() {
             }
           />
           <div className="transport">
-            <button onClick={togglePlay}>⏯</button>
+            <Button onClick={togglePlay}>⏯</Button>
             <span className="time">{fmtHms(currentTime)}</span>
             <span className="time dim">/ {fmtHms(duration)}</span>
             <span className="spacer" />
             <label>
               {t("app.flag_label")}{" "}
-              <select value={currentFlag} onChange={(e) => setCurrentFlag(e.target.value)}>
+              <Select value={currentFlag} onChange={(e) => setCurrentFlag(e.target.value)}>
                 {(config?.flags ?? []).map((f) => (
                   <option key={f.id} value={f.id}>
                     {f.emoji} {f.name}
                   </option>
                 ))}
-              </select>
+              </Select>
             </label>
-            <button onClick={() => addMarker(currentTime, currentFlag)} disabled={!project}>
+            <Button onClick={() => addMarker(currentTime, currentFlag)} disabled={!project}>
               {t("app.flag_button")}
-            </button>
+            </Button>
             <span className="spacer" />
-            <button
-              className="icon-btn-lg"
-              title={t("app.btn_in_tip")}
-              onClick={toggleInPoint}
-              disabled={!project}
-            >
+            <IconButton large title={t("app.btn_in_tip")} onClick={toggleInPoint} disabled={!project}>
               <IconIn />
-            </button>
-            <button
-              className="icon-btn-lg"
-              title={t("app.btn_out_tip")}
-              onClick={toggleOutPoint}
-              disabled={!project}
-            >
+            </IconButton>
+            <IconButton large title={t("app.btn_out_tip")} onClick={toggleOutPoint} disabled={!project}>
               <IconOut />
-            </button>
-            <button
-              className="icon-btn-lg"
-              title={t("app.btn_scissors_tip")}
-              onClick={addClip}
-              disabled={!project}
-            >
+            </IconButton>
+            <IconButton large title={t("app.btn_scissors_tip")} onClick={addClip} disabled={!project}>
               <IconScissors />
-            </button>
+            </IconButton>
             <span className="time dim">
               {t("app.in_out", inPoint !== null ? fmtHms(inPoint) : "—", outPoint !== null ? fmtHms(outPoint) : "—")}
             </span>
@@ -1048,75 +1023,41 @@ export default function App() {
           <div className="timeline-toggles">
             <span className="dim">{t("app.show")}</span>
             <label>
-              <input
-                type="checkbox"
-                checked={showFlags}
-                onChange={(e) => setShowFlags(e.target.checked)}
-              />
+              <TextInput checked={showFlags} onChange={(e) => setShowFlags(e.target.checked)}  type="checkbox"/>
               <span className="track-key" data-track="flags">{t("app.flags")}</span>
             </label>
             <label>
-              <input
-                type="checkbox"
-                checked={showApm}
-                onChange={(e) => setShowApm(e.target.checked)}
-              />
+              <TextInput checked={showApm} onChange={(e) => setShowApm(e.target.checked)}  type="checkbox"/>
               <span className="track-key" data-track="apm">{t("app.apm")}</span>
             </label>
             <label>
-              <input
-                type="checkbox"
-                checked={showMic}
-                onChange={(e) => setShowMic(e.target.checked)}
-              />
+              <TextInput checked={showMic} onChange={(e) => setShowMic(e.target.checked)}  type="checkbox"/>
               <span className="track-key" data-track="mic">{t("app.mic")}</span>
             </label>
             <label>
-              <input
-                type="checkbox"
-                checked={showDynamic}
-                onChange={(e) => setShowDynamic(e.target.checked)}
-              />
+              <TextInput checked={showDynamic} onChange={(e) => setShowDynamic(e.target.checked)}  type="checkbox"/>
               <span className="track-key" data-track="dyn">{t("app.dynamic")}</span>
             </label>
             <label>
-              <input
-                type="checkbox"
-                checked={showHighlights}
-                onChange={(e) => setShowHighlights(e.target.checked)}
-              />
+              <TextInput checked={showHighlights} onChange={(e) => setShowHighlights(e.target.checked)}  type="checkbox"/>
               <span className="track-key" data-track="highlights">{t("app.highlights")}</span>
             </label>
             <label>
-              <input
-                type="checkbox"
-                checked={showTranscript}
-                onChange={(e) => setShowTranscript(e.target.checked)}
-              />
+              <TextInput checked={showTranscript} onChange={(e) => setShowTranscript(e.target.checked)}  type="checkbox"/>
               <span className="track-key" data-track="transcript">{t("app.transcript")}</span>
             </label>
             <label>
-              <input
-                type="checkbox"
-                checked={showClips}
-                onChange={(e) => setShowClips(e.target.checked)}
-              />
+              <TextInput checked={showClips} onChange={(e) => setShowClips(e.target.checked)}  type="checkbox"/>
               <span className="track-key" data-track="clips">{t("app.clips")}</span>
             </label>
-            <button
-              type="button"
-              className={markersLocked ? "icon-btn locked" : "icon-btn"}
+            <IconButton
+              className={markersLocked ? "locked" : undefined}
               title={markersLocked ? t("app.lock_on") : t("app.lock_off")}
               onClick={() => setMarkersLocked(!markersLocked)}
             >
               {markersLocked ? "🔒" : "🔓"}
-            </button>
-            <select
-              className="heat-style-select"
-              title={t("timeline.style")}
-              aria-label={t("timeline.style")}
-              value={config.timeline.style}
-              onChange={(e) => {
+            </IconButton>
+            <Select title={t("timeline.style")} aria-label={t("timeline.style")} value={config.timeline.style} onChange={(e) => {
                 const style = e.target.value as "bars" | "curve" | "filled";
                 const next: Config = {
                   ...config,
@@ -1124,12 +1065,11 @@ export default function App() {
                 };
                 setConfig(next);
                 void api.saveConfig(next).catch(() => {});
-              }}
-            >
+              }}>
               <option value="bars">{t("timeline.style_bars")}</option>
               <option value="curve">{t("timeline.style_curve")}</option>
               <option value="filled">{t("timeline.style_filled")}</option>
-            </select>
+            </Select>
           </div>
           <Timeline
             t={t}
@@ -1315,7 +1255,7 @@ export default function App() {
                   onCancel={() => void api.dynamicCancel()}
                 />
               ) : (
-                <div className="dim pad">{t("sidebar.open_video")}</div>
+                <EmptyState>{t("sidebar.open_video")}</EmptyState>
               )
             }
             tracks={
@@ -1338,7 +1278,7 @@ export default function App() {
                   onItemDelete={deleteOverlayItem}
                 />
               ) : (
-                <div className="dim pad">{t("sidebar.open_video")}</div>
+                <EmptyState>{t("sidebar.open_video")}</EmptyState>
               )
             }
             library={
@@ -1392,7 +1332,7 @@ export default function App() {
                   }}
                 />
               ) : (
-                <div className="dim pad">{t("sidebar.open_video")}</div>
+                <EmptyState>{t("sidebar.open_video")}</EmptyState>
               )
             }
             highlights={
@@ -1412,7 +1352,7 @@ export default function App() {
                   }}
                 />
               ) : (
-                <div className="dim pad">{t("sidebar.open_video")}</div>
+                <EmptyState>{t("sidebar.open_video")}</EmptyState>
               )
             }
             exporter={

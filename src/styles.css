@@ -502,6 +502,9 @@ button.rec {
   width: 2.625rem;
   text-align: center;
 }
+.form-row > .emoji-input {
+  flex: 0 0 auto;
+}
 .note-input {
   flex: 1;
   min-width: 5rem;
@@ -556,13 +559,23 @@ button.rec {
   flex-wrap: wrap;
   margin-bottom: var(--sp-3);
 }
+.form-row > .field {
+  flex: 1;
+  min-width: 10rem;
+  align-self: stretch;
+}
+.form-row > input,
+.form-row > select {
+  flex: 1 1 12rem;
+  min-width: 0;
+}
 .inline-field {
   display: flex;
   gap: var(--sp-2);
   align-items: center;
   color: var(--dim);
 }
-.form-col {
+.col {
   display: flex;
   flex-direction: column;
   gap: var(--sp-4);
@@ -575,22 +588,7 @@ button.rec {
 .field-label {
   color: var(--dim);
 }
-.field-row {
-  display: flex;
-  gap: var(--sp-5);
-  flex-wrap: wrap;
-  align-items: center;
-}
-.field-row > .field {
-  flex: 1;
-  min-width: 10rem;
-  align-self: stretch;
-}
-.field-row > input,
-.field-row > select {
-  flex: 1 1 12rem;
-  min-width: 0;
-}
+
 .radio-field {
   display: inline-flex;
   gap: var(--sp-2);

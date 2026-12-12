@@ -31,6 +31,7 @@ leet-video/
     st-dynamic/  # Video Dynamic: keyframe matrices, visual dynamics, .vdyn cache
   src-tauri/     # Tauri app: tray, background tracker, commands for the UI
   src/           # frontend (React + TS): player, timeline, queues, settings
+  src/ui/kit.tsx # the UI design system: every reusable element of the interface
   docs/          # this documentation
 ```
 
@@ -88,7 +89,17 @@ other (only on `st-core`).
    API in `st-hotkeys`.
 6. **React without a "smart" state manager** — the UI is mostly canvas, the
    state is simple.
-7. **The tray icon lives in application state, icons are 8-bit RGBA PNG only.**
+7. **One UI design system** — the whole interface is assembled from the
+   universal primitives in `src/ui/kit.tsx`: Row, Col, Section, Panel (with
+   PanelHead/PanelBody), Field (variants: field, check, radio, inline) and the
+   TextField/NumberField/SelectField/SliderField/CheckboxField/Switch /
+   HotkeyButton controls, Button, IconButton, Notice, EmptyState, ItemRow,
+   Label, TextInput/Select/TextArea, plus Modal and Tabs. A feature never
+   introduces its own copy of an element or a new component for markup that
+   the kit already provides; unique composition (canvases, chat chrome) is
+   built from the same primitives. Styling is token classes only (no px, no
+   inline styles, max 5 scale steps).
+8. **The tray icon lives in application state, icons are 8-bit RGBA PNG only.**
    Tray states: OBS connected — `32x32-active.png` (static), recording or
    streaming — a spinning frame sequence generated at runtime from
    `128x128-active.png`, idle — `32x32.png`. Base art lives in `assets/icon.png`

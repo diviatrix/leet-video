@@ -1,7 +1,7 @@
 import { api } from "./api";
 import type { TFn } from "./i18n";
 import type { ChatConfig, Config } from "./types";
-import { CheckboxField, SelectField, SliderField } from "./ui/fields";
+import { Button, CheckboxField, Col, Row, SelectField, SliderField } from "./ui/kit";
 
 interface Props {
   t: TFn;
@@ -22,21 +22,21 @@ export default function OverlayPanel({ t, config, onChange }: Props) {
   return (
     <div className="panel overlay-panel">
       <h3>{t("overlay.title")}</h3>
-      <div className="form-col">
+      <Col>
         <h4>{t("chat.title")}</h4>
         <CheckboxField
           label={t("chat.enabled")}
           checked={chat.enabled}
           onChange={(enabled) => setChat({ enabled })}
         />
-        <div className="field-row">
-          <button type="button" onClick={() => void api.chatOverlayOpen()}>
+        <Row>
+          <Button onClick={() => void api.chatOverlayOpen()}>
             {t("chat.show")}
-          </button>
-          <button type="button" onClick={() => void api.chatOverlayClose()}>
+          </Button>
+          <Button onClick={() => void api.chatOverlayClose()}>
             {t("chat.hide")}
-          </button>
-        </div>
+          </Button>
+        </Row>
         <SliderField
           label={t("overlay.chat_x")}
           value={Math.round(chat.x * 100)}
@@ -120,7 +120,7 @@ export default function OverlayPanel({ t, config, onChange }: Props) {
             { value: "top", label: t("settings.subtitles_top") },
           ]}
         />
-      </div>
+      </Col>
     </div>
   );
 }

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { Button, Field, Notice, Row, Select, TextInput } from "./ui/kit";
 import { useTauriEvent } from "./useTauriEvent";
 import { api } from "./api";
 import type { TFn } from "./i18n";
@@ -189,97 +190,87 @@ export default function TranscriptPanel({
       <h3>{t("transcript.title")}</h3>
       {videoPath ? (
         <>
-          <div className="form-row">
+          <Row>
             {busy ? (
-              <button type="button" disabled={stopping} onClick={stop}>
+              <Button disabled={stopping} onClick={stop}>
                 {stopping ? t("transcript.stopping") : t("transcript.stop")}
-              </button>
+              </Button>
             ) : partial ? (
               <>
-                <button type="button" onClick={() => run(false)}>
+                <Button onClick={() => run(false)}>
                   {t("transcript.start")}
-                </button>
-                <button type="button" onClick={() => run(true)}>
+                </Button>
+                <Button onClick={() => run(true)}>
                   {t("transcript.proceed")}
-                </button>
+                </Button>
               </>
             ) : (
-              <button type="button" onClick={() => run(false)}>
+              <Button onClick={() => run(false)}>
                 {t("transcript.transcribe")}
-              </button>
+              </Button>
             )}
-            <label className="inline-field">
+            <Field variant="inline">
               {t("transcript.language")}
-              <select value={language} onChange={(e) => setLanguage(e.target.value)}>
+              <Select value={language} onChange={(e) => setLanguage(e.target.value)}>
                 {LANGUAGES.map((l) => (
                   <option key={l.code} value={l.code}>
                     {l.code === "auto" ? t("lang.auto") : l.label}
                   </option>
                 ))}
-              </select>
-            </label>
+              </Select>
+            </Field>
             {sttEngine === "local" &&
               (installed.length > 0 ? (
-                <label className="inline-field">
+                <Field variant="inline">
                   {t("transcript.model")}
-                  <select value={defaultModel} onChange={(e) => onModelChange(e.target.value)}>
+                  <Select value={defaultModel} onChange={(e) => onModelChange(e.target.value)}>
                     {installed.map((m) => (
                       <option key={m.id} value={m.id}>
                         {m.name}
                       </option>
                     ))}
-                  </select>
-                </label>
+                  </Select>
+                </Field>
               ) : (
                 <span className="dim">{t("transcript.no_models")}</span>
               ))}
-          </div>
+          </Row>
           {stage && <WorkProgress label={stageLabel ?? ""} value={stage.percent} />}
         </>
       ) : (
         <div className="dim">{t("transcript.open_video")}</div>
       )}
-      {error && <div className="bad">{error}</div>}
+      {error && <Notice>{error}</Notice>}
       {transcript && (
         <>
-          <div className="form-row">
-            <input
-              value={query}
-              placeholder={t("transcript.search")}
-              onChange={(e) => setQuery(e.target.value)}
-            />
+          <Row>
+            <TextInput value={query} placeholder={t("transcript.search")} onChange={(e) => setQuery(e.target.value)} />
             {confirmDelete ? (
-              <button type="button" className="bad" onClick={deleteTranscript}>
+              <Button className="bad" onClick={deleteTranscript}>
                 {t("transcript.delete_confirm")}
-              </button>
+              </Button>
             ) : (
-              <button type="button" onClick={() => setConfirmDelete(true)}>
+              <Button onClick={() => setConfirmDelete(true)}>
                 {t("transcript.delete_transcript")}
-              </button>
+              </Button>
             )}
-          </div>
+          </Row>
           {selected.size > 0 && (
-            <div className="form-row">
+            <Row>
               <span className="dim">{t("transcript.selected", selected.size)}</span>
-              <button
-                type="button"
-                onClick={() => {
+              <Button onClick={() => {
                   onAddPhrases(selectedSegs);
                   setSelected(new Set());
-                }}
-              >
+                }}>
                 {t("transcript.add_clips")}
-              </button>
-              <button
-                type="button"
-                onClick={() => {
+              </Button>
+              <Button onClick={() => {
                   onDeletePhraseCrops(selectedSegs);
                   setSelected(new Set());
-                }}
-              >
+                }}>
                 {t("transcript.delete_crop")}
-              </button>
-            </div>
+              </Button>
+            </Row>
           )}
           <div className="transcript-list">
             {segments.map((s, i) => (
@@ -289,55 +280,27 @@ export default function TranscriptPanel({
                 data-selected={selected.has(s.start) || undefined}
                 data-current={(s.start <= currentTime && currentTime < s.end) || undefined}
               >
-                <input
-                  type="checkbox"
-                  checked={selected.has(s.start)}
-                  onChange={() => toggle(s.start)}
-                />
-                <button
-                  type="button"
-                  className="transcript-time"
-                  onClick={() => onPickPhrase(s.start, s.end)}
-                >
+                <TextInput checked={selected.has(s.start)} onChange={() => toggle(s.start)}  type="checkbox"/>
+                <Button className="transcript-time" onClick={() => onPickPhrase(s.start, s.end)}>
                   {fmtShort(s.start)}
-                </button>
+                </Button>
                 {editing === s.start ? (
-                  <input
-                    className="transcript-text"
-                    data-editing=""
-                    value={editText}
-                    autoFocus
-                    onChange={(e) => setEditText(e.target.value)}
-                    onBlur={onEditBlur}
-                    onKeyDown={(e) => {
+                  <TextInput data-editing="" value={editText} autoFocus onChange={(e) => setEditText(e.target.value)} onBlur={onEditBlur} onKeyDown={(e) => {
                       if (e.key === "Enter") finishEdit(true);
                       if (e.key === "Escape") finishEdit(false);
-                    }}
-                  />
+                    }} />
                 ) : (
-                  <button
-                    type="button"
-                    className="transcript-text"
-                    onClick={() => onPickPhrase(s.start, s.end)}
-                  >
+                  <Button className="transcript-text" onClick={() => onPickPhrase(s.start, s.end)}>
                     {s.text}
-                  </button>
+                  </Button>
                 )}
                 <span className="transcript-tools">
-                  <button
-                    type="button"
-                    title={t("transcript.edit")}
-                    onClick={() => startEdit(s.start, s.text)}
-                  >
+                  <Button title={t("transcript.edit")} onClick={() => startEdit(s.start, s.text)}>
                     ✎
-                  </button>
-                  <button
-                    type="button"
-                    title={t("transcript.delete")}
-                    onClick={() => deleteSegment(s.start)}
-                  >
+                  </Button>
+                  <Button title={t("transcript.delete")} onClick={() => deleteSegment(s.start)}>
                     ✕
-                  </button>
+                  </Button>
                 </span>
               </div>
             ))}
