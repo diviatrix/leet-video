@@ -9,6 +9,7 @@ import Tabs from "./Tabs";
 import Modal from "./ui/Modal";
 import ObsFields from "./ui/ObsFields";
 import ChatFields from "./ui/ChatFields";
+import { HotkeyButton } from "./ui/fields";
 import DepsPanel from "./DepsPanel";
 import HelpPanel from "./HelpPanel";
 import type { TFn } from "./i18n";
@@ -482,17 +483,15 @@ export default function Settings({
                     ["both", "settings.hotkey_both"],
                   ] as const
                 ).map(([key, label]) => (
-                  <div className="field-row" key={key}>
+                  <div className="form-row" key={key}>
                     <span className="field-label">{t(label)}</span>
-                    <button
-                      type="button"
-                      className={capturing === `hk:${key}` ? "recording" : ""}
-                      onClick={() => setCapturing(capturing === `hk:${key}` ? null : `hk:${key}`)}
-                    >
-                      {capturing === `hk:${key}`
-                        ? t("settings.capture_hotkey")
-                        : draft.hotkeys[key] || t("settings.assign_hotkey")}
-                    </button>
+                    <HotkeyButton
+                      value={draft.hotkeys[key]}
+                      capturing={capturing === `hk:${key}`}
+                      capturingLabel={t("settings.capture_hotkey")}
+                      emptyLabel={t("settings.assign_hotkey")}
+                      onToggle={() => setCapturing(capturing === `hk:${key}` ? null : `hk:${key}`)}
+                    />
                   </div>
                 ))}
                 <span className="dim">{t("settings.hotkeys_hint")}</span>
@@ -522,13 +521,13 @@ export default function Settings({
                   value={f.name}
                   onChange={(e) => patchFlag(f.id, { name: e.target.value })}
                 />
-                <button
-                  type="button"
-                  className={capturing === f.id ? "recording" : ""}
-                  onClick={() => setCapturing(capturing === f.id ? null : f.id)}
-                >
-                  {capturing === f.id ? t("settings.capture_hotkey") : f.hotkey || t("settings.assign_hotkey")}
-                </button>
+                <HotkeyButton
+                  value={f.hotkey}
+                  capturing={capturing === f.id}
+                  capturingLabel={t("settings.capture_hotkey")}
+                  emptyLabel={t("settings.assign_hotkey")}
+                  onToggle={() => setCapturing(capturing === f.id ? null : f.id)}
+                />
                 <button
                   type="button"
                   className="icon-btn"

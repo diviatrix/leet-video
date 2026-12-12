@@ -128,3 +128,23 @@ export function CheckboxField({
     </label>
   );
 }
+
+export function HotkeyButton({
+  value,
+  capturing,
+  capturingLabel,
+  emptyLabel,
+  onToggle,
+}: {
+  value: string;
+  capturing: boolean;
+  capturingLabel: string;
+  emptyLabel: string;
+  onToggle: () => void;
+}) {
+  return (
+    <button type="button" className={capturing ? "recording" : ""} onClick={onToggle}>
+      {capturing ? capturingLabel : value || emptyLabel}
+    </button>
+  );
+}
