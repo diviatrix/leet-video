@@ -103,6 +103,7 @@ export default function Timeline(props: Props) {
   const heatRef = useRef<HeatCache | null>(null);
   const lanesRef = useRef<LaneHeatCache | null>(null);
   const propsRef = useRef(props);
+  propsRef.current = props;
   const drawRef = useRef<() => void>(() => {});
 
   const clamp = (vs: number, pps: number, width: number) =>
