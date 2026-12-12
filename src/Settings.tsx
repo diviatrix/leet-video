@@ -332,7 +332,7 @@ export default function Settings({
                 </Field>
               </Col>
             </Section>
-            <Section title={t("settings.export")}>
+            <Section title={t("settings.export_dir_title")}>
               <Col>
                 <Field>
                   <Row>

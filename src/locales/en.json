@@ -93,6 +93,7 @@
   "settings.delete_flag": "Delete flag",
   "settings.new_flag": "New flag",
   "settings.export": "Export",
+  "settings.export_dir_title": "Export folder",
   "settings.export_dir_placeholder": "empty = /clips next to the video",
   "settings.export_dir_hint": "Where rendered clips go. Empty — a /clips folder next to the source video.",
   "settings.choose": "Choose…",

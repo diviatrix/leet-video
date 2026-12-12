@@ -93,6 +93,7 @@
   "settings.delete_flag": "Удалить флаг",
   "settings.new_flag": "Новый флаг",
   "settings.export": "Экспорт",
+  "settings.export_dir_title": "Папка экспорта",
   "settings.export_dir_placeholder": "пусто = /clips рядом с видео",
   "settings.export_dir_hint": "Куда сохраняются готовые клипы. Пусто — папка /clips рядом с исходным видео.",
   "settings.choose": "Выбрать…",

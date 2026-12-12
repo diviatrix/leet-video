@@ -222,7 +222,7 @@ export const drawItems = (ctx: CanvasRenderingContext2D, lay: TimelineLayout, s:
       if (bw > 42 * u) {
         ctx.fillStyle = T.text;
         ctx.font = `${(11 * u).toFixed(2)}px sans-serif`;
-        const label = item.kind === "text" ? item.text ?? "T" : item.kind;
+        const label = item.kind === "text" ? item.text ?? "T" : item.source.split(/[\\/]/).pop() ?? "";
         ctx.fillText(label, x1 + 5 * u, top + pad + 13 * u, bw - 10 * u);
       }
     }
