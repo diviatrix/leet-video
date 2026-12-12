@@ -3,6 +3,7 @@ import { api, convertFileSrc } from "./api";
 import { useTauriEvent } from "./useTauriEvent";
 import SidebarTabs from "./SidebarTabs";
 import Menu from "./ui/Menu";
+import OverlayPanel from "./OverlayPanel";
 import Timeline from "./Timeline";
 import TranscriptPanel from "./TranscriptPanel";
 import HighlightsPanel from "./HighlightsPanel";
@@ -1190,6 +1191,14 @@ export default function App() {
             orientation="sidebar"
             title={t("app.grip_sidebar")}
             onDelta={(d) => setRightWidth(Math.min(720, Math.max(300, rightWidth - d)))}
+          />
+          <OverlayPanel
+            t={t}
+            config={config}
+            onChange={(next) => {
+              setConfig(next);
+              void api.saveConfig(next).catch(() => {});
+            }}
           />
           <SidebarTabs
             t={t}

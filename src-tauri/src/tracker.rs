@@ -251,6 +251,23 @@ impl Captures {
             hotkeys::HotkeySupport::None => "—",
         };
         let mut bindings: Vec<(String, Combo)> = Vec::new();
+        for (action, spec) in [
+            (
+                "__action_chat_overlay",
+                config.hotkeys.chat_overlay.as_str(),
+            ),
+            ("__action_stream", config.hotkeys.stream.as_str()),
+            ("__action_record", config.hotkeys.record.as_str()),
+            ("__action_both", config.hotkeys.both.as_str()),
+        ] {
+            if spec.trim().is_empty() {
+                continue;
+            }
+            match hotkeys::parse_combo(spec) {
+                Ok(combo) => bindings.push((action.to_string(), combo)),
+                Err(e) => update_status(app, |s| s.error = Some(e.to_string())),
+            }
+        }
         for flag in &config.flags {
             if flag.hotkey.trim().is_empty() {
                 continue;
@@ -437,8 +454,16 @@ async fn connected_loop(
                     captures.key_rx = None;
                     continue;
                 };
-                if let Some(updated) = add_marker(app, client, &key.flag_id, &session).await {
-                    let _ = app.emit("timeline-updated", TimelineUpdated { stem: updated });
+                match key.flag_id.as_str() {
+                    "__action_chat_overlay" => toggle_chat_overlay(app),
+                    "__action_stream" => toggle_obs(app, client, ObsToggle::Stream).await,
+                    "__action_record" => toggle_obs(app, client, ObsToggle::Record).await,
+                    "__action_both" => toggle_obs(app, client, ObsToggle::Both).await,
+                    flag_id => {
+                        if let Some(updated) = add_marker(app, client, flag_id, &session).await {
+                            let _ = app.emit("timeline-updated", TimelineUpdated { stem: updated });
+                        }
+                    }
                 }
             }
             ev = apm_event => {
@@ -712,6 +737,52 @@ fn ensure_timeline(
     st_core::save_timeline(path, &tl).map_err(|e| e.to_string())?;
     Ok(tl)
 }
+#[derive(Clone, Copy)]
+enum ObsToggle {
+    Record,
+    Stream,
+    Both,
+}
+
+fn toggle_chat_overlay(app: &AppHandle) {
+    let cfg = app.state::<AppState>().config.lock().unwrap().chat.clone();
+    if !cfg.enabled || cfg.channel.trim().is_empty() {
+        notice(app, "chat_not_configured", &[]);
+        return;
+    }
+    if app.get_webview_window("chat").is_some() {
+        let _ = crate::commands::chat::chat_overlay_close(app.clone());
+    } else if let Err(e) = crate::commands::chat::chat_overlay_open(app.clone()) {
+        notice(app, "chat_start_failed", &[&e.0]);
+    }
+}
+
+async fn toggle_obs(app: &AppHandle, client: &ObsClient, which: ObsToggle) {
+    let (recording, streaming) = {
+        let state = app.state::<AppState>();
+        let s = state.status.lock().unwrap();
+        (s.recording, s.streaming)
+    };
+    let steps: &[(&str, bool)] = match which {
+        ObsToggle::Record => &[("Record", recording)],
+        ObsToggle::Stream => &[("Stream", streaming)],
+        ObsToggle::Both => &[
+            ("Stream", streaming || recording),
+            ("Record", streaming || recording),
+        ],
+    };
+    for (target, active) in steps {
+        let req = if *active {
+            format!("Stop{target}")
+        } else {
+            format!("Start{target}")
+        };
+        if let Err(e) = client.call(&req, None).await {
+            notice(app, "obs_action_failed", &[&req, &e.to_string()]);
+        }
+    }
+}
+
 async fn add_marker(
     app: &AppHandle,
     client: &ObsClient,

@@ -127,6 +127,8 @@ pub fn run() {
             .invoke_handler(tauri::generate_handler![
                 commands::config::get_config,
                 commands::config::save_config,
+                commands::config::export_profile,
+                commands::config::import_profile,
                 commands::system::app_version,
                 commands::update::update_check,
                 commands::update::update_set_channel,

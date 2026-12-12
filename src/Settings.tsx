@@ -18,7 +18,7 @@ import type {
   ApmConfig,
   AudioSource,
   CloseBehavior,
-  ExportPreset,
+  HotkeysConfig,
   Config,
   FlagDef,
   Language,
@@ -62,13 +62,12 @@ export function comboFromEvent(e: KeyboardEvent): string | null {
 }
 type TabId =
   | "general"
-  | "flags"
+  | "hotkeys"
   | "apm"
   | "voice"
   | "video"
-  | "chat"
   | "timeline"
-  | "ai"
+  | "integration"
   | "deps"
   | "help";
 interface Props {
@@ -137,10 +136,15 @@ export default function Settings({
       }
       const combo = comboFromEvent(e);
       if (!combo) return;
-      setDraft((d) => ({
-        ...d,
-        flags: d.flags.map((f) => (f.id === capturing ? { ...f, hotkey: combo } : f)),
-      }));
+      if (capturing.startsWith("hk:")) {
+        const key = capturing.slice(3) as keyof HotkeysConfig;
+        setDraft((d) => ({ ...d, hotkeys: { ...d.hotkeys, [key]: combo } }));
+      } else {
+        setDraft((d) => ({
+          ...d,
+          flags: d.flags.map((f) => (f.id === capturing ? { ...f, hotkey: combo } : f)),
+        }));
+      }
       setCapturing(null);
     };
     window.addEventListener("keydown", onKey, true);
@@ -150,52 +154,6 @@ export default function Settings({
     setDraft((d) => ({
       ...d,
       flags: d.flags.map((f) => (f.id === id ? { ...f, ...update } : f)),
-    }));
-  const [presetName, setPresetName] = useState("");
-  const applyPreset = (p: ExportPreset) =>
-    setDraft((d) => ({
-      ...d,
-      export: {
-        ...d.export,
-        codec: p.codec,
-        quality: p.quality,
-        container: p.container,
-        fast_copy: p.fast_copy,
-        subtitles: { ...p.subtitles },
-      },
-    }));
-  const setDefaultPreset = (id: string) =>
-    setDraft((d) => ({
-      ...d,
-      export: {
-        ...d.export,
-        presets: d.export.presets.map((p) => ({ ...p, default: p.id === id })),
-      },
-    }));
-  const deletePreset = (id: string) =>
-    setDraft((d) => ({
-      ...d,
-      export: { ...d.export, presets: d.export.presets.filter((p) => p.id !== id) },
-    }));
-  const saveCurrentAsPreset = () =>
-    setDraft((d) => ({
-      ...d,
-      export: {
-        ...d.export,
-        presets: [
-          ...d.export.presets,
-          {
-            id: `preset_${Date.now().toString(36)}`,
-            name: presetName.trim(),
-            codec: d.export.codec,
-            quality: d.export.quality,
-            container: d.export.container,
-            fast_copy: d.export.fast_copy,
-            subtitles: { ...d.export.subtitles },
-            default: d.export.presets.length === 0,
-          },
-        ],
-      },
     }));
   const addFlag = () =>
     setDraft((d) => ({
@@ -238,7 +196,10 @@ export default function Settings({
       }
       ids.add(f.id);
     }
-    const hotkeys = draft.flags.map((f) => f.hotkey.trim().toLowerCase()).filter(Boolean);
+    const hotkeys = [
+      ...draft.flags.map((f) => f.hotkey.trim().toLowerCase()),
+      ...Object.values(draft.hotkeys).map((h) => h.trim().toLowerCase()),
+    ].filter(Boolean);
     if (new Set(hotkeys).size !== hotkeys.length) {
       setError(t("settings.err_hotkey_conflict"));
       return;
@@ -262,13 +223,12 @@ export default function Settings({
         <Tabs
           tabs={[
             { id: "general", label: t("settings.tab_general") },
-            { id: "flags", label: t("settings.tab_flags") },
+            { id: "hotkeys", label: t("settings.tab_hotkeys") },
             { id: "apm", label: t("settings.tab_apm") },
             { id: "voice", label: t("settings.tab_voice") },
             { id: "video", label: t("settings.tab_video") },
-            { id: "chat", label: t("settings.tab_chat") },
             { id: "timeline", label: t("settings.tab_timeline") },
-            { id: "ai", label: t("settings.tab_ai") },
+            { id: "integration", label: t("settings.tab_integration") },
             { id: "deps", label: t("deps.title") },
             { id: "help", label: t("help.title") },
           ]}
@@ -321,6 +281,31 @@ export default function Settings({
                   <option value="ru">Русский</option>
                 </select>
               </label>
+            </section>
+            <section>
+              <h3>{t("settings.profile")}</h3>
+              <div className="form-col">
+                <div className="field-row">
+                  <button type="button" onClick={() => void api.exportProfile()}>
+                    {t("settings.profile_export")}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      void api.importProfile().then((cfg) => {
+                        if (cfg) {
+                          setDraft(cfg);
+                          setLastSaved(JSON.stringify(cfg));
+                          onSaved(cfg);
+                        }
+                      })
+                    }
+                  >
+                    {t("settings.profile_import")}
+                  </button>
+                </div>
+                <span className="dim">{t("settings.profile_hint")}</span>
+              </div>
             </section>
             <section>
               <h3>{t("data.title")}</h3>
@@ -415,73 +400,9 @@ export default function Settings({
             </section>
           </>
         )}
-        {tab === "chat" && (
-          <section>
-            <h3>{t("chat.title")}</h3>
-            <div className="form-col">
-              <ChatFields
-                t={t}
-                chat={draft.chat}
-                onChange={(chat) => setDraft((d) => ({ ...d, chat }))}
-              />
-              <div className="field">
-                <span className="field-label">{t("chat.geometry")}</span>
-                <div className="crop-row">
-                  {(["x", "y", "w", "h"] as const).map((key) => (
-                    <label key={key}>
-                      {key}
-                      <input
-                        type="range"
-                        min={0}
-                        max={100}
-                        value={Math.round(draft.chat[key] * 100)}
-                        onChange={(e) =>
-                          setDraft((d) => ({
-                            ...d,
-                            chat: { ...d.chat, [key]: Number(e.target.value) / 100 },
-                          }))
-                        }
-                      />
-                    </label>
-                  ))}
-                  <label>
-                    {t("chat.opacity")}
-                    <input
-                      type="range"
-                      min={5}
-                      max={100}
-                      value={Math.round(draft.chat.opacity * 100)}
-                      onChange={(e) =>
-                        setDraft((d) => ({
-                          ...d,
-                          chat: { ...d.chat, opacity: Number(e.target.value) / 100 },
-                        }))
-                      }
-                    />
-                  </label>
-                </div>
-              </div>
-              <div className="field-row">
-                <button
-                  type="button"
-                  onClick={() => void api.chatOverlayOpen().catch((e) => setError(String(e)))}
-                >
-                  {t("chat.show")}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => void api.chatOverlayClose().catch((e) => setError(String(e)))}
-                >
-                  {t("chat.hide")}
-                </button>
-              </div>
-              <span className="dim">{t("chat.hint")}</span>
-            </div>
-          </section>
-        )}
         {tab === "deps" && <DepsPanel t={t} />}
         {tab === "help" && <HelpPanel t={t} />}
-        {tab === "ai" && (
+        {tab === "integration" && (
           <section>
             <h3>{t("settings.ai")}</h3>
             <div className="form-col">
@@ -528,20 +449,12 @@ export default function Settings({
                   />
                 </label>
               )}
-              <div className="field">
-                <span className="field-label">{t("settings.ai_model")}</span>
-                <div className="field-row">
-                  <ModelPicker
-                    t={t}
-                    value={draft.ai.model}
-                    models={aiModels}
-                    onChange={(model) => setDraft({ ...draft, ai: { ...draft.ai, model } })}
-                  />
-                  <button type="button" onClick={loadAiModels}>
-                    {t("settings.ai_load_models")}
-                  </button>
-                </div>
-              </div>
+              <ChatFields
+                t={t}
+                chat={draft.chat}
+                hideEnabled
+                onChange={(chat) => setDraft((d) => ({ ...d, chat }))}
+              />
               <div className="form-row">
                 <button type="button" onClick={checkAi}>
                   {t("settings.ai_check")}
@@ -556,8 +469,36 @@ export default function Settings({
             </div>
           </section>
         )}
-        {tab === "flags" && (
-          <section>
+        {tab === "hotkeys" && (
+          <>
+            <section>
+              <h3>{t("settings.hotkeys_actions")}</h3>
+              <div className="form-col">
+                {(
+                  [
+                    ["chat_overlay", "settings.hotkey_chat_overlay"],
+                    ["stream", "settings.hotkey_stream"],
+                    ["record", "settings.hotkey_record"],
+                    ["both", "settings.hotkey_both"],
+                  ] as const
+                ).map(([key, label]) => (
+                  <div className="field-row" key={key}>
+                    <span className="field-label">{t(label)}</span>
+                    <button
+                      type="button"
+                      className={capturing === `hk:${key}` ? "recording" : ""}
+                      onClick={() => setCapturing(capturing === `hk:${key}` ? null : `hk:${key}`)}
+                    >
+                      {capturing === `hk:${key}`
+                        ? t("settings.capture_hotkey")
+                        : draft.hotkeys[key] || t("settings.assign_hotkey")}
+                    </button>
+                  </div>
+                ))}
+                <span className="dim">{t("settings.hotkeys_hint")}</span>
+              </div>
+            </section>
+            <section>
             <h3>{t("settings.flags")}</h3>
             <div className="form-row">
               <button type="button" onClick={addFlag}>
@@ -599,6 +540,7 @@ export default function Settings({
               </div>
             ))}
           </section>
+          </>
         )}
         {tab === "apm" && (
           <ApmSettings
@@ -671,44 +613,22 @@ export default function Settings({
         {tab === "video" && (
           <>
             <section>
-              <h3>{t("settings.presets")}</h3>
+              <h3>{t("settings.ai_model")}</h3>
               <div className="form-col">
-                <span className="dim">{t("settings.presets_hint")}</span>
-                {draft.export.presets.map((p) => (
-                  <div className="field-row" key={p.id}>
-                    <span className="field-label">
-                      {p.default ? "★ " : ""}
-                      {p.name}
-                    </span>
-                    <button type="button" onClick={() => applyPreset(p)}>
-                      {t("settings.presets_apply")}
-                    </button>
-                    <button
-                      type="button"
-                      title={t("settings.presets_default")}
-                      onClick={() => setDefaultPreset(p.id)}
-                    >
-                      {p.default ? "★" : "☆"}
-                    </button>
-                    <button
-                      type="button"
-                      title={t("settings.presets_delete")}
-                      onClick={() => deletePreset(p.id)}
-                    >
-                      ✕
-                    </button>
-                  </div>
-                ))}
+              <div className="field">
+                <span className="field-label">{t("settings.ai_model")}</span>
                 <div className="field-row">
-                  <input
-                    value={presetName}
-                    onChange={(e) => setPresetName(e.target.value)}
-                    placeholder={t("settings.presets_name")}
+                  <ModelPicker
+                    t={t}
+                    value={draft.ai.model}
+                    models={aiModels}
+                    onChange={(model) => setDraft({ ...draft, ai: { ...draft.ai, model } })}
                   />
-                  <button type="button" onClick={saveCurrentAsPreset} disabled={!presetName.trim()}>
-                    {t("settings.presets_save")}
+                  <button type="button" onClick={loadAiModels}>
+                    {t("settings.ai_load_models")}
                   </button>
                 </div>
+              </div>
               </div>
             </section>
             <section>

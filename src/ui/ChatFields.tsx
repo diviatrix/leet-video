@@ -5,18 +5,21 @@ import { CheckboxField, SelectField, TextField } from "./fields";
 interface Props {
   t: TFn;
   chat: ChatConfig;
+  hideEnabled?: boolean;
   onChange: (chat: ChatConfig) => void;
 }
 
-export default function ChatFields({ t, chat, onChange }: Props) {
+export default function ChatFields({ t, chat, hideEnabled, onChange }: Props) {
   const twitch = chat.platform === "twitch";
   return (
     <div className="form-col">
-      <CheckboxField
-        label={t("chat.enabled")}
-        checked={chat.enabled}
-        onChange={(enabled) => onChange({ ...chat, enabled })}
-      />
+      {!hideEnabled && (
+        <CheckboxField
+          label={t("chat.enabled")}
+          checked={chat.enabled}
+          onChange={(enabled) => onChange({ ...chat, enabled })}
+        />
+      )}
       <SelectField
         label={t("chat.platform")}
         value={chat.platform}

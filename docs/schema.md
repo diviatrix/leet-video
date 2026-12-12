@@ -61,8 +61,7 @@ Windows — `%APPDATA%\leet-video\config.json`.
       "y": 0.8,
       "scale": 0.15,
       "opacity": 0.8
-    },
-    "presets": []
+    }
   },
   "apm": {
     "keyboard": true,
@@ -138,7 +137,6 @@ Windows — `%APPDATA%\leet-video\config.json`.
 | `export.subtitles.size` | int | caption height as % of frame height (2..=20, default 5) |
 | `export.subtitles.position` | string | `bottom` or `top` (default `bottom`) |
 | `export.watermark` | object | watermark overlay for rendered clips: `enabled`, `image` (path), `x`/`y` (top-left corner as a fraction of the frame, 0..=1), `scale` (width as a fraction of the frame, 0..=1), `opacity` (0..=1). Rendered under burned subtitles; incompatible with `fast_copy` |
-| `export.presets` | array | named clip-export presets: `id`, `name`, `codec`, `quality`, `container`, `fast_copy`, `subtitles`, `default` (at most one). Applying a preset copies its settings into the export config; `dir` is not part of a preset |
 | `apm` | object | APM recording settings (see below); added as a compatible field, old files get the default |
 | `mic` | object | microphone activity recording settings (see below); added as a compatible field, old files get the default |
 | `dynamic` | object | "Video Dynamic" processing settings (see section 5); added as a compatible field, old files get the default |
@@ -163,6 +161,7 @@ Windows — `%APPDATA%\leet-video\config.json`.
 | `timeline.color_apm` | string | APM heatmap color (default `#38bdf8`) |
 | `timeline.color_mic` | string | mic heatmap color (default `#fb923c`) |
 | `timeline.color_dyn` | string | Video Dynamic heatmap color (default `#a78bfa`) |
+| `hotkeys` | object | global action hotkeys (added as a compatible field): `chat_overlay` (show/hide the chat overlay window; works when the overlay is enabled and configured), `stream` (start/stop stream), `record` (start/stop recording), `both` (start/stop both). Values are combos like `Ctrl+Alt+1` (same syntax as flag hotkeys); empty — unbound. Actions fire from the tracker hotkey loop while OBS is connected |
 | `update.channel` | string | update channel: `release` (default) — stable releases only; `beta` — also pre-releases |
 
 ### Flag

@@ -1,7 +1,6 @@
 use super::chat::ChatConfig;
 use super::clips::default_true;
 use serde::{Deserialize, Serialize};
-use uuid::Uuid;
 
 pub const SCHEMA_VERSION: u32 = 1;
 
@@ -157,8 +156,6 @@ pub struct ExportConfig {
     pub subtitles: SubtitleConfig,
     #[serde(default)]
     pub watermark: WatermarkConfig,
-    #[serde(default)]
-    pub presets: Vec<ExportPreset>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -210,25 +207,6 @@ fn default_quality() -> u8 {
     100
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct ExportPreset {
-    #[serde(default = "Uuid::new_v4")]
-    pub id: Uuid,
-    pub name: String,
-    #[serde(default)]
-    pub codec: Codec,
-    #[serde(default = "default_quality")]
-    pub quality: u8,
-    #[serde(default)]
-    pub container: Container,
-    #[serde(default)]
-    pub fast_copy: bool,
-    #[serde(default)]
-    pub subtitles: SubtitleConfig,
-    #[serde(default)]
-    pub default: bool,
-}
-
 impl Default for ExportConfig {
     fn default() -> Self {
         Self {
@@ -239,7 +217,6 @@ impl Default for ExportConfig {
             fast_copy: false,
             subtitles: SubtitleConfig::default(),
             watermark: WatermarkConfig::default(),
-            presets: Vec::new(),
         }
     }
 }
@@ -587,6 +564,18 @@ pub struct UpdateConfig {
     pub channel: UpdateChannel,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub struct HotkeysConfig {
+    #[serde(default)]
+    pub chat_overlay: String,
+    #[serde(default)]
+    pub stream: String,
+    #[serde(default)]
+    pub record: String,
+    #[serde(default)]
+    pub both: String,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Config {
     pub version: u32,
@@ -617,6 +606,8 @@ pub struct Config {
     pub data: DataConfig,
     #[serde(default)]
     pub update: UpdateConfig,
+    #[serde(default)]
+    pub hotkeys: HotkeysConfig,
 }
 
 impl Default for Config {
@@ -638,6 +629,7 @@ impl Default for Config {
             stt: SttConfig::default(),
             data: DataConfig::default(),
             update: UpdateConfig::default(),
+            hotkeys: HotkeysConfig::default(),
         }
     }
 }

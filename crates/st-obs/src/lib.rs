@@ -53,7 +53,7 @@ pub struct StreamStatus {
     pub active: bool,
 }
 struct Request {
-    request_type: &'static str,
+    request_type: String,
     request_data: Option<Value>,
     reply: oneshot::Sender<Result<Value>>,
 }
@@ -80,14 +80,14 @@ impl ObsClient {
             active: d["outputActive"].as_bool().unwrap_or(false),
         })
     }
-    pub async fn call(&self, request_type: &'static str, data: Option<Value>) -> Result<Value> {
+    pub async fn call(&self, request_type: &str, data: Option<Value>) -> Result<Value> {
         self.request(request_type, data).await
     }
-    async fn request(&self, request_type: &'static str, data: Option<Value>) -> Result<Value> {
+    async fn request(&self, request_type: &str, data: Option<Value>) -> Result<Value> {
         let (reply, rx) = oneshot::channel();
         self.requests
             .send(Request {
-                request_type,
+                request_type: request_type.to_string(),
                 request_data: data,
                 reply,
             })

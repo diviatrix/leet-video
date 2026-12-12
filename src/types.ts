@@ -33,7 +33,6 @@ export interface ExportConfig {
   fast_copy: boolean;
   subtitles: SubtitleConfig;
   watermark: WatermarkConfig;
-  presets: ExportPreset[];
 }
 export interface WatermarkConfig {
   enabled: boolean;
@@ -99,15 +98,11 @@ export interface WindowConfig {
 }
 export type TimelineStyle = "bars" | "curve" | "filled";
 export type AudioSource = "microphone" | "video";
-export interface ExportPreset {
-  id: string;
-  name: string;
-  codec: "h264" | "h265";
-  quality: number;
-  container: "mp4" | "mkv";
-  fast_copy: boolean;
-  subtitles: SubtitleConfig;
-  default: boolean;
+export interface HotkeysConfig {
+  chat_overlay: string;
+  stream: string;
+  record: string;
+  both: string;
 }
 export interface TimelineConfig {
   style: TimelineStyle;
@@ -173,6 +168,7 @@ export interface Config {
   stt: SttConfig;
   data: DataConfig;
   update: { channel: UpdateChannel };
+  hotkeys: HotkeysConfig;
 }
 export interface TranscriptSegment {
   start: number;

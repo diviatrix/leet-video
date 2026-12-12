@@ -536,28 +536,11 @@ mod tests {
         assert_eq!(back.watermark, full.watermark);
     }
     #[test]
-    fn export_presets_serde_defaults() {
-        let old = r#"{"dir":"","codec":"h264","quality":100,"container":"mp4","fast_copy":false}"#;
+    fn export_presets_key_ignored() {
+        let old = r#"{"dir":"","codec":"h264","quality":100,"container":"mp4","fast_copy":false,"presets":[{"id":"c9a6e6e0-0000-4000-8000-000000000000","name":"web","default":true}]}"#;
         let cfg: ExportConfig = de(old);
-        assert!(cfg.presets.is_empty());
-        let preset = ExportPreset {
-            id: Uuid::new_v4(),
-            name: "web".into(),
-            codec: Codec::H265,
-            quality: 80,
-            container: Container::Mkv,
-            fast_copy: true,
-            subtitles: SubtitleConfig::default(),
-            default: true,
-        };
-        let full = ExportConfig {
-            presets: vec![preset],
-            ..ExportConfig::default()
-        };
-        let json = serde_json::to_string(&full).unwrap();
-        let back: ExportConfig = de(&json);
-        assert_eq!(back.presets, full.presets);
-        assert!(back.presets[0].default);
+        assert_eq!(cfg.quality, 100);
+        assert_eq!(cfg.watermark, WatermarkConfig::default());
     }
     #[test]
     fn chat_config_serde_defaults() {

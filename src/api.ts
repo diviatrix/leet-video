@@ -30,6 +30,8 @@ import type {
 export const api = {
   getConfig: () => invoke<Config>("get_config"),
   saveConfig: (config: Config) => invoke<void>("save_config", { config }),
+  exportProfile: () => invoke<string | null>("export_profile"),
+  importProfile: () => invoke<Config | null>("import_profile"),
   chatOverlayOpen: () => invoke<void>("chat_overlay_open"),
   chatOverlayClose: () => invoke<void>("chat_overlay_close"),
   streamSettings: () => invoke<StreamSettingsInfo>("stream_settings"),

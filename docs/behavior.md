@@ -152,18 +152,31 @@ Microphone activity (audio level) is written into the same timeline file
 ### Project menu
 
 The top-left **Menu** button groups project actions: open a video, open project
-data, import a project archive,**Save project** (writes `<stem>-project.tar.gz`
- next to the video, overwriting the previous save), **Save project as…** (savedialog, same archive) and clear the editor. Project data itself autosaves into
-the `<stem>/` folder on every change.
+data, import a project archive, **Save project** (writes
+`<stem>-project.tar.gz` next to the video, overwriting the previous save),
+**Save project as…** (save dialog, same archive) and clear the editor. Project
+data itself autosaves into the `<stem>/` folder on every change.
 
 ### Settings
 
 Settings is a modal window with tabs: **General** (obs-websocket, window,
-interface language, session data, clips export), **Flags**, **Input**, **Audio**
-(microphone), **Video** (clip export encoding, Video Dynamic analysis),
-**Timeline**, **AI** (inference and speech recognition), **Dependencies** and
+interface language, session data, clips export, profile import/export),
+**Hotkeys** (action hotkeys and the flag editor), **Input**, **Audio**
+(microphone), **Video** (chat/vision model, clip export encoding, Video
+Dynamic analysis), **Timeline**, **Integration** (AI inference, speech
+recognition backends, chat platform and channel), **Dependencies** and
 **Help**. The **interface language** (English/Russian, default English) is set
 in the General tab and applies immediately.
+
+**Profile** (General tab) exports the whole configuration as a JSON file and
+imports it back; the integration key and update channel are never written to
+an exported profile and are kept from the current configuration on import.
+
+The **Hotkeys** tab binds global combinations to actions (show/hide chat
+overlay, start/stop stream, start/stop recording, start/stop both) and edits
+the flags below them. Actions fire from the tracker hotkey loop while OBS is
+connected; the chat overlay hotkey does nothing until the overlay is enabled
+and has a channel.
 
 The **Input** tab (tracking block titled **APM (action recording into the
 timeline)**):
@@ -302,13 +315,15 @@ cancelled.
 
 ### Chat overlay
 
-The **Chat** settings tab (schema.md → Chat) configures a live chat overlay
-for the stream: a frameless, transparent, always-on-top window that renders
-the Twitch or YouTube chat feed while streaming. With `chat.enabled` the
-overlay opens when OBS reports the stream start and closes when the stream
-stops; the Show/Hide buttons preview it outside of streams. Transparency is
-the panel background opacity, position and size are fractions of the screen
-and are re-applied live when the settings are saved. Twitch chat is read
+The chat overlay (schema.md → Chat) is a frameless, transparent,
+always-on-top window that renders the Twitch or YouTube chat feed while
+streaming. The platform and channel are configured in Settings →
+Integration; enable, Show/Hide, size and position live in the **Overlays**
+block of the right sidebar and apply live. With `chat.enabled` the overlay
+opens when OBS reports the stream start and closes when the stream stops;
+the Show/Hide buttons preview it outside of streams. Transparency is the
+panel background opacity, position and size are fractions of the screen and
+are re-applied live on every change. Twitch chat is read
 anonymously (read-only `justinfan` IRC login — no account or token); YouTube
 reads the live chat of the configured video via its public live chat feed.
 Connection errors appear inside the overlay and as a notice. A missing
@@ -473,14 +488,10 @@ with overlays and texts.
   the playhead is highlighted. The right panel
   width (markers/queue) is adjusted by dragging its left edge and is
   remembered.
-- **Presets** (Settings → Video): named sets of clip export settings (codec,
-  quality, container, fast copy, subtitles). Applying a preset copies its
-  settings into the export settings; the settings can then be tweaked and
-  saved back as another preset. One preset can be marked as default (star) —
-  it is highlighted in the list; nothing is applied automatically.
 - **Watermark** (Settings → Video): a logo/picture overlaid on every rendered
-  clip (position, width and transparency are configurable; position/size are
-  relative to the frame). Track video layers are drawn above the watermark,
+  clip. The image is chosen in Settings; position, width and transparency are
+  adjusted in the **Overlays** block of the right sidebar (values are relative
+  to the frame). Track video layers are drawn above the watermark,
   burned subtitles above everything; watermark requires a re-encode (fast
   copy is disabled while it is on).
 - **"Render"** → `st-export` runs the queue through ffmpeg: frame-accurate
@@ -510,7 +521,7 @@ with overlays and texts.
   on, the spoken phrases from `<stem>/transcript.json` are burned into the
   rendered clips as captions — per clip, with the phrase times shifted to the
   clip start. Caption size (2–20% of the frame height) and position
-  (bottom/top) are set in the same place. fast_copy cannot burn subtitles —
+  (bottom/top) are set in the **Overlays** block of the right sidebar. fast_copy cannot burn subtitles —
   the toggle is disabled while it is on; clips without a transcript render
   without captions.
 
