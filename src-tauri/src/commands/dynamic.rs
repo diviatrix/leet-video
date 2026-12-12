@@ -95,10 +95,6 @@ pub(crate) async fn dynamic_process_inner(
         return Err(format!("video file not found: {video_path}").into());
     }
     let opts = dynamic_opts(&state.config.lock().unwrap());
-    let cached = dynamic_load(video_path, opts);
-    if cached.processed && !cached.stale {
-        return Ok(cached);
-    }
     if cfg!(windows) && (st_export::find_ffmpeg().is_err() || st_export::find_ffprobe().is_err()) {
         download_ffmpeg(app.clone()).await?;
     }

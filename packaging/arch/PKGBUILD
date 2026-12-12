@@ -1,5 +1,5 @@
 pkgname=leet-video-git
-pkgver=0.4.8.r219.g421df8f
+pkgver=0.4.8.r220.g9bc42c6
 pkgrel=1
 pkgdesc="LeetVideo: OBS clips, timeline, export"
 arch=('x86_64')

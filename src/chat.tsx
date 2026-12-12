@@ -1,6 +1,7 @@
 import ErrorPopup from "./ErrorPopup";
 import { installErrorHandlers, reportError } from "./errors";
 import { useEffect, useRef, useState } from "react";
+import { createRoot } from "react-dom/client";
 import { IconButton } from "./ui/kit";
 import { useTauriEvent } from "./useTauriEvent";
 import { api } from "./api";
@@ -83,3 +84,5 @@ export default function ChatOverlay() {
     </>
   );
 }
+
+createRoot(document.getElementById("root")!).render(<ChatOverlay />);
