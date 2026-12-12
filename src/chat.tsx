@@ -1,4 +1,5 @@
-import { reportError } from "./errors";
+import ErrorPopup from "./ErrorPopup";
+import { installErrorHandlers, reportError } from "./errors";
 import { useEffect, useRef, useState } from "react";
 import { IconButton } from "./ui/kit";
 import { useTauriEvent } from "./useTauriEvent";
@@ -6,6 +7,8 @@ import { api } from "./api";
 import { makeT, type TFn } from "./i18n";
 import type { ChatMessage } from "./types";
 import "./styles.css";
+
+installErrorHandlers();
 
 const authorVar = (el: HTMLElement | null, color: string) => {
   if (el) el.style.setProperty("--chat-author-color", color.trim() || "#94a3b8");
@@ -30,6 +33,7 @@ export default function ChatOverlay() {
       })
       .catch((e) => {
         if (alive) setError(String(e));
+        reportError(e);
       });
     return () => {
       alive = false;
@@ -46,6 +50,8 @@ export default function ChatOverlay() {
   }, [messages]);
 
   return (
+    <>
+    <ErrorPopup t={t} />
     <div className="chat-window">
       <div className="chat-head" data-tauri-drag-region>
         <span data-tauri-drag-region>{t("chat.overlay_title")}</span>
@@ -74,5 +80,6 @@ export default function ChatOverlay() {
         ))}
       </div>
     </div>
+    </>
   );
 }

@@ -149,6 +149,12 @@ Microphone activity (audio level) is written into the same timeline file
 
 ## Editor
 
+### Errors
+
+Every runtime error (exception, rejected promise, failed command) is shown as
+a popup with the error text and never swallowed; the application code contains
+no try/catch and silent error handling.
+
 ### Timeline tracks
 
 Track lanes have headers on the left of the timeline: name, kind, delete,

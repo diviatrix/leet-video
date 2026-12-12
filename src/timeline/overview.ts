@@ -46,6 +46,3 @@ export function drawOverview(ctx: CanvasRenderingContext2D, s: OverviewScene) {
   ctx.lineWidth = Math.max(u, u);
   ctx.strokeRect(vx1, 0, Math.max(2 * u, vx2 - vx1), h);
 }
-
-export const overviewTimeToT = (px: number, w: number, duration: number): number =>
-  w > 0 ? Math.min(Math.max((px / w) * duration, 0), duration) : 0;

@@ -27,8 +27,6 @@ export const timelineLayout = (h: number, u: number, laneCount: number): Timelin
 
 export const laneTop = (lay: TimelineLayout, i: number) => lay.rulerH + i * lay.laneH;
 export const laneBottom = (lay: TimelineLayout, i: number) => lay.rulerH + (i + 1) * lay.laneH;
-export const itemsBottom = (lay: TimelineLayout, lane: number) =>
-  lane === 0 ? lay.subTop : laneBottom(lay, lane);
 
 export const laneAt = (lay: TimelineLayout, y: number): number =>
   Math.floor((y - lay.rulerH) / lay.laneH);
