@@ -1,5 +1,4 @@
 import { useEffect, useRef } from "react";
-import { IconButton } from "./ui/kit";
 import type { TFn } from "./i18n";
 import type {
   ApmSample,
@@ -13,12 +12,7 @@ import type {
   TrackSample,
   TranscriptSegment,
 } from "./types";
-import {
-  clampView,
-  rootUnit,
-  timelineLayout,
-  xToTime,
-} from "./timeline/geometry";
+import { clampView, rootUnit, timelineLayout, xToTime, type TimelineLayout } from "./timeline/geometry";
 import {
   buildHeat,
   buildLaneHeat,
@@ -29,7 +23,7 @@ import {
   type LaneHeatItem,
 } from "./timeline/heat";
 import { drawTimeline } from "./timeline/draw";
-import { drawOverview, overviewTimeToT } from "./timeline/overview";
+import { drawOverview } from "./timeline/overview";
 import { useFileDrop } from "./useFileDrop";
 import {
   hitClip,
@@ -41,6 +35,10 @@ import {
   type Drag,
   type HitState,
 } from "./timeline/interaction";
+import TrackHeaders from "./timeline/ui/TrackHeaders";
+import OverviewStrip from "./timeline/ui/OverviewStrip";
+import ScrollBar from "./timeline/ui/ScrollBar";
+import ZoomControl from "./timeline/ui/ZoomControl";
 
 interface Props {
   t: TFn;
@@ -102,12 +100,14 @@ export default function Timeline(props: Props) {
   const heatRef = useRef<HeatCache | null>(null);
   const lanesRef = useRef<LaneHeatCache | null>(null);
   const propsRef = useRef(props);
-  propsRef.current = props;
   const drawRef = useRef<() => void>(() => {});
 
   const clamp = (vs: number, pps: number, width: number) =>
     clampView(vs, pps, width, propsRef.current.duration);
-
+  const layoutOf = (): TimelineLayout => {
+    const wrap = wrapRef.current!;
+    return timelineLayout(wrap.clientHeight, rootUnit(), propsRef.current.tracks.length);
+  };
   const hitState = (): HitState => {
     const p = propsRef.current;
     return {
@@ -137,12 +137,12 @@ export default function Timeline(props: Props) {
     const w = wrap.clientWidth;
     const h = wrap.clientHeight;
     const u = rootUnit();
-    const APM_COL_PX = 4 * u;
     if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
       canvas.width = Math.round(w * dpr);
       canvas.height = Math.round(h * dpr);
     }
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const APM_COL_PX = 4 * u;
     const cached = heatRef.current;
     const heat =
       cached &&
@@ -209,14 +209,17 @@ export default function Timeline(props: Props) {
       laneHeat,
       drag: dragRef.current,
     });
+    const lay = timelineLayout(h, u, p.tracks.length);
+    const root = document.documentElement;
+    root.style.setProperty("--tl-ruler-h", `${lay.rulerH}px`);
+    root.style.setProperty("--tl-lane-h", `${lay.laneH}px`);
     const thumb = thumbRef.current;
-    const track = trackRef.current;
-    if (thumb && track && p.duration > 0) {
-      const trackW = track.clientWidth;
+    const bar = trackRef.current;
+    if (thumb && bar && p.duration > 0) {
+      const trackW = bar.clientWidth;
       const viewLen = w / p.pxPerSec;
       const thumbW = Math.min(trackW, Math.max(24, (viewLen / p.duration) * trackW));
       const left = Math.min(trackW - thumbW, (p.viewStart / p.duration) * trackW);
-      const root = document.documentElement;
       root.style.setProperty("--thumb-w", `${(thumbW / trackW) * 100}%`);
       root.style.setProperty("--thumb-left", `${(Math.max(0, left) / trackW) * 100}%`);
     }
@@ -273,10 +276,7 @@ export default function Timeline(props: Props) {
     if (width <= 0 || props.duration <= 0) return;
     const viewEnd = viewStart + width / pxPerSec;
     if (currentTime >= viewStart && currentTime <= viewEnd) return;
-    props.onViewChange(
-      clamp(currentTime - width / pxPerSec / 4, pxPerSec, width),
-      pxPerSec,
-    );
+    props.onViewChange(clamp(currentTime - width / pxPerSec / 4, pxPerSec, width), pxPerSec);
   }, [props.currentTime]);
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -306,15 +306,11 @@ export default function Timeline(props: Props) {
         const factor = e.deltaY < 0 ? 1.25 : 0.8;
         const minPps = width / Math.max(1, p.duration);
         const pps = Math.min(Math.max(minPps, p.pxPerSec * factor), 500);
-        const vs = clamp(cursorT - x / pps, pps, width);
-        p.onViewChange(vs, pps);
+        p.onViewChange(clamp(cursorT - x / pps, pps, width), pps);
         return;
       }
       const delta = (e.deltaX !== 0 ? e.deltaX : e.deltaY) * (e.deltaMode === 1 ? 40 : 1);
-      p.onViewChange(
-        clamp(p.viewStart + delta / p.pxPerSec, p.pxPerSec, width),
-        p.pxPerSec,
-      );
+      p.onViewChange(clamp(p.viewStart + delta / p.pxPerSec, p.pxPerSec, width), p.pxPerSec);
     };
     canvas.addEventListener("wheel", onWheel, { passive: false });
     return () => canvas.removeEventListener("wheel", onWheel);
@@ -328,23 +324,20 @@ export default function Timeline(props: Props) {
     const rect = canvasRef.current!.getBoundingClientRect();
     return e.clientY - rect.top;
   };
-  const clipBandTop = () => {
-    const wrap = wrapRef.current!;
-    return timelineLayout(wrap.clientHeight, rootUnit(), propsRef.current.tracks.length).clipTop;
-  };
   const onMouseDown = (e: React.MouseEvent) => {
     const p = propsRef.current;
     const x = mouseX(e);
     const y = mouseY(e);
     const t = Math.min(Math.max(0, xToTime(x, p.viewStart, p.pxPerSec)), p.duration);
     const hs = hitState();
+    const lay = layoutOf();
     const edge = hitEdge(x, hs);
     if (edge && !e.shiftKey && e.button === 0 && !p.markersLocked) {
       dragRef.current = { mode: "edge", which: edge, t };
       draw();
       return;
     }
-    const hlIndex = hitHighlight(x, y, hs, clipBandTop());
+    const hlIndex = hitHighlight(x, y, hs, lay);
     if (hlIndex !== null && !e.shiftKey && e.button === 0 && !p.markersLocked) {
       const hl = p.highlights[hlIndex];
       dragRef.current = {
@@ -358,16 +351,9 @@ export default function Timeline(props: Props) {
       draw();
       return;
     }
-    const clip = hitClip(x, y, hs, clipBandTop());
+    const clip = hitClip(x, y, hs, lay);
     if (clip && !e.shiftKey && e.button === 0 && !p.markersLocked) {
-      dragRef.current = {
-        mode: "clip",
-        id: clip.id,
-        grabT: t,
-        in: clip.in,
-        out: clip.out,
-        delta: 0,
-      };
+      dragRef.current = { mode: "clip", id: clip.id, grabT: t, in: clip.in, out: clip.out, delta: 0 };
       draw();
       return;
     }
@@ -378,8 +364,6 @@ export default function Timeline(props: Props) {
       draw();
       return;
     }
-    const wrap = wrapRef.current!;
-    const lay = timelineLayout(wrap.clientHeight, rootUnit(), p.tracks.length);
     const itemHit = hitItem(x, y, hs, lay);
     if (itemHit && !e.shiftKey && e.button === 0) {
       p.onSelectItem(itemHit.trackId, itemHit.item.id);
@@ -402,9 +386,9 @@ export default function Timeline(props: Props) {
     const p = propsRef.current;
     const hs = hitState();
     const movable =
-      hitClip(x, y, hs, clipBandTop()) ||
+      hitClip(x, y, hs, layoutOf()) ||
       hitMarker(x, hs) ||
-      hitHighlight(x, y, hs, clipBandTop()) !== null ||
+      hitHighlight(x, y, hs, layoutOf()) !== null ||
       hitEdge(x, hs);
     if (movable && !p.markersLocked) canvas.dataset.cursor = "grab";
     else if (movable) canvas.dataset.cursor = "pointer";
@@ -419,10 +403,7 @@ export default function Timeline(props: Props) {
     }
     if (canvas)
       canvas.dataset.cursor =
-        drag.mode === "clip" ||
-        drag.mode === "marker" ||
-        drag.mode === "hl" ||
-        drag.mode === "edge"
+        drag.mode === "clip" || drag.mode === "marker" || drag.mode === "hl" || drag.mode === "edge"
           ? "grabbing"
           : "crosshair";
     const p = propsRef.current;
@@ -460,12 +441,8 @@ export default function Timeline(props: Props) {
   const onMouseUp = (e: React.MouseEvent) => {
     const drag = dragRef.current;
     dragRef.current = null;
-    if (drag && drag.mode === "marker") {
-      propsRef.current.onMarkerMove(drag.id, drag.t);
-    }
-    if (drag && drag.mode === "edge") {
-      propsRef.current.onEdgeMove(drag.which, drag.t);
-    }
+    if (drag && drag.mode === "marker") propsRef.current.onMarkerMove(drag.id, drag.t);
+    if (drag && drag.mode === "edge") propsRef.current.onEdgeMove(drag.which, drag.t);
     if (drag && drag.mode === "hl" && drag.delta !== 0) {
       propsRef.current.onHighlightMove(drag.index, drag.start + drag.delta, drag.end + drag.delta);
     }
@@ -561,53 +538,20 @@ export default function Timeline(props: Props) {
     if (!track) return;
     p.onFilesDrop(paths, track.id, t);
   });
+
+  const canvasWidth = canvasRef.current?.clientWidth ?? 0;
+  const zoomMin = canvasWidth > 0 && props.duration > 0 ? canvasWidth / props.duration : 1;
+
   return (
     <>
       <div className="timeline-row">
-        <div className="timeline-heads">
-          <div className="timeline-heads-spacer">
-            <IconButton title={props.t("tracks.add_audio")} onClick={() => props.onAddTrack("audio")}>
-              +♪
-            </IconButton>
-            <IconButton title={props.t("tracks.add_video")} onClick={() => props.onAddTrack("video")}>
-              +▣
-            </IconButton>
-          </div>
-          <div className="timeline-heads-lanes">
-            {props.tracks.map((tr, i) => (
-              <div
-                key={tr.id}
-                className="timeline-head"
-                draggable
-                onDragStart={(e) => e.dataTransfer.setData("application/x-leet-index", String(i))}
-                onDragOver={(e) => {
-                  if (e.dataTransfer.types.includes("application/x-leet-index")) e.preventDefault();
-                }}
-                onDrop={(e) => {
-                  const raw = e.dataTransfer.getData("application/x-leet-index");
-                  if (!raw) return;
-                  e.preventDefault();
-                  const from = Number(raw);
-                  if (Number.isInteger(from) && from !== i) props.onTrackReorder(from, i);
-                }}
-              >
-                <span className="timeline-head-name" title={tr.name}>
-                  {tr.name}
-                </span>
-                <span className="dim">{tr.kind === "audio" ? "♪" : "▣"}</span>
-                <IconButton title={props.t("tracks.move_up")} disabled={i <= 1} onClick={() => props.onTrackReorder(i, i - 1)}>
-                  ↑
-                </IconButton>
-                <IconButton title={props.t("tracks.move_down")} disabled={i === 0 || i >= props.tracks.length - 1} onClick={() => props.onTrackReorder(i, i + 1)}>
-                  ↓
-                </IconButton>
-                <IconButton title={props.t("tracks.delete")} onClick={() => props.onDeleteTrack(tr.id)}>
-                  ✕
-                </IconButton>
-              </div>
-            ))}
-          </div>
-        </div>
+        <TrackHeaders
+          t={props.t}
+          tracks={props.tracks}
+          onAddTrack={props.onAddTrack}
+          onDeleteTrack={props.onDeleteTrack}
+          onTrackReorder={props.onTrackReorder}
+        />
         <div className="timeline-wrap" ref={wrapRef}>
           <canvas
             ref={canvasRef}
@@ -621,28 +565,35 @@ export default function Timeline(props: Props) {
           />
         </div>
       </div>
-      <div
-        className="timeline-overview"
-        onPointerDown={(e) => {
-          const p = propsRef.current;
-          const rect = e.currentTarget.getBoundingClientRect();
-          const t = overviewTimeToT(e.clientX - rect.left, rect.width, p.duration);
-          const width = canvasRef.current?.clientWidth ?? rect.width;
-          p.onViewChange(clamp(t - width / p.pxPerSec / 2, p.pxPerSec, width), p.pxPerSec);
+      <OverviewStrip
+        canvasRef={ovRef}
+        duration={props.duration}
+        pxPerSec={props.pxPerSec}
+        viewStart={props.viewStart}
+        width={canvasWidth}
+        onSeekCenter={(t) => {
+          const w = canvasWidth || 1;
+          const pps = props.pxPerSec;
+          props.onViewChange(clamp(t - w / pps / 2, pps, w), pps);
         }}
-      >
-        <canvas ref={ovRef} />
-      </div>
-      <div
-        className="timeline-scrollbar"
-        ref={trackRef}
-        onPointerDown={onBarPointerDown}
-        onPointerMove={onBarPointerMove}
-        onPointerUp={onBarPointerUp}
-        onPointerCancel={onBarPointerUp}
-      >
-        <div className="timeline-scrollbar-thumb" ref={thumbRef} />
-      </div>
+      />
+      <ScrollBar
+        trackRef={trackRef}
+        thumbRef={thumbRef}
+        onGrab={onBarPointerDown}
+        onMove={onBarPointerMove}
+        onRelease={onBarPointerUp}
+      />
+      <ZoomControl
+        t={props.t}
+        pxPerSec={props.pxPerSec}
+        min={zoomMin}
+        max={500}
+        onChange={(pps) => {
+          const w = canvasWidth || 1;
+          props.onViewChange(clamp(props.viewStart, pps, w), pps);
+        }}
+      />
     </>
   );
 }

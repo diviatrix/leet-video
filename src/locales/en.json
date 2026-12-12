@@ -249,6 +249,8 @@
   "transcript.transcribe": "Transcribe",
   "transcript.search": "Search text",
   "timeline.style": "heatmap style",
+  "timeline.zoom": "Zoom",
+  "timeline.zoom_fit": "Fit",
   "timeline.style_bars": "bars",
   "timeline.style_curve": "curve",
   "timeline.style_filled": "filled curve",

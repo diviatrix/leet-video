@@ -283,7 +283,7 @@ button.notice {
   display: flex;
   align-items: stretch;
 }
-.timeline-heads {
+.tl-heads {
   flex: 0 0 auto;
   width: 12rem;
   height: var(--timeline-h);
@@ -292,21 +292,15 @@ button.notice {
   border-top: var(--bw-1) solid var(--border);
   background: var(--panel);
 }
-.timeline-heads-spacer {
-  height: 50%;
+.tl-heads-top {
+  height: var(--tl-ruler-h, 1.5rem);
   display: flex;
   align-items: center;
   gap: var(--sp-1);
   padding: 0 var(--sp-2);
 }
-.timeline-heads-lanes {
-  height: 50%;
-  display: flex;
-  flex-direction: column;
-}
-.timeline-head {
-  flex: 1 1 0;
-  min-height: 0;
+.tl-head {
+  height: var(--tl-lane-h, 3rem);
   display: flex;
   align-items: center;
   gap: var(--sp-1);
@@ -314,7 +308,7 @@ button.notice {
   border-top: var(--bw-1) solid var(--border);
   cursor: grab;
 }
-.timeline-head-name {
+.tl-head-name {
   flex: 1 1 auto;
   min-width: 0;
   overflow: hidden;
@@ -334,7 +328,7 @@ button.notice {
   height: 100%;
   display: block;
 }
-.timeline-overview {
+.tl-overview {
   flex: 0 0 auto;
   height: var(--sp-3);
   margin: 0 var(--sp-2);
@@ -343,21 +337,21 @@ button.notice {
   cursor: pointer;
   overflow: hidden;
 }
-.timeline-overview canvas {
+.tl-overview canvas {
   width: 100%;
   height: 100%;
   display: block;
 }
-.timeline-scrollbar {
+.tl-scroll {
   position: relative;
   height: var(--sp-4);
-  margin: var(--sp-1) var(--sp-2) var(--sp-2);
+  margin: var(--sp-1) var(--sp-2);
   border-radius: var(--r-2);
   background: var(--scroll-track);
   cursor: pointer;
   touch-action: none;
 }
-.timeline-scrollbar-thumb {
+.tl-scroll-thumb {
   position: absolute;
   top: 0;
   left: var(--thumb-left);
@@ -365,7 +359,15 @@ button.notice {
   height: 100%;
   border-radius: var(--r-2);
   background: var(--scroll-thumb);
-  cursor: grab;
+}
+.tl-scroll-thumb:hover {
+  background: var(--scroll-thumb-hover);
+}
+.tl-zoom {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  margin: 0 var(--sp-2) var(--sp-2);
 }
 .timeline-scrollbar-thumb:hover {
   background: var(--scroll-thumb-hover);

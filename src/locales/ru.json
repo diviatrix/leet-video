@@ -249,6 +249,8 @@
   "transcript.transcribe": "Транскрибировать",
   "transcript.search": "Поиск по тексту",
   "timeline.style": "стиль тепловой карты",
+  "timeline.zoom": "Масштаб",
+  "timeline.zoom_fit": "Вписать",
   "timeline.style_bars": "столбцы",
   "timeline.style_curve": "кривая",
   "timeline.style_filled": "заполненная кривая",

@@ -1,5 +1,5 @@
 import type { Clip, Marker, Track, TrackItem } from "../types";
-import { timelineLayout, type TimelineLayout } from "./geometry";
+import { laneAt, timelineLayout, type TimelineLayout } from "./geometry";
 
 export type Drag =
   | { mode: "pan"; startX: number; startView: number }
@@ -39,9 +39,9 @@ export const hitMarker = (x: number, s: HitState): Marker | null => {
   return best;
 };
 
-export const hitClip = (x: number, y: number, s: HitState, clipTop: number): Clip | null => {
-  if (y < clipTop) return null;
+export const hitClip = (x: number, y: number, s: HitState, lay: TimelineLayout): Clip | null => {
   if (!s.showClips) return null;
+  if (y < lay.clipTop || y > lay.clipTop + lay.clipBand) return null;
   for (let i = s.clips.length - 1; i >= 0; i--) {
     const clip = s.clips[i];
     const x1 = (clip.in - s.viewStart) * s.pxPerSec;
@@ -55,10 +55,10 @@ export const hitHighlight = (
   x: number,
   y: number,
   s: HitState,
-  clipTop: number,
+  lay: TimelineLayout,
 ): number | null => {
-  if (y < clipTop) return null;
   if (!s.showHighlights) return null;
+  if (y < lay.hlTop || y > lay.hlTop + lay.clipBand) return null;
   for (let i = s.highlights.length - 1; i >= 0; i--) {
     const hl = s.highlights[i];
     const x1 = (hl.start - s.viewStart) * s.pxPerSec;
@@ -74,8 +74,9 @@ export const hitItem = (
   s: HitState,
   lay: TimelineLayout,
 ): { trackId: string; item: TrackItem } | null => {
-  const lane = Math.floor((y - lay.mid) / lay.laneH);
+  const lane = laneAt(lay, y);
   if (lane < 0 || lane >= s.tracks.length) return null;
+  if (lane === 0 && y >= lay.subTop) return null;
   const track = s.tracks[lane];
   for (const item of track.items ?? []) {
     const x1 = (item.start - s.viewStart) * s.pxPerSec;
@@ -93,7 +94,5 @@ export const hitEdge = (x: number, s: HitState): "in" | "out" | null => {
   return null;
 };
 
-export const laneIndexAt = (y: number, h: number, u: number, laneCount: number): number => {
-  const lay = timelineLayout(h, u, laneCount);
-  return Math.floor((y - lay.mid) / lay.laneH);
-};
+export const laneIndexAt = (y: number, h: number, u: number, laneCount: number): number =>
+  laneAt(timelineLayout(h, u, laneCount), y);

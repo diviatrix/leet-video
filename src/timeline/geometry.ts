@@ -6,37 +6,32 @@ export const rootUnit = () =>
 
 export interface TimelineLayout {
   rulerH: number;
-  clipBand: number;
-  clipTop: number;
-  mid: number;
   lanes: number;
   laneH: number;
-  subsTop: number;
-  subsBottom: number;
+  clipBand: number;
+  subTop: number;
+  hlTop: number;
+  clipTop: number;
 }
 
 export const timelineLayout = (h: number, u: number, laneCount: number): TimelineLayout => {
-  const rulerH = 26 * u;
-  const clipBand = 32 * u;
-  const mid = h * 0.5;
+  const rulerH = 24 * u;
   const lanes = Math.max(1, laneCount);
-  const laneH = (h - mid) / lanes;
-  const clipTop = mid + laneH - clipBand - 2;
-  return {
-    rulerH,
-    clipBand,
-    clipTop,
-    mid,
-    lanes,
-    laneH,
-    subsTop: rulerH,
-    subsBottom: mid,
-  };
+  const laneH = Math.max(1, (h - rulerH) / lanes);
+  const clipBand = Math.min(Math.max(10 * u, laneH * 0.16), 22 * u);
+  const clipTop = rulerH + laneH - clipBand;
+  const hlTop = clipTop - clipBand;
+  const subTop = hlTop - clipBand;
+  return { rulerH, lanes, laneH, clipBand, subTop, hlTop, clipTop };
 };
 
-export const laneTop = (lay: TimelineLayout, i: number) => lay.mid + i * lay.laneH;
-export const laneBottom = (lay: TimelineLayout, i: number) =>
-  i === lay.lanes - 1 ? lay.mid + lay.lanes * lay.laneH : lay.mid + (i + 1) * lay.laneH;
+export const laneTop = (lay: TimelineLayout, i: number) => lay.rulerH + i * lay.laneH;
+export const laneBottom = (lay: TimelineLayout, i: number) => lay.rulerH + (i + 1) * lay.laneH;
+export const itemsBottom = (lay: TimelineLayout, lane: number) =>
+  lane === 0 ? lay.subTop : laneBottom(lay, lane);
+
+export const laneAt = (lay: TimelineLayout, y: number): number =>
+  Math.floor((y - lay.rulerH) / lay.laneH);
 
 export const clampView = (vs: number, pps: number, width: number, duration: number): number => {
   const max = Math.max(0, duration - width / pps);
