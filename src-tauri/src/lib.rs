@@ -257,11 +257,17 @@ fn setup_gstreamer_plugins() {
         eprintln!("[gst] bundled plugins not found, using system GStreamer");
         return;
     }
-    let search = dirs
+    let mut search = dirs
         .iter()
         .map(|d| d.display().to_string())
         .collect::<Vec<_>>()
         .join(":");
-    eprintln!("[gst] GST_PLUGIN_SYSTEM_PATH={search}");
-    std::env::set_var("GST_PLUGIN_SYSTEM_PATH", search);
+    if let Ok(existing) = std::env::var("GST_PLUGIN_PATH") {
+        if !existing.is_empty() {
+            search.push(':');
+            search.push_str(&existing);
+        }
+    }
+    eprintln!("[gst] GST_PLUGIN_PATH={search}");
+    std::env::set_var("GST_PLUGIN_PATH", search);
 }
