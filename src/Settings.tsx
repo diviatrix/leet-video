@@ -239,13 +239,6 @@ export default function Settings({
         <div className="modal-body">
         {tab === "general" && (
           <>
-            <Section title={t("settings.obs")}>
-              <ObsFields
-                t={t}
-                obs={draft.obs}
-                onChange={(obs) => setDraft((d) => ({ ...d, obs }))}
-              />
-            </Section>
             <Section title={t("settings.window")}>
               <Field>
                 <Label>{t("settings.close_behavior")}</Label>
@@ -359,6 +352,14 @@ export default function Settings({
         {tab === "deps" && <DepsPanel t={t} />}
         {tab === "help" && <HelpPanel t={t} />}
         {tab === "integration" && (
+          <>
+          <Section title={t("settings.obs")}>
+            <ObsFields
+              t={t}
+              obs={draft.obs}
+              onChange={(obs) => setDraft((d) => ({ ...d, obs }))}
+            />
+          </Section>
           <Section title={t("settings.ai")}>
             <Col>
               <Field>
@@ -412,6 +413,7 @@ export default function Settings({
               )}
             </Col>
           </Section>
+          </>
         )}
         {tab === "hotkeys" && (
           <>

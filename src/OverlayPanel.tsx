@@ -1,7 +1,7 @@
 import { api } from "./api";
 import type { TFn } from "./i18n";
 import type { ChatConfig, Config } from "./types";
-import { Button, CheckboxField, Col, Row, SelectField, SliderField } from "./ui/kit";
+import { Button, CheckboxField, Col, Panel, PanelBody, PanelHead, Row, SelectField, SliderField } from "./ui/kit";
 
 interface Props {
   t: TFn;
@@ -20,8 +20,11 @@ export default function OverlayPanel({ t, config, onChange }: Props) {
   const setSubs = (patch: Partial<typeof subs>) =>
     onChange({ ...config, export: { ...config.export, subtitles: { ...subs, ...patch } } });
   return (
-    <div className="panel overlay-panel">
-      <h3>{t("overlay.title")}</h3>
+    <Panel>
+      <PanelHead>
+        <h3>{t("overlay.title")}</h3>
+      </PanelHead>
+      <PanelBody>
       <Col>
         <h4>{t("chat.title")}</h4>
         <CheckboxField
@@ -121,6 +124,7 @@ export default function OverlayPanel({ t, config, onChange }: Props) {
           ]}
         />
       </Col>
-    </div>
+      </PanelBody>
+    </Panel>
   );
 }

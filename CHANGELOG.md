@@ -4,6 +4,33 @@ All notable changes per version. Every entry lists the tasks it includes. The
 Release workflow publishes the section of the released version as the GitHub
 release message (`scripts/release-notes.sh`).
 
+## 0.5.0 - 2026-12-12
+
+- UI design system: the whole interface is assembled from universal reusable
+  primitives in `src/ui/kit.tsx` (rows, fields, panels, buttons, notices,
+  empty states, list rows, inputs); no hand-rolled duplicates left (#85)
+- Timeline rework: clear components (track headers, overview, scrollbar, zoom,
+  layered canvas drawing) and CapCut-style track lanes with rounded segments
+  for items, subtitles, highlights and crop-queue clips on the primary lane,
+  time badge playhead, zoom slider with fit (#86)
+- Settings rework: responsibility zones - General (window, language, profile,
+  data), Integration (OBS, AI provider, chat), Hotkeys (actions + flags),
+  APM, Voice (mic + speech-to-text), Video (clip export, subtitles, watermark,
+  video model, Video Dynamic), Timeline; profile import/export (#75, #87)
+- Editor: track headers with create/delete and drag-and-drop reorder, drops
+  add items to lanes and import files into the library, watermark is visible
+  and editable (drag/resize) over the preview (#77)
+- Sidebar: working tab menu (markers, dynamics, tracks, library, transcript,
+  highlights, export, overlays), overlays moved into their own tab (#81, #82,
+  #75)
+- Project menu: Save / Save as / open video, data, import project (#78)
+- Chat overlay: Twitch TLS fix, reliable window handling, crop/clip fixes -
+  segments stay on the primary track, clips require In/Out (#80, #83, #84)
+- Model downloads: real byte progress, concurrent downloads, stall timeout,
+  clamped percentages (#74)
+- Tray icon states: idle, OBS connected (static), recording/streaming (spin)
+  from the new `assets/icon.png` set (#79)
+
 ## 0.4.7 - 2026-12-11
 
 - Timeline: all layers pinned to fixed lanes (ruler, subtitle text bars in the

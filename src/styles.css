@@ -369,6 +369,34 @@ button.notice {
   gap: var(--sp-3);
   margin: 0 var(--sp-2) var(--sp-2);
 }
+.asset-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.clip-row {
+  gap: var(--sp-2);
+}
+.audio-row {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  flex-wrap: wrap;
+}
+.stt-model-name {
+  font-weight: 600;
+}
+.stt-model-family {
+  font-size: 0.85rem;
+}
+.chat-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
 .timeline-scrollbar-thumb:hover {
   background: var(--scroll-thumb-hover);
 }
