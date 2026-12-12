@@ -512,26 +512,28 @@ fn run<T: serde::Serialize>(v: Result<T, crate::AppError>) -> Result<Value, Stri
 
 fn call_tool(app: &AppHandle, name: &str, args: Value) -> Result<Value, String> {
     let state: State<AppState> = app.state::<AppState>();
-    let result = call_tool_inner(app, state, name, args);
-    if result.is_ok()
-        && matches!(
-            name,
-            "project_open"
-                | "project_save"
-                | "timeline_save"
-                | "clips_save"
-                | "tracks_save"
-                | "track_add"
-                | "track_delete"
-                | "item_add"
-                | "item_update"
-                | "item_delete"
-                | "dynamic_process"
-                | "highlights_generate"
-        )
-    {
-        if let Err(e) = app.emit("mcp://state-changed", ()) {
-            notify(app, format!("MCP state-changed: {e}"));
+    let result = call_tool_inner(app, state, name, args.clone());
+    if result.is_ok() {
+        let opened = match name {
+            "project_open" => args.get("path").cloned(),
+            "dynamic_process" => args.get("video_path").cloned(),
+            "highlights_generate" => args.get("video").cloned(),
+            _ => None,
+        };
+        let changed = match name {
+            "timeline_save" | "clips_save" | "tracks_save" | "track_add" | "track_delete"
+            | "item_add" | "item_update" | "item_delete" => args.get("project_dir").cloned(),
+            _ => None,
+        };
+        let event = if opened.is_some() {
+            Some(("mcp://project-open", opened.unwrap_or(Value::Null)))
+        } else {
+            changed.map(|v| ("mcp://state-changed", v))
+        };
+        if let Some((name, payload)) = event {
+            if let Err(e) = app.emit(name, payload) {
+                notify(app, format!("MCP {name}: {e}"));
+            }
         }
     }
     result

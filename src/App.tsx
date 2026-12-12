@@ -432,9 +432,12 @@ export default function App() {
         reportError(e);
       });
   }, [t, refreshDynamic]);
-  useTauriEvent("mcp://state-changed", () => {
+  useTauriEvent<string>("mcp://project-open", (path) => {
+    if (path) void openProject(path);
+  });
+  useTauriEvent<string>("mcp://state-changed", (dir) => {
     const p = projectRef.current;
-    if (p?.video_path) void openProject(p.video_path);
+    if (p && p.project_dir === dir && p.video_path) void openProject(p.video_path);
   });
   const openVideo = useCallback(async () => {
     const path = await api.pickFile("video");
