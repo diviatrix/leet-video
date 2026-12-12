@@ -6,6 +6,9 @@ import MicSettings from "./MicSettings";
 import SttSettings from "./SttSettings";
 import DynamicSettings from "./DynamicSettings";
 import Tabs from "./Tabs";
+import Modal from "./ui/Modal";
+import ObsFields from "./ui/ObsFields";
+import ChatFields from "./ui/ChatFields";
 import DepsPanel from "./DepsPanel";
 import HelpPanel from "./HelpPanel";
 import type { TFn } from "./i18n";
@@ -249,12 +252,13 @@ export default function Settings({
     }
   };
   return (
-    <div className="modal-backdrop">
-      <div className="modal" data-fill onClick={(e) => e.stopPropagation()}>
-        <h2>{t("settings.title")}</h2>
-        <button type="button" className="modal-close" title={t("settings.close")} onClick={() => onClose()}>
-          ✕
-        </button>
+    <Modal
+      title={t("settings.title")}
+      closeTitle={t("settings.close")}
+      fill
+      closeButton
+      onClose={onClose}
+    >
         <Tabs
           tabs={[
             { id: "general", label: t("settings.tab_general") },
@@ -276,33 +280,11 @@ export default function Settings({
           <>
             <section>
               <h3>{t("settings.obs")}</h3>
-              <div className="field-row">
-                <label className="field">
-                  <span className="field-label">{t("settings.host")}</span>
-                  <input
-                    value={draft.obs.host}
-                    onChange={(e) => setDraft((d) => ({ ...d, obs: { ...d.obs, host: e.target.value } }))}
-                  />
-                </label>
-                <label className="field">
-                  <span className="field-label">{t("settings.port")}</span>
-                  <input
-                    type="number"
-                    value={draft.obs.port}
-                    onChange={(e) =>
-                      setDraft((d) => ({ ...d, obs: { ...d.obs, port: Number(e.target.value) || 4455 } }))
-                    }
-                  />
-                </label>
-                <label className="field">
-                  <span className="field-label">{t("settings.password")}</span>
-                  <input
-                    type="password"
-                    value={draft.obs.password}
-                    onChange={(e) => setDraft((d) => ({ ...d, obs: { ...d.obs, password: e.target.value } }))}
-                  />
-                </label>
-              </div>
+              <ObsFields
+                t={t}
+                obs={draft.obs}
+                onChange={(obs) => setDraft((d) => ({ ...d, obs }))}
+              />
             </section>
             <section>
               <h3>{t("settings.window")}</h3>
@@ -437,56 +419,11 @@ export default function Settings({
           <section>
             <h3>{t("chat.title")}</h3>
             <div className="form-col">
-              <label className="field">
-                <input
-                  type="checkbox"
-                  checked={draft.chat.enabled}
-                  onChange={(e) =>
-                    setDraft((d) => ({ ...d, chat: { ...d.chat, enabled: e.target.checked } }))
-                  }
-                />
-                {t("chat.enabled")}
-              </label>
-              <label className="field">
-                <span className="field-label">{t("chat.platform")}</span>
-                <select
-                  value={draft.chat.platform}
-                  onChange={(e) =>
-                    setDraft((d) => ({
-                      ...d,
-                      chat: {
-                        ...d.chat,
-                        platform: e.target.value === "youtube" ? "youtube" : "twitch",
-                      },
-                    }))
-                  }
-                >
-                  <option value="twitch">Twitch</option>
-                  <option value="youtube">YouTube</option>
-                </select>
-              </label>
-              <label className="field">
-                <span className="field-label">
-                  {t(
-                    draft.chat.platform === "twitch"
-                      ? "chat.channel_twitch"
-                      : "chat.channel_youtube",
-                  )}
-                </span>
-                <input
-                  value={draft.chat.channel}
-                  onChange={(e) =>
-                    setDraft((d) => ({ ...d, chat: { ...d.chat, channel: e.target.value } }))
-                  }
-                />
-                <span className="dim">
-                  {t(
-                    draft.chat.platform === "twitch"
-                      ? "chat.channel_twitch_hint"
-                      : "chat.channel_youtube_hint",
-                  )}
-                </span>
-              </label>
+              <ChatFields
+                t={t}
+                chat={draft.chat}
+                onChange={(chat) => setDraft((d) => ({ ...d, chat }))}
+              />
               <div className="field">
                 <span className="field-label">{t("chat.geometry")}</span>
                 <div className="crop-row">
@@ -1153,7 +1090,6 @@ export default function Settings({
             {t("settings.save")}
           </button>
         </div>
-      </div>
-    </div>
+    </Modal>
   );
 }

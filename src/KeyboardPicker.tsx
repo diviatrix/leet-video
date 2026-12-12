@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { TFn } from "./i18n";
 import { APM_PRESETS, KEY_ROWS, isKey, type KeyDef } from "./keyboardLayout";
 import type { ApmConfig, ApmKeyProfile } from "./types";
+import Modal from "./ui/Modal";
 interface Props {
   t: TFn;
   apm: ApmConfig;
@@ -49,9 +50,7 @@ export default function KeyboardPicker({ t, apm, onChange, onClose }: Props) {
     );
   };
   return (
-    <div className="modal-backdrop" onClick={onClose}>
-      <div className="modal modal-kb" onClick={(e) => e.stopPropagation()}>
-        <h2>{t("kb.title")}</h2>
+    <Modal title={t("kb.title")} className="modal-kb" backdropCloses onClose={onClose}>
         <div className="kb-toolbar">
           <label className="inline-field">
             {t("kb.profile")}{" "}
@@ -91,7 +90,6 @@ export default function KeyboardPicker({ t, apm, onChange, onClose }: Props) {
             {t("kb.done")}
           </button>
         </div>
-      </div>
-    </div>
+    </Modal>
   );
 }

@@ -78,6 +78,3 @@ export const APM_PRESETS: Record<Exclude<ApmKeyProfile, "custom">, string[]> = {
     "AltLeft", "AltRight", "ControlLeft", "ControlRight", "Space", "Tab",
   ],
 };
-export const ALL_KEYS: Map<string, string> = new Map(
-  KEY_ROWS.flat().filter(isKey).map((key) => [key.code, key.label]),
-);

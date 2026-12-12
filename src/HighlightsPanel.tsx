@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from "react";
-import { listen } from "@tauri-apps/api/event";
+import { useEffect, useState } from "react";
+import { useTauriEvent } from "./useTauriEvent";
 import { api } from "./api";
 import type { TFn } from "./i18n";
 import WorkProgress from "./WorkProgress";
@@ -30,7 +30,6 @@ export default function HighlightsPanel({
   const [busy, setBusy] = useState(false);
   const [stage, setStage] = useState<HighlightProgress | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const unlistenRef = useRef<(() => void) | null>(null);
 
   useEffect(() => {
     api
@@ -45,20 +44,9 @@ export default function HighlightsPanel({
       });
   }, [videoPath]);
 
-  useEffect(() => {
-    let active = true;
-    listen<HighlightProgress>("highlight-progress", (e) => {
-      if (active) setStage(e.payload);
-    }).then((fn) => {
-      if (!active) fn();
-      else unlistenRef.current = fn;
-    });
-    return () => {
-      active = false;
-      unlistenRef.current?.();
-      unlistenRef.current = null;
-    };
-  }, []);
+  useTauriEvent<HighlightProgress>("highlight-progress", (payload) => {
+    setStage(payload);
+  });
 
   const apply = (next: HighlightItem[], usedAi: boolean) => {
     setItems(next);

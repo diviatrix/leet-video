@@ -1012,11 +1012,6 @@ impl Timeline {
         self.markers.retain(|m| m.id != marker.id);
         self.add_marker(marker);
     }
-    pub fn remove_marker(&mut self, id: Uuid) -> bool {
-        let before = self.markers.len();
-        self.markers.retain(|m| m.id != id);
-        self.markers.len() != before
-    }
     pub fn sort_markers(&mut self) {
         self.markers.sort_by(|a, b| a.t.total_cmp(&b.t));
     }

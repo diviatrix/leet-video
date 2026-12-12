@@ -2,6 +2,9 @@ import { useEffect, useState } from "react";
 import { api } from "./api";
 import type { TFn } from "./i18n";
 import type { Config, StreamSettingsInfo } from "./types";
+import Modal from "./ui/Modal";
+import ObsFields from "./ui/ObsFields";
+import ChatFields from "./ui/ChatFields";
 
 interface Props {
   t: TFn;
@@ -41,129 +44,57 @@ export default function StreamDialog({ t, config, onClose, onConfirm }: Props) {
   };
 
   return (
-    <div className="modal-backdrop" onClick={onClose}>
-      <div className="modal" onClick={(e) => e.stopPropagation()}>
-        <h2>{t("stream_dialog.title")}</h2>
-        <button type="button" className="modal-close" title={t("stream_dialog.cancel")} onClick={onClose}>
-          ✕
-        </button>
-        <section>
-          <h3>{t("stream_dialog.destination")}</h3>
-          {info && !info.connected && <div className="notice">{info.error ?? t("stream_dialog.no_obs")}</div>}
-          {info?.connected && (
-            <div className="form-col">
-              <div className="field-row">
-                <span className="field-label">{t("stream_dialog.service")}</span>
-                <span>{info.service || "—"}</span>
-              </div>
-              <div className="field-row">
-                <span className="field-label">{t("stream_dialog.server")}</span>
-                <span>{info.server || "—"}</span>
-              </div>
-              <div className="field-row">
-                <span className="field-label">{t("stream_dialog.key")}</span>
-                <span>{info.key_set ? t("stream_dialog.key_set") : t("stream_dialog.key_missing")}</span>
-              </div>
-              <div className="field-row">
-                <span className="field-label">{t("stream_dialog.canvas")}</span>
-                <span>
-                  {info.width}×{info.height} @ {Math.round(info.fps)} fps
-                </span>
-              </div>
+    <Modal
+      title={t("stream_dialog.title")}
+      closeTitle={t("stream_dialog.cancel")}
+      closeButton
+      backdropCloses
+      onClose={onClose}
+    >
+      <section>
+        <h3>{t("stream_dialog.destination")}</h3>
+        {info && !info.connected && <div className="notice">{info.error ?? t("stream_dialog.no_obs")}</div>}
+        {info?.connected && (
+          <div className="form-col">
+            <div className="field-row">
+              <span className="field-label">{t("stream_dialog.service")}</span>
+              <span>{info.service || "—"}</span>
             </div>
-          )}
-        </section>
-        <section>
-          <h3>{t("settings.obs")}</h3>
-          <div className="field-row">
-            <label className="field">
-              <span className="field-label">{t("settings.host")}</span>
-              <input
-                value={draft.obs.host}
-                onChange={(e) => setDraft((d) => ({ ...d, obs: { ...d.obs, host: e.target.value } }))}
-              />
-            </label>
-            <label className="field">
-              <span className="field-label">{t("settings.port")}</span>
-              <input
-                type="number"
-                value={draft.obs.port}
-                onChange={(e) =>
-                  setDraft((d) => ({ ...d, obs: { ...d.obs, port: Number(e.target.value) || 4455 } }))
-                }
-              />
-            </label>
-            <label className="field">
-              <span className="field-label">{t("settings.password")}</span>
-              <input
-                type="password"
-                value={draft.obs.password}
-                onChange={(e) =>
-                  setDraft((d) => ({ ...d, obs: { ...d.obs, password: e.target.value } }))
-                }
-              />
-            </label>
-          </div>
-        </section>
-        <section>
-          <h3>{t("chat.title")}</h3>
-          <div className="field-row">
-            <label className="field">
-              <input
-                type="checkbox"
-                checked={draft.chat.enabled}
-                onChange={(e) =>
-                  setDraft((d) => ({ ...d, chat: { ...d.chat, enabled: e.target.checked } }))
-                }
-              />
-              {t("chat.enabled")}
-            </label>
-            <label className="field">
-              <span className="field-label">{t("chat.platform")}</span>
-              <select
-                value={draft.chat.platform}
-                onChange={(e) =>
-                  setDraft((d) => ({
-                    ...d,
-                    chat: {
-                      ...d.chat,
-                      platform: e.target.value === "youtube" ? "youtube" : "twitch",
-                    },
-                  }))
-                }
-              >
-                <option value="twitch">Twitch</option>
-                <option value="youtube">YouTube</option>
-              </select>
-            </label>
-            <label className="field">
-              <span className="field-label">
-                {t(
-                  draft.chat.platform === "twitch"
-                    ? "chat.channel_twitch"
-                    : "chat.channel_youtube",
-                )}
+            <div className="field-row">
+              <span className="field-label">{t("stream_dialog.server")}</span>
+              <span>{info.server || "—"}</span>
+            </div>
+            <div className="field-row">
+              <span className="field-label">{t("stream_dialog.key")}</span>
+              <span>{info.key_set ? t("stream_dialog.key_set") : t("stream_dialog.key_missing")}</span>
+            </div>
+            <div className="field-row">
+              <span className="field-label">{t("stream_dialog.canvas")}</span>
+              <span>
+                {info.width}×{info.height} @ {Math.round(info.fps)} fps
               </span>
-              <input
-                value={draft.chat.channel}
-                onChange={(e) =>
-                  setDraft((d) => ({ ...d, chat: { ...d.chat, channel: e.target.value } }))
-                }
-              />
-            </label>
+            </div>
           </div>
-        </section>
-        <div className="dim">{t("stream_dialog.check_hint")}</div>
-        {error && <div className="notice">{error}</div>}
-        <div className="field-row">
-          <button type="button" onClick={onClose}>
-            {t("stream_dialog.cancel")}
-          </button>
-          <button type="button" onClick={confirm} disabled={busy}>
-            {t("stream_dialog.go_live")}
-          </button>
-        </div>
+        )}
+      </section>
+      <section>
+        <h3>{t("settings.obs")}</h3>
+        <ObsFields t={t} obs={draft.obs} onChange={(obs) => setDraft((d) => ({ ...d, obs }))} />
+      </section>
+      <section>
+        <h3>{t("chat.title")}</h3>
+        <ChatFields t={t} chat={draft.chat} onChange={(chat) => setDraft((d) => ({ ...d, chat }))} />
+      </section>
+      <div className="dim">{t("stream_dialog.check_hint")}</div>
+      {error && <div className="notice">{error}</div>}
+      <div className="field-row">
+        <button type="button" onClick={onClose}>
+          {t("stream_dialog.cancel")}
+        </button>
+        <button type="button" onClick={confirm} disabled={busy}>
+          {t("stream_dialog.go_live")}
+        </button>
       </div>
-    </div>
+    </Modal>
   );
 }

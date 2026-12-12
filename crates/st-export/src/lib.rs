@@ -10,9 +10,11 @@ use std::sync::Arc;
 use thiserror::Error;
 use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncReadExt, BufReader};
 use tokio::process::Command;
-fn tool_command(program: impl AsRef<std::ffi::OsStr>) -> Command {
+pub(crate) fn tool_command(program: impl AsRef<std::ffi::OsStr>) -> Command {
     Command::from(st_core::process::tool_command(program))
 }
+mod probe;
+pub use probe::{probe_duration, probe_duration_secs, probe_has_audio, probe_video_bitrate_kbps};
 #[derive(Debug, Error)]
 pub enum ExportError {
     #[error("ffmpeg not found: add it to PATH or set ST_FFMPEG")]
@@ -629,66 +631,6 @@ pub fn find_ffmpeg() -> Result<PathBuf> {
 }
 pub fn find_ffprobe() -> Result<PathBuf> {
     find_tool("ST_FFPROBE", "ffprobe")
-}
-pub async fn probe_video_bitrate_kbps(input: &Path) -> Option<u32> {
-    let ffprobe = find_ffprobe().ok()?;
-    for entries in ["stream=bit_rate", "format=bit_rate"] {
-        let output = tool_command(&ffprobe)
-            .args([
-                "-v",
-                "error",
-                "-select_streams",
-                "v:0",
-                "-show_entries",
-                entries,
-                "-of",
-                "default=nw=1:nk=1",
-            ])
-            .arg(input)
-            .stdin(Stdio::null())
-            .output()
-            .await
-            .ok()?;
-        if !output.status.success() {
-            continue;
-        }
-        let text = String::from_utf8_lossy(&output.stdout);
-        if let Some(bps) = text
-            .trim()
-            .lines()
-            .find_map(|l| l.trim().parse::<u64>().ok())
-        {
-            if bps >= 1000 {
-                return Some((bps / 1000) as u32);
-            }
-        }
-    }
-    None
-}
-pub async fn probe_duration_secs(input: &Path) -> Option<f64> {
-    let ffprobe = find_ffprobe().ok()?;
-    let output = tool_command(&ffprobe)
-        .args([
-            "-v",
-            "error",
-            "-show_entries",
-            "format=duration",
-            "-of",
-            "default=nw=1:nk=1",
-        ])
-        .arg(input)
-        .stdin(Stdio::null())
-        .output()
-        .await
-        .ok()?;
-    if !output.status.success() {
-        return None;
-    }
-    String::from_utf8_lossy(&output.stdout)
-        .trim()
-        .parse::<f64>()
-        .ok()
-        .filter(|d| *d > 0.0)
 }
 #[derive(Debug, Clone)]
 pub struct RenderProgress {

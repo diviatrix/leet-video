@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { listen } from "@tauri-apps/api/event";
+import { useTauriEvent } from "./useTauriEvent";
 import { api } from "./api";
 import type { TFn } from "./i18n";
 import { LANGUAGES } from "./languages";
@@ -79,17 +79,12 @@ export default function TranscriptPanel({
     api.sttModels().then(setModels).catch(() => setModels([]));
   }, []);
 
-  useEffect(() => {
-    const un = listen<Stage>("transcribe-progress", (e) => {
-      setStage(e.payload);
-      if (e.payload.stage === "transcribe" && e.payload.done > 0) {
-        reload();
-      }
-    });
-    return () => {
-      void un.then((f) => f());
-    };
-  }, [timelinePath]);
+  useTauriEvent<Stage>("transcribe-progress", (payload) => {
+    setStage(payload);
+    if (payload.stage === "transcribe" && payload.done > 0) {
+      reload();
+    }
+  });
 
   const run = (resume: boolean) => {
     if (!videoPath) return;

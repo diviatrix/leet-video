@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { listen } from "@tauri-apps/api/event";
+import { useTauriEvent } from "./useTauriEvent";
 import { api } from "./api";
 import type { TFn } from "./i18n";
 import type { UpdateChannel, UpdateInfo } from "./types";
@@ -66,14 +66,7 @@ export default function HelpPanel({ t }: { t: TFn }) {
     check();
   }, []);
 
-  useEffect(() => {
-    const un = listen<{ percent: number }>("update-progress", (e) =>
-      setPercent(e.payload.percent),
-    );
-    return () => {
-      void un.then((f) => f());
-    };
-  }, []);
+  useTauriEvent<{ percent: number }>("update-progress", (payload) => setPercent(payload.percent));
 
   return (
     <section>

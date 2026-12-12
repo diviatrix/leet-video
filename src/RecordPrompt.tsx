@@ -1,4 +1,5 @@
 import type { TFn } from "./i18n";
+import Modal from "./ui/Modal";
 
 interface Props {
   t: TFn;
@@ -10,9 +11,7 @@ interface Props {
 export default function RecordPrompt({ t, video, onOpen, onDismiss }: Props) {
   const name = video.split(/[\\/]/).pop() ?? video;
   return (
-    <div className="modal-backdrop">
-      <div className="modal">
-        <h2>{t("prompt.record_title")}</h2>
+    <Modal title={t("prompt.record_title")} onClose={onDismiss}>
         <p>{t("prompt.record_body", name)}</p>
         <div className="modal-actions">
           <button type="button" onClick={onDismiss}>
@@ -22,7 +21,6 @@ export default function RecordPrompt({ t, video, onOpen, onDismiss }: Props) {
             {t("app.open_video")}
           </button>
         </div>
-      </div>
-    </div>
+    </Modal>
   );
 }

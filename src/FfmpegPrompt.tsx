@@ -1,8 +1,9 @@
-import { useEffect, useState } from "react";
-import { listen } from "@tauri-apps/api/event";
+import { useState } from "react";
+import { useTauriEvent } from "./useTauriEvent";
 import { api } from "./api";
 import type { TFn } from "./i18n";
 import WorkProgress from "./WorkProgress";
+import Modal from "./ui/Modal";
 
 interface Props {
   t: TFn;
@@ -15,14 +16,7 @@ export default function FfmpegPrompt({ t, onDecline, onInstalled }: Props) {
   const [error, setError] = useState<string | null>(null);
   const [dl, setDl] = useState<{ received: number; total: number } | null>(null);
 
-  useEffect(() => {
-    const un = listen<{ received: number; total: number }>("ffmpeg-download", (e) =>
-      setDl(e.payload),
-    );
-    return () => {
-      void un.then((f) => f());
-    };
-  }, []);
+  useTauriEvent<{ received: number; total: number }>("ffmpeg-download", setDl);
 
   const install = async () => {
     setBusy(true);
@@ -39,9 +33,7 @@ export default function FfmpegPrompt({ t, onDecline, onInstalled }: Props) {
   };
   const percent = dl && dl.total > 0 ? Math.round((dl.received / dl.total) * 100) : 0;
   return (
-    <div className="modal-backdrop">
-      <div className="modal">
-        <h2>{t("prompt.ffmpeg_title")}</h2>
+    <Modal title={t("prompt.ffmpeg_title")} onClose={onDecline}>
         <p>{t("prompt.ffmpeg_body")}</p>
         {busy &&
           (dl ? (
@@ -63,7 +55,6 @@ export default function FfmpegPrompt({ t, onDecline, onInstalled }: Props) {
             {t("prompt.download")}
           </button>
         </div>
-      </div>
-    </div>
+    </Modal>
   );
 }

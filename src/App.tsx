@@ -1,6 +1,6 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { listen } from "@tauri-apps/api/event";
 import { api, convertFileSrc } from "./api";
+import { useTauriEvent } from "./useTauriEvent";
 import SidebarTabs from "./SidebarTabs";
 import Timeline from "./Timeline";
 import TranscriptPanel from "./TranscriptPanel";
@@ -245,62 +245,52 @@ export default function App() {
     });
     api.trackerStatus().then(setStatus).catch(() => {});
   }, []);
-  useEffect(() => {
-    const unsubs: Array<Promise<() => void>> = [
-      listen<TrackerStatus>("tracker-status", (e) => {
-        setStatus(e.payload);
-        if (!e.payload.recording && !e.payload.streaming && trackingNotice.current) {
-          setNotice(null);
-        }
-      }),
-      listen<{ stem: string }>("timeline-updated", (e) => {
-        const p = projectRef.current;
-        if (!p || stem(p.video_path ?? p.timeline_path) !== e.payload.stem) return;
-        api
-          .loadTimeline(p.timeline_path)
-          .then((tl) => {
-            if (!tl) return;
-            setProject((cur) =>
-              cur
-                ? {
-                    ...cur,
-                    timeline: tl,
-                    known_marker_ids: tl.markers.map((m) => m.id),
-                  }
-                : cur,
-            );
-          })
-          .catch(() => {});
-      }),
-      listen<RenderProgress>("render-progress", (e) => setRenderProgress(e.payload)),
-      listen<DynamicProgress>("dynamic-progress", (e) => setDynProgress(e.payload)),
-      listen<{ id: string; percent: number; stage: string }>("track-progress", (e) =>
-        setTrackProgress(e.payload),
-      ),
-      listen<{ key: string; args: string[] }>("tracker-notice", (e) => {
-        const { key, args } = e.payload;
-        setNotice(
-          tRef.current(`notice.${key}`, ...args),
-          key === "recording_started" || key === "stream_started",
+  useTauriEvent<TrackerStatus>("tracker-status", (payload) => {
+    setStatus(payload);
+    if (!payload.recording && !payload.streaming && trackingNotice.current) {
+      setNotice(null);
+    }
+  });
+  useTauriEvent<{ stem: string }>("timeline-updated", (payload) => {
+    const p = projectRef.current;
+    if (!p || stem(p.video_path ?? p.timeline_path) !== payload.stem) return;
+    api
+      .loadTimeline(p.timeline_path)
+      .then((tl) => {
+        if (!tl) return;
+        setProject((cur) =>
+          cur
+            ? {
+                ...cur,
+                timeline: tl,
+                known_marker_ids: tl.markers.map((m) => m.id),
+              }
+            : cur,
         );
-        if (key === "recording_started" || key === "stream_started") {
-          void api
-            .showNotification(
-              tRef.current(
-                key === "recording_started" ? "notify.recording_title" : "notify.stream_title",
-              ),
-              tRef.current("notify.tracking_body"),
-            )
-            .catch(() => {});
-        }
-      }),
-      listen("app-hidden", () => videoRef.current?.pause()),
-      listen<{ video: string }>("record-finished", (e) => setRecordPrompt(e.payload.video)),
-    ];
-    return () => {
-      unsubs.forEach((u) => u.then((un) => un()));
-    };
-  }, []);
+      })
+      .catch(() => {});
+  });
+  useTauriEvent<RenderProgress>("render-progress", setRenderProgress);
+  useTauriEvent<DynamicProgress>("dynamic-progress", setDynProgress);
+  useTauriEvent<{ id: string; percent: number; stage: string }>("track-progress", setTrackProgress);
+  useTauriEvent<{ key: string; args: string[] }>("tracker-notice", ({ key, args }) => {
+    setNotice(
+      tRef.current(`notice.${key}`, ...args),
+      key === "recording_started" || key === "stream_started",
+    );
+    if (key === "recording_started" || key === "stream_started") {
+      void api
+        .showNotification(
+          tRef.current(
+            key === "recording_started" ? "notify.recording_title" : "notify.stream_title",
+          ),
+          tRef.current("notify.tracking_body"),
+        )
+        .catch(() => {});
+    }
+  });
+  useTauriEvent<unknown>("app-hidden", () => videoRef.current?.pause());
+  useTauriEvent<{ video: string }>("record-finished", (payload) => setRecordPrompt(payload.video));
   const runDynamic = useCallback(async (videoPath: string) => {
     setDynProcessing(true);
     setDynError(null);

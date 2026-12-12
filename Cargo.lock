@@ -2671,6 +2671,7 @@ dependencies = [
  "serde_json",
  "st-ai",
  "st-audio",
+ "st-chat",
  "st-core",
  "st-dynamic",
  "st-export",
@@ -4756,6 +4757,20 @@ dependencies = [
  "st-core",
  "thiserror 2.0.21",
  "tokio",
+]
+
+[[package]]
+name = "st-chat"
+version = "0.4.7"
+dependencies = [
+ "futures-util",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "st-core",
+ "thiserror 2.0.21",
+ "tokio",
+ "tokio-tungstenite",
 ]
 
 [[package]]

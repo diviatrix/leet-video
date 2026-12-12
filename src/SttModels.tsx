@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { listen } from "@tauri-apps/api/event";
+import { useTauriEvent } from "./useTauriEvent";
 import { api } from "./api";
 import type { TFn } from "./i18n";
 import WorkProgress from "./WorkProgress";
@@ -18,18 +18,13 @@ export default function SttModels({ t }: Props) {
     api.sttModels().then(setModels).catch(() => setModels([]));
   }, []);
 
-  useEffect(() => {
-    const un = listen<{ id: string; received: number; total: number }>("stt-download", (e) => {
-      setProgress((p) => ({
-        ...p,
-        [e.payload.id]:
-          e.payload.total > 0 ? Math.round((e.payload.received / e.payload.total) * 100) : 0,
-      }));
-    });
-    return () => {
-      void un.then((f) => f());
-    };
-  }, []);
+  useTauriEvent<{ id: string; received: number; total: number }>("stt-download", (payload) => {
+    setProgress((p) => ({
+      ...p,
+      [payload.id]:
+        payload.total > 0 ? Math.round((payload.received / payload.total) * 100) : 0,
+    }));
+  });
 
   const clearProgress = (id: string) => {
     setProgress((p) => {

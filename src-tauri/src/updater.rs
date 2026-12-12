@@ -279,7 +279,7 @@ fn relaunch_after_exit(
 
 #[cfg(unix)]
 fn spawn_after_exit(pid: u32, target: &Path) -> Result<(), String> {
-    std::process::Command::new("sh")
+    st_core::process::tool_command("sh")
         .arg("-c")
         .arg("while kill -0 \"$1\" 2>/dev/null; do sleep 0.2; done; exec \"$2\"")
         .arg("st-relaunch")
@@ -328,7 +328,7 @@ fn relaunch_after_exit(
         &installer.to_string_lossy(),
         &cleanup.to_string_lossy(),
     );
-    std::process::Command::new("powershell")
+    st_core::process::tool_command("powershell")
         .args(["-NoProfile", "-WindowStyle", "Hidden", "-Command", &script])
         .stdin(Stdio::null())
         .stdout(Stdio::null())
@@ -391,7 +391,7 @@ fn find_tool_in(name: &str, path: &OsStr) -> Result<PathBuf, String> {
 
 fn run_pkg_manager(tool: &str, args: &[&OsStr]) -> Result<(), String> {
     let bin = find_tool(tool)?;
-    let out = std::process::Command::new("pkexec")
+    let out = st_core::process::tool_command("pkexec")
         .arg(&bin)
         .args(args)
         .stdin(Stdio::null())

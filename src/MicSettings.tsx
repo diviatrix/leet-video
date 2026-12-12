@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { listen } from "@tauri-apps/api/event";
+import { useTauriEvent } from "./useTauriEvent";
 import { api } from "./api";
 import type { TFn } from "./i18n";
 import type { AudioDevice, MicConfig, TrackerStatus } from "./types";
@@ -20,14 +20,11 @@ export default function MicSettings({ t, mic, onChange }: Props) {
   };
   useEffect(() => {
     refresh();
-    const un = listen<TrackerStatus>("tracker-status", (e) => {
-      setLevel(e.payload.mic_level);
-      setActive(e.payload.mic_active);
-    });
-    return () => {
-      void un.then((f) => f());
-    };
   }, []);
+  useTauriEvent<TrackerStatus>("tracker-status", (payload) => {
+    setLevel(payload.mic_level);
+    setActive(payload.mic_active);
+  });
   return (
     <section>
       <h3>{t("mic.title")}</h3>

@@ -257,17 +257,11 @@ impl Drop for TmpDir {
     }
 }
 
-fn stderr_tail(out: &std::process::Output) -> String {
-    let err = String::from_utf8_lossy(&out.stderr);
-    let lines: Vec<&str> = err.lines().filter(|l| !l.trim().is_empty()).collect();
-    lines[lines.len().saturating_sub(4)..].join("\n")
-}
-
 async fn run_cmd(cmd: &Path, args: &[&str]) -> Result<(), String> {
     let cmd = cmd.to_path_buf();
     let args: Vec<String> = args.iter().map(|s| s.to_string()).collect();
     tauri::async_runtime::spawn_blocking(move || {
-        let out = std::process::Command::new(cmd)
+        let out = st_core::process::tool_command(cmd)
             .args(&args)
             .output()
             .map_err(|e| e.to_string())?;
@@ -277,72 +271,9 @@ async fn run_cmd(cmd: &Path, args: &[&str]) -> Result<(), String> {
             Err(format!(
                 "command failed (exit {}): {}",
                 out.status.code().unwrap_or(-1),
-                stderr_tail(&out)
+                st_core::process::stderr_tail(&out)
             ))
         }
-    })
-    .await
-    .map_err(|e| e.to_string())?
-}
-
-async fn probe_has_audio(ffprobe: &Path, media: &Path) -> Result<bool, String> {
-    let ffprobe = ffprobe.to_path_buf();
-    let media = media.to_path_buf();
-    tauri::async_runtime::spawn_blocking(move || {
-        let out = std::process::Command::new(&ffprobe)
-            .args([
-                "-v",
-                "error",
-                "-select_streams",
-                "a",
-                "-show_entries",
-                "stream=codec_type",
-                "-of",
-                "csv=p=0",
-            ])
-            .arg(&media)
-            .output()
-            .map_err(|e| e.to_string())?;
-        if !out.status.success() {
-            return Err(format!(
-                "ffprobe failed (exit {}): {}",
-                out.status.code().unwrap_or(-1),
-                stderr_tail(&out)
-            ));
-        }
-        Ok(!String::from_utf8_lossy(&out.stdout).trim().is_empty())
-    })
-    .await
-    .map_err(|e| e.to_string())?
-}
-
-async fn probe_duration(ffprobe: &Path, media: &Path) -> Result<f64, String> {
-    let ffprobe = ffprobe.to_path_buf();
-    let media = media.to_path_buf();
-    tauri::async_runtime::spawn_blocking(move || {
-        let out = std::process::Command::new(ffprobe)
-            .args([
-                "-v",
-                "error",
-                "-show_entries",
-                "format=duration",
-                "-of",
-                "csv=p=0",
-            ])
-            .arg(&media)
-            .output()
-            .map_err(|e| e.to_string())?;
-        if !out.status.success() {
-            return Err(format!(
-                "ffprobe failed (exit {}): {}",
-                out.status.code().unwrap_or(-1),
-                stderr_tail(&out)
-            ));
-        }
-        Ok(String::from_utf8_lossy(&out.stdout)
-            .trim()
-            .parse::<f64>()
-            .unwrap_or(0.0))
     })
     .await
     .map_err(|e| e.to_string())?
@@ -398,7 +329,10 @@ async fn transcribe(
     if !video.is_file() {
         return Err(format!("video not found: {}", video.display()));
     }
-    if !probe_has_audio(&ffprobe, &video).await.unwrap_or(true) {
+    if !st_export::probe_has_audio(&ffprobe, &video)
+        .await
+        .unwrap_or(true)
+    {
         return Err("video has no audio stream".into());
     }
     emit_progress(&app, "extract", 0, 1, 5);
@@ -419,7 +353,9 @@ async fn transcribe(
     )
     .await?;
 
-    let duration = probe_duration(&ffprobe, &wav).await.unwrap_or(0.0);
+    let duration = st_export::probe_duration(&ffprobe, &wav)
+        .await
+        .unwrap_or(0.0);
     if duration <= 0.0 {
         return Err("could not read audio duration".into());
     }

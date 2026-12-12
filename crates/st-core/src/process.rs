@@ -10,3 +10,8 @@ pub fn tool_command(program: impl AsRef<std::ffi::OsStr>) -> std::process::Comma
     }
     cmd
 }
+pub fn stderr_tail(out: &std::process::Output) -> String {
+    let err = String::from_utf8_lossy(&out.stderr);
+    let lines: Vec<&str> = err.lines().filter(|l| !l.trim().is_empty()).collect();
+    lines[lines.len().saturating_sub(4)..].join("\n")
+}

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { listen } from "@tauri-apps/api/event";
+import { useTauriEvent } from "./useTauriEvent";
 import { api } from "./api";
 import { makeT, type TFn } from "./i18n";
 import type { ChatMessage } from "./types";
@@ -18,7 +18,6 @@ export default function ChatOverlay() {
 
   useEffect(() => {
     let alive = true;
-    const offs: Array<() => void> = [];
     void api
       .getConfig()
       .then((cfg) => {
@@ -30,17 +29,14 @@ export default function ChatOverlay() {
       .catch((e) => {
         if (alive) setError(String(e));
       });
-    void listen<ChatMessage>("chat-message", (e) => {
-      setMessages((cur) => [...cur.slice(-199), e.payload]);
-    }).then((u) => offs.push(u));
-    void listen<string>("chat-error", (e) => {
-      setError(e.payload);
-    }).then((u) => offs.push(u));
     return () => {
       alive = false;
-      for (const off of offs) off();
     };
   }, []);
+  useTauriEvent<ChatMessage>("chat-message", (payload) => {
+    setMessages((cur) => [...cur.slice(-199), payload]);
+  });
+  useTauriEvent<string>("chat-error", setError);
 
   useEffect(() => {
     const el = listRef.current;
