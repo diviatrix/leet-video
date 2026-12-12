@@ -439,7 +439,9 @@ with overlays and texts.
   are only shown/hidden (data is not changed, hidden markers cannot be
   dragged); hidden Highlights and Clips spans are not draggable either.
   Highlights shows the highlight spans drawn over the heatmap, Clips — the
-  crop queue spans in the marker band at the very bottom of the timeline.
+  crop queue spans in the marker band at the bottom of the primary track lane
+  (highlights and crop queue spans stay on the primary track when more tracks
+  are added).
   APM, Mic and Dyn are heatmap sources drawn mixed in one lane pinned to the
   lower half of the timeline height: bars grow from the bottom edge of the
   timeline (the marker band and highlight spans are drawn over them) and the

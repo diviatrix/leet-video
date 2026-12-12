@@ -18,16 +18,17 @@ export interface TimelineLayout {
 export const timelineLayout = (h: number, u: number, laneCount: number): TimelineLayout => {
   const rulerH = 26 * u;
   const clipBand = 32 * u;
-  const clipTop = h - clipBand - 2;
   const mid = h * 0.5;
   const lanes = Math.max(1, laneCount);
+  const laneH = (h - mid) / lanes;
+  const clipTop = mid + laneH - clipBand - 2;
   return {
     rulerH,
     clipBand,
     clipTop,
     mid,
     lanes,
-    laneH: (h - mid) / lanes,
+    laneH,
     subsTop: rulerH,
     subsBottom: mid,
   };
