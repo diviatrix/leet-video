@@ -26,7 +26,6 @@ import {
   type LaneHeatItem,
 } from "./timeline/heat";
 import { drawTimeline } from "./timeline/draw";
-import { drawOverview } from "./timeline/overview";
 import { useFileDrop } from "./useFileDrop";
 import {
   hitClip,
@@ -39,7 +38,6 @@ import {
   type HitState,
 } from "./timeline/interaction";
 import TrackHeaders from "./timeline/ui/TrackHeaders";
-import OverviewStrip from "./timeline/ui/OverviewStrip";
 import ScrollBar from "./timeline/ui/ScrollBar";
 import ZoomControl from "./timeline/ui/ZoomControl";
 
@@ -94,7 +92,6 @@ interface Props {
 
 export default function Timeline(props: Props) {
   const wrapRef = useRef<HTMLDivElement>(null);
-  const ovRef = useRef<HTMLCanvasElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const dragRef = useRef<Drag>(null);
   const thumbRef = useRef<HTMLDivElement>(null);
@@ -226,32 +223,6 @@ export default function Timeline(props: Props) {
       const left = Math.min(trackW - thumbW, (p.viewStart / p.duration) * trackW);
       root.style.setProperty("--thumb-w", `${(thumbW / trackW) * 100}%`);
       root.style.setProperty("--thumb-left", `${(Math.max(0, left) / trackW) * 100}%`);
-    }
-    const ov = ovRef.current;
-    if (ov) {
-      const octx = ov.getContext("2d");
-      const ow = ov.clientWidth;
-      const oh = ov.clientHeight;
-      if (octx && ow > 0 && oh > 0) {
-        if (ov.width !== Math.round(ow * dpr) || ov.height !== Math.round(oh * dpr)) {
-          ov.width = Math.round(ow * dpr);
-          ov.height = Math.round(oh * dpr);
-        }
-        octx.setTransform(dpr, 0, 0, dpr, 0, 0);
-        drawOverview(octx, {
-          w: ow,
-          h: oh,
-          u,
-          duration: p.duration,
-          viewStart: p.viewStart,
-          viewLen: w / p.pxPerSec,
-          highlights: p.highlights,
-          clips: p.clips.map((c) => ({ in: c.in, out: c.out })),
-          markers: p.markers,
-          inPoint: p.inPoint,
-          outPoint: p.outPoint,
-        });
-      }
     }
   };
   drawRef.current = draw;
@@ -571,18 +542,6 @@ export default function Timeline(props: Props) {
           />
         </div>
       </div>
-      <OverviewStrip
-        canvasRef={ovRef}
-        duration={props.duration}
-        pxPerSec={props.pxPerSec}
-        viewStart={props.viewStart}
-        width={canvasWidth}
-        onSeekCenter={(t) => {
-          const w = canvasWidth || 1;
-          const pps = props.pxPerSec;
-          props.onViewChange(clamp(t - w / pps / 2, pps, w), pps);
-        }}
-      />
       <ScrollBar
         trackRef={trackRef}
         thumbRef={thumbRef}
