@@ -5,12 +5,22 @@ import { IconButton } from "../../ui/kit";
 interface Props {
   t: TFn;
   tracks: Track[];
+  selectedTrackId: string | null;
+  onSelectTrack: (id: string | null) => void;
   onAddTrack: (kind: TrackKind) => void;
   onDeleteTrack: (id: string) => void;
   onTrackReorder: (fromIndex: number, toIndex: number) => void;
 }
 
-export default function TrackHeaders({ t, tracks, onAddTrack, onDeleteTrack, onTrackReorder }: Props) {
+export default function TrackHeaders({
+  t,
+  tracks,
+  selectedTrackId,
+  onSelectTrack,
+  onAddTrack,
+  onDeleteTrack,
+  onTrackReorder,
+}: Props) {
   return (
     <div className="tl-heads">
       <div className="tl-heads-top">
@@ -25,6 +35,7 @@ export default function TrackHeaders({ t, tracks, onAddTrack, onDeleteTrack, onT
         <div
           key={tr.id}
           className="tl-head"
+          data-active={selectedTrackId === tr.id || undefined}
           draggable
           onDragStart={(e) => e.dataTransfer.setData("application/x-leet-index", String(i))}
           onDragOver={(e) => {
@@ -38,7 +49,11 @@ export default function TrackHeaders({ t, tracks, onAddTrack, onDeleteTrack, onT
             if (Number.isInteger(from) && from !== i) onTrackReorder(from, i);
           }}
         >
-          <span className="tl-head-name" title={tr.name}>
+          <span
+            className="tl-head-name"
+            title={tr.name}
+            onClick={() => onSelectTrack(tr.id)}
+          >
             {tr.name}
           </span>
           <span className="dim">{tr.kind === "audio" ? "♪" : "▣"}</span>

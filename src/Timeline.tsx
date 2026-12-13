@@ -69,10 +69,14 @@ interface Props {
   outPoint: number | null;
   flags: Map<string, FlagDef>;
   selectedMarkerId: string | null;
+  selectedClipId: string | null;
+  selectedTrackId: string | null;
   onViewChange: (viewStart: number, pxPerSec: number) => void;
   onSeek: (t: number) => void;
   onMarkerMove: (id: string, t: number) => void;
   onClipMove: (id: string, inT: number, outT: number) => void;
+  onSelectClip: (id: string | null) => void;
+  onSelectTrack: (id: string | null) => void;
   onEdgeMove: (which: "in" | "out", t: number) => void;
   onHighlightMove: (index: number, start: number, end: number) => void;
   focusRange: { start: number; end: number; nonce: number } | null;
@@ -191,6 +195,7 @@ export default function Timeline(props: Props) {
       clips: p.clips,
       flags: p.flags,
       selectedMarkerId: p.selectedMarkerId,
+      selectedClipId: p.selectedClipId,
       selectedItemId: p.selectedItemId,
       inPoint: p.inPoint,
       outPoint: p.outPoint,
@@ -335,8 +340,11 @@ export default function Timeline(props: Props) {
       return;
     }
     const clip = hitClip(x, y, hs, lay);
-    if (clip && !e.shiftKey && e.button === 0 && !p.markersLocked) {
-      dragRef.current = { mode: "clip", id: clip.id, grabT: t, in: clip.in, out: clip.out, delta: 0 };
+    if (clip && !e.shiftKey && e.button === 0) {
+      p.onSelectClip(clip.id);
+      if (!p.markersLocked) {
+        dragRef.current = { mode: "clip", id: clip.id, grabT: t, in: clip.in, out: clip.out, delta: 0 };
+      }
       draw();
       return;
     }
@@ -360,6 +368,8 @@ export default function Timeline(props: Props) {
       dragRef.current = { mode: "pan", startX: e.clientX, startView: p.viewStart };
       return;
     }
+    p.onSelectClip(null);
+    p.onSelectTrack(null);
     dragRef.current = { mode: "scrub" };
     p.onSeek(t);
   };
@@ -526,6 +536,8 @@ export default function Timeline(props: Props) {
         <TrackHeaders
           t={props.t}
           tracks={props.tracks}
+          selectedTrackId={props.selectedTrackId}
+          onSelectTrack={props.onSelectTrack}
           onAddTrack={props.onAddTrack}
           onDeleteTrack={props.onDeleteTrack}
           onTrackReorder={props.onTrackReorder}

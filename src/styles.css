@@ -308,6 +308,9 @@ button.notice {
   border-top: var(--bw-1) solid var(--border);
   cursor: grab;
 }
+.tl-head[data-active] {
+  background: var(--panel-4);
+}
 .tl-head-name {
   flex: 1 1 auto;
   min-width: 0;
@@ -315,6 +318,7 @@ button.notice {
   text-overflow: ellipsis;
   white-space: nowrap;
   font-size: 0.8rem;
+  cursor: pointer;
 }
 .timeline-wrap {
   flex: 1 1 auto;
@@ -1115,9 +1119,94 @@ button.rec {
   overflow: auto;
 }
 
-.sidebar-tabs-body > .video-dynamic,
-.sidebar-tabs-body > .transcript,
-.sidebar-tabs-body > .panel {
+.sidebar-inspector {
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow: auto;
+  padding: var(--sp-3) var(--sp-4);
+  border-bottom: var(--bw-1) solid var(--border);
+  background: var(--panel-2);
+}
+
+.inspector {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+}
+
+.inspector-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--sp-3);
+}
+
+.kind-label {
+  flex: 0 0 auto;
+  font-size: var(--fs-1);
+  color: var(--dim);
+  text-transform: uppercase;
+}
+
+.tree {
+  display: flex;
+  flex-direction: column;
+}
+
+.tree-node {
+  display: flex;
+  flex-direction: column;
+}
+
+.tree-children {
+  display: flex;
+  flex-direction: column;
+  margin-left: var(--sp-3);
+  padding-left: var(--sp-3);
+  border-left: var(--bw-1) solid var(--border);
+}
+
+.tree-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tree-proposal {
+  background: var(--panel-3);
+}
+
+.sidebar-gen {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.sidebar-gen-body {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  flex: 1;
+}
+
+.sidebar-gen-body > * {
+  min-height: 0;
+  flex: 1;
+  overflow: auto;
+}
+
+.sidebar-export {
+  display: flex;
+  flex-direction: column;
+}
+
+.sidebar-tabs-body > .panel,
+.sidebar-gen-body > .video-dynamic,
+.sidebar-gen-body > .transcript,
+.sidebar-gen-body > .panel,
+.sidebar-export > .panel {
   padding: var(--sp-3) var(--sp-4);
 }
 

@@ -7,11 +7,15 @@ import type {
   ClipsFile,
   Clip,
   Config,
+  DataProposal,
   DepsStatus,
   DynamicStatus,
   FlagDef,
   FlagSetFile,
+  ImportRecord,
+  MediaImportDto,
   ProjectDto,
+  ProjectFile,
   RenderProgress,
   RenderReport,
   Timeline,
@@ -63,6 +67,19 @@ export const api = {
   importFlags: () => invoke<FlagSetFile | null>("import_flags"),
   exportFlags: (flags: FlagDef[]) => invoke<string | null>("export_flags", { flags }),
   loadProject: (path: string) => invoke<ProjectDto>("load_project", { path }),
+  projectCreate: (path: string, name: string) =>
+    invoke<ProjectFile>("project_create", { path, name }),
+  projectOpen: (path: string) => invoke<ProjectFile>("project_open", { path }),
+  importMedia: (projectDir: string, source: string) =>
+    invoke<MediaImportDto>("import_media", { projectDir, source }),
+  importData: (projectDir: string, mediaId: string, path: string) =>
+    invoke<ImportRecord>("import_data", { projectDir, mediaId, path, json: null }),
+  discoverData: (projectDir: string, mediaId: string) =>
+    invoke<DataProposal[]>("discover_data", { projectDir, mediaId }),
+  copyToProject: (projectDir: string, importId: string) =>
+    invoke<ImportRecord>("copy_to_project", { projectDir, importId }),
+  loadImportData: (projectDir: string, id: string) =>
+    invoke<unknown>("load_import_data", { projectDir, id }),
   libraryList: () => invoke<AssetItem[]>("library_list"),
   libraryImport: (src: string, projectDir?: string) =>
     invoke<AssetItem>("library_import", { src, projectDir }),

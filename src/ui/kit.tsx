@@ -147,6 +147,7 @@ export function TextField({
   onChange,
   type = "text",
   hint,
+  disabled,
   className,
 }: {
   label: string;
@@ -154,11 +155,17 @@ export function TextField({
   onChange: (v: string) => void;
   type?: string;
   hint?: string;
+  disabled?: boolean;
   className?: string;
 }) {
   return (
     <Field label={label} className={className}>
-      <input type={type} value={value} onChange={(e) => onChange(e.target.value)} />
+      <input
+        type={type}
+        value={value}
+        disabled={disabled}
+        onChange={(e) => onChange(e.target.value)}
+      />
       {hint !== undefined && <span className="dim">{hint}</span>}
     </Field>
   );
@@ -171,6 +178,7 @@ export function NumberField({
   min,
   max,
   step,
+  disabled,
 }: {
   label: string;
   value: number;
@@ -178,6 +186,7 @@ export function NumberField({
   min?: number;
   max?: number;
   step?: number;
+  disabled?: boolean;
 }) {
   return (
     <Field label={label}>
@@ -187,6 +196,7 @@ export function NumberField({
         min={min}
         max={max}
         step={step}
+        disabled={disabled}
         onChange={(e) => onChange(Number(e.target.value) || 0)}
       />
     </Field>
@@ -224,6 +234,7 @@ export function SliderField({
   min,
   max,
   step,
+  disabled,
 }: {
   label: string;
   value: number;
@@ -231,6 +242,7 @@ export function SliderField({
   min: number;
   max: number;
   step?: number;
+  disabled?: boolean;
 }) {
   return (
     <Field label={label}>
@@ -239,6 +251,7 @@ export function SliderField({
         min={min}
         max={max}
         step={step}
+        disabled={disabled}
         value={value}
         onChange={(e) => onChange(Number(e.target.value))}
       />

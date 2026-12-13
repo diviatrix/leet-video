@@ -625,6 +625,21 @@ pub fn copy_to_project(
     Ok(updated)
 }
 
+#[tauri::command]
+pub fn load_import_data(project_dir: String, id: Uuid) -> Result<serde_json::Value, AppError> {
+    let dir = PathBuf::from(&project_dir);
+    let file = load_project_file(&dir)?;
+    let record = file
+        .imports
+        .iter()
+        .find(|i| i.id == id)
+        .ok_or_else(|| AppError::from(format!("import {id} not found in project.json")))?;
+    let path = dir.join(&record.data);
+    let json = std::fs::read_to_string(&path)
+        .map_err(|e| AppError::from(format!("{}: {e}", path.display())))?;
+    serde_json::from_str(&json).map_err(|e| AppError::from(format!("{}: {e}", path.display())))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -655,5 +670,42 @@ mod tests {
             st_core::ImportKind::Image
         );
         assert!(media_kind("/v/notes.txt").is_err());
+    }
+
+    #[test]
+    fn load_import_data_reads_data_file() {
+        let dir = std::env::temp_dir().join(format!("st-load-import-data-{}", Uuid::new_v4()));
+        std::fs::create_dir_all(dir.join(st_core::DATA_DIR)).unwrap();
+        let media = Uuid::new_v4();
+        let id = Uuid::new_v4();
+        let mut file = st_core::ProjectFile::new("t");
+        file.add_import(st_core::ImportRecord {
+            id: media,
+            kind: st_core::ImportKind::Video,
+            origin: "/o/t.mkv".into(),
+            snapshot: None,
+            data: st_core::data_rel_path(&media),
+            parent: None,
+        })
+        .unwrap();
+        file.add_import(st_core::ImportRecord {
+            id,
+            kind: st_core::ImportKind::Tracking,
+            origin: "/o/t.json".into(),
+            snapshot: None,
+            data: st_core::data_rel_path(&id),
+            parent: Some(media),
+        })
+        .unwrap();
+        st_core::save_json(&st_core::manifest_path(&dir), &file).unwrap();
+        std::fs::write(
+            dir.join(st_core::data_rel_path(&id)),
+            "{\"version\":2,\"markers\":[]}",
+        )
+        .unwrap();
+        let value = load_import_data(dir.to_string_lossy().into_owned(), id).unwrap();
+        assert_eq!(value["version"], 2);
+        assert!(load_import_data(dir.to_string_lossy().into_owned(), Uuid::new_v4()).is_err());
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 }

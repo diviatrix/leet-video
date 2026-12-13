@@ -185,6 +185,7 @@ pub fn run() {
                 commands::project::timeline_load,
                 commands::project::timeline_save,
                 commands::project::copy_to_project,
+                commands::project::load_import_data,
                 commands::library::library_list,
                 commands::library::library_import,
                 commands::library::library_delete,

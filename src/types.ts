@@ -246,6 +246,8 @@ export interface Clip {
   flag: string | null;
   audio: ClipAudio;
   enabled: boolean;
+  text?: string;
+  import?: string | null;
 }
 export interface ClipsFile {
   version: number;
@@ -328,6 +330,40 @@ export interface ProjectDto {
   tracks_path: string;
   tracks: TracksFile;
   known_marker_ids: string[];
+}
+export type ImportKind =
+  | "video"
+  | "audio"
+  | "image"
+  | "tracking"
+  | "transcript"
+  | "highlights";
+export interface ImportRecord {
+  id: string;
+  kind: ImportKind;
+  origin: string;
+  snapshot: string | null;
+  data: string;
+  parent: string | null;
+}
+export interface ProjectFile {
+  version: number;
+  name: string;
+  imports: ImportRecord[];
+}
+export interface MediaFile {
+  version: number;
+  duration: number;
+  has_audio: boolean;
+}
+export interface MediaImportDto {
+  import: ImportRecord;
+  meta: MediaFile;
+}
+export interface DataProposal {
+  id: string;
+  path: string;
+  kind: ImportKind;
 }
 export interface TrackerStatus {
   obs_connected: boolean;

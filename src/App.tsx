@@ -4,18 +4,19 @@ import { Button, EmptyState, IconButton, Select, TextInput } from "./ui/kit";
 import { api, convertFileSrc } from "./api";
 import { useTauriEvent } from "./useTauriEvent";
 import SidebarTabs from "./SidebarTabs";
+import Inspector from "./Inspector";
+import ProjectPanel from "./ProjectPanel";
+import { useProject } from "./useProject";
+import { EMPTY_SELECTION, selectClips, selectTracks, type Selection } from "./selection";
 import WatermarkPanel from "./WatermarkPanel";
 import Menu from "./ui/Menu";
 import ErrorPopup from "./ErrorPopup";
-import OverlayPanel from "./OverlayPanel";
 import PreviewWatermark from "./PreviewWatermark";
 import { startBoxDrag } from "./previewDrag";
 import Timeline from "./Timeline";
 import TranscriptPanel from "./TranscriptPanel";
 import HighlightsPanel from "./HighlightsPanel";
-import MarkerList from "./MarkerList";
 import ClipQueue from "./ClipQueue";
-import LibraryPanel from "./LibraryPanel";
 import Settings from "./Settings";
 import StreamDialog from "./StreamDialog";
 import { usePaneSize } from "./layout/usePaneSize";
@@ -25,7 +26,6 @@ import { useTrackerStatus } from "./useTrackerStatus";
 import FfmpegPrompt from "./FfmpegPrompt";
 import RecordPrompt from "./RecordPrompt";
 import VideoDynamic from "./VideoDynamic";
-import TracksPanel from "./TracksPanel";
 import { makeT } from "./i18n";
 import { IconIn, IconOut, IconScissors, IconTrimEnd, IconTrimStart } from "./icons";
 import type {
@@ -81,6 +81,8 @@ export default function App() {
   const [viewStart, setViewStart] = useState(0);
   const [pxPerSec, setPxPerSec] = useState(5);
   const [selectedMarkerId, setSelectedMarkerId] = useState<string | null>(null);
+  const [selection, setSelection] = useState<Selection>(EMPTY_SELECTION);
+  const projectApi = useProject();
   const [selectedItem, setSelectedItem] = useState<{ trackId: string; itemId: string } | null>(
     null,
   );
@@ -141,17 +143,6 @@ export default function App() {
     },
     [addOverlayItem],
   );
-  const deleteOverlayItem = useCallback((trackId: string, itemId: string) => {
-    const p = projectRef.current;
-    if (!p) return;
-    void api
-      .deleteOverlayItem(p.project_dir, trackId, itemId)
-      .then((tracks) => {
-        setProject((cur) => (cur ? { ...cur, tracks } : cur));
-        setSelectedItem(null);
-      })
-      .catch(reportError);
-  }, []);
   const previewItems = useMemo(() => {
     const out: { trackId: string; item: TrackItem }[] = [];
     for (const track of [...(project?.tracks.tracks ?? [])].reverse()) {
@@ -650,23 +641,6 @@ export default function App() {
           .map((m) => (m.id === id ? { ...m, t, updated: new Date().toISOString() } : m))
           .sort((a, b) => a.t - b.t),
       }));
-    },
-    [withTimeline],
-  );
-  const patchMarker = useCallback(
-    (id: string, patch: Partial<Marker>) => {
-      withTimeline((tl) => ({
-        ...tl,
-        markers: tl.markers.map((m) =>
-          m.id === id ? { ...m, ...patch, updated: new Date().toISOString() } : m,
-        ),
-      }));
-    },
-    [withTimeline],
-  );
-  const deleteMarker = useCallback(
-    (id: string) => {
-      withTimeline((tl) => ({ ...tl, markers: tl.markers.filter((m) => m.id !== id) }));
     },
     [withTimeline],
   );
@@ -1394,6 +1368,10 @@ export default function App() {
               addOverlayItem(trackId, "text", "", t("overlay.default_text"), at)
             }
             onSelectMarker={setSelectedMarkerId}
+            selectedClipId={selection.clipIds[0] ?? null}
+            selectedTrackId={selection.trackIds[0] ?? null}
+            onSelectClip={(id) => setSelection(selectClips(id ? [id] : []))}
+            onSelectTrack={(id) => setSelection(selectTracks(id ? [id] : []))}
           />
         </div>
         <div className="right">
@@ -1404,6 +1382,23 @@ export default function App() {
           />
           <SidebarTabs
             t={t}
+            inspector={
+              <Inspector
+                t={t}
+                selection={selection}
+                projectName={projectApi.project?.file.name ?? ""}
+                counts={{
+                  tracks: project?.tracks.tracks.length ?? 0,
+                  clips: clipsFile.clips.length,
+                  markers: markers.length,
+                  imports: projectApi.project?.file.imports.length ?? 0,
+                }}
+                clips={clipsFile.clips}
+                tracks={project?.tracks.tracks ?? []}
+                project={projectApi.project}
+              />
+            }
+            project={<ProjectPanel t={t} project={projectApi} />}
             watermark={
               <WatermarkPanel
                 t={t}
@@ -1421,30 +1416,7 @@ export default function App() {
                 }}
               />
             }
-            overlays={
-              <OverlayPanel
-                t={t}
-                config={config}
-                onChange={(next) => {
-                  setConfig(next);
-                  void api.saveConfig(next).catch(reportError);
-                }}
-              />
-            }
-            markers={
-              <MarkerList
-                t={t}
-                markers={markers}
-                flags={config.flags}
-                selectedId={selectedMarkerId}
-                onSeek={seek}
-                onSelect={setSelectedMarkerId}
-                onPatch={patchMarker}
-                onDelete={deleteMarker}
-                onAdd={() => addMarker(currentTime, currentFlag)}
-              />
-            }
-            dynamics={
+            analysis={
               project?.video_path ? (
                 <VideoDynamic
                   t={t}
@@ -1466,35 +1438,6 @@ export default function App() {
               ) : (
                 <EmptyState>{t("sidebar.open_video")}</EmptyState>
               )
-            }
-            tracks={
-              project ? (
-                <TracksPanel
-                  t={t}
-                  projectDir={project.project_dir}
-                  tracks={project.tracks}
-                  statuses={trackStatuses}
-                  progress={trackProgress}
-                  onTracksChange={(tracks) =>
-                    setProject((cur) => (cur ? { ...cur, tracks } : cur))
-                  }
-                  onStatusChange={(trackId, status) => {
-                    setTrackProgress(null);
-                    setTrackStatuses((cur) => ({ ...cur, [trackId]: status }));
-                  }}
-                  selectedItem={selectedItem}
-                  onItemChange={changeOverlayItem}
-                  onItemDelete={deleteOverlayItem}
-                />
-              ) : (
-                <EmptyState>{t("sidebar.open_video")}</EmptyState>
-              )
-            }
-            library={
-              <LibraryPanel
-                t={t}
-                onNotice={setNotice}
-              />
             }
             transcript={
               project ? (

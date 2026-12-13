@@ -26,6 +26,7 @@ export interface Scene {
   clips: Clip[];
   flags: Map<string, FlagDef>;
   selectedMarkerId: string | null;
+  selectedClipId: string | null;
   selectedItemId: string | null;
   inPoint: number | null;
   outPoint: number | null;
@@ -229,13 +230,13 @@ export const drawItems = (ctx: CanvasRenderingContext2D, lay: TimelineLayout, s:
 export const drawBands = (ctx: CanvasRenderingContext2D, lay: TimelineLayout, s: Scene) => {
   const { w, u, viewStart, pxPerSec, highlights, transcript, clips, drag } = s;
   const xOf = (t: number) => timeToX(t, viewStart, pxPerSec);
-  const bar = (x1: number, x2: number, row: number, fill: string, border: string) => {
+  const bar = (x1: number, x2: number, row: number, fill: string, border: string, selected = false) => {
     const bw = Math.max(3 * u, x2 - x1);
     ctx.fillStyle = fill;
     roundRect(ctx, x1, bandRowTop(lay, u, row), bw, 3 * u, 1.5 * u);
     ctx.fill();
-    ctx.strokeStyle = border;
-    ctx.lineWidth = u;
+    ctx.strokeStyle = selected ? T.selected : border;
+    ctx.lineWidth = selected ? 2 * u : u;
     ctx.stroke();
   };
   if (s.showTranscript) {
@@ -261,7 +262,14 @@ export const drawBands = (ctx: CanvasRenderingContext2D, lay: TimelineLayout, s:
       const x1 = xOf(clip.in + shift);
       const x2 = xOf(clip.out + shift);
       if (x2 < 0 || x1 > w) continue;
-      bar(x1, x2, 1, clip.enabled ? T.clipFill : T.clipOffFill, clip.enabled ? T.clipBorder : T.clipOffBorder);
+      bar(
+        x1,
+        x2,
+        1,
+        clip.enabled ? T.clipFill : T.clipOffFill,
+        clip.enabled ? T.clipBorder : T.clipOffBorder,
+        clip.id === s.selectedClipId,
+      );
     }
   }
 };
