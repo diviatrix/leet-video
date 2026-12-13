@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import {
+  Button,
   CheckboxField,
   EmptyState,
   Field,
@@ -22,7 +23,7 @@ import type {
   V2Clip,
   V2Timeline,
 } from "./types";
-import { linkedDataImports, type OpenProject } from "./useProject";
+import { findClip, linkedDataImports, type OpenProject } from "./useProject";
 
 interface Props {
   t: TFn;
@@ -35,6 +36,7 @@ interface Props {
   project: OpenProject | null;
   onPatchClip: (clipId: string, patch: ClipPatch) => void;
   onSetWindow: (clipId: string, start: number, inT: number, outT: number) => void;
+  onCropClip: (clipId: string) => void;
 }
 
 const entries = (data: unknown, key: string): number => {
@@ -59,17 +61,13 @@ export default function Inspector({
   project,
   onPatchClip,
   onSetWindow,
+  onCropClip,
 }: Props) {
   const target = selectionTarget(selection);
-  const v2clip = useMemo(() => {
-    const id = selection.clipIds[0];
-    if (!id || !timeline) return null;
-    for (const track of timeline.tracks ?? []) {
-      const found = (track.clips ?? []).find((c) => c.id === id);
-      if (found) return found;
-    }
-    return null;
-  }, [timeline, selection.clipIds]);
+  const v2clip = useMemo(
+    () => findClip(timeline, selection.clipIds[0] ?? null),
+    [timeline, selection.clipIds],
+  );
   const v1clip = useMemo(
     () => clips.find((c) => c.id === selection.clipIds[0]) ?? null,
     [clips, selection.clipIds],
@@ -191,6 +189,20 @@ export default function Inspector({
           disabled={!v2clip || v2clip.kind === "text"}
           onChange={(v) => v2clip && onPatchClip(v2clip.id, { volume: v })}
         />
+        <div className="row">
+          <Button
+            disabled={!v2clip || (v2clip.kind !== "video" && v2clip.kind !== "image")}
+            onClick={() => v2clip && onCropClip(v2clip.id)}
+          >
+            {t("timeline.crop")}
+          </Button>
+          <Button
+            disabled={!v2clip || !v2clip.crop}
+            onClick={() => v2clip && onPatchClip(v2clip.id, { crop: null })}
+          >
+            {t("timeline.crop_reset")}
+          </Button>
+        </div>
         <TextField label={t("inspector.text")} value={text} disabled />
         <Section title={t("inspector.data")}>
           {!clip || !mediaId ? (

@@ -4,6 +4,7 @@ import type {
   AiConfig,
   AiModel,
   AudioDevice,
+  ClipExtractAudioDto,
   ClipsFile,
   Clip,
   ClipPatch,
@@ -92,6 +93,12 @@ export const api = {
     invoke<V2Timeline>("clip_set_window", { projectDir, clipId, start, in: inT, out }),
   clipPatch: (projectDir: string, clipId: string, patch: ClipPatch) =>
     invoke<V2Timeline>("clip_patch", { projectDir, clipId, patch }),
+  clipDelete: (projectDir: string, clipId: string) =>
+    invoke<V2Timeline>("clip_delete", { projectDir, clipId }),
+  clipSplit: (projectDir: string, clipId: string, at: number, suffix: string) =>
+    invoke<V2Timeline>("clip_split", { projectDir, clipId, at, suffix }),
+  clipExtractAudio: (projectDir: string, clipId: string) =>
+    invoke<ClipExtractAudioDto>("clip_extract_audio", { projectDir, clipId }),
   libraryList: () => invoke<AssetItem[]>("library_list"),
   libraryImport: (src: string, projectDir?: string) =>
     invoke<AssetItem>("library_import", { src, projectDir }),

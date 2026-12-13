@@ -372,13 +372,30 @@ impl TimelineClip {
                 return Err(TimelineError::ClipGeometry(self.id));
             }
         }
+        if let Some(crop) = &self.crop {
+            if crop.w == 0 || crop.h == 0 {
+                return Err(TimelineError::ClipCropRange(self.id));
+            }
+        }
         Ok(())
     }
 }
 
+fn double_option<'de, T, D>(deserializer: D) -> Result<Option<Option<T>>, D::Error>
+where
+    T: Deserialize<'de>,
+    D: serde::Deserializer<'de>,
+{
+    Deserialize::deserialize(deserializer).map(Some)
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct ClipPatch {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub name: Option<Option<String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub text: Option<String>,
@@ -386,7 +403,11 @@ pub struct ClipPatch {
     pub volume: Option<f64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mute: Option<bool>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "double_option",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub crop: Option<Option<Crop>>,
 }
 
@@ -448,10 +469,18 @@ pub enum TimelineError {
     ClipAudioOnly(Uuid),
     #[error("clip {0}: crop is only allowed on video and image clips")]
     ClipCropOnly(Uuid),
+    #[error("clip {0}: crop must have positive width and height")]
+    ClipCropRange(Uuid),
     #[error("import {0}: only a media import can become a clip")]
     ImportNotMedia(Uuid),
     #[error("import {0}: media duration must be positive")]
     ImportDuration(Uuid),
+    #[error("clip {0}: split point must be strictly inside the clip range")]
+    ClipSplit(Uuid),
+    #[error("import {0}: extracted clip audio requires an audio import")]
+    ImportNotAudio(Uuid),
+    #[error("clip {0}: only a video clip has audio to extract")]
+    ClipExtractAudio(Uuid),
 }
 
 fn media_name(origin: &str) -> String {
@@ -599,6 +628,82 @@ impl TimelineFile {
         }
         self.validate()?;
         Ok(())
+    }
+
+    pub fn split_clip(&mut self, id: Uuid, at: f64, suffix: &str) -> Result<Uuid, TimelineError> {
+        let clip = self.clip(id)?.clone();
+        if !at.is_finite() || at <= clip.start || at >= clip.end {
+            return Err(TimelineError::ClipSplit(id));
+        }
+        let mut right = clip.clone();
+        right.id = Uuid::new_v4();
+        right.name = Some(match &clip.name {
+            Some(name) if !suffix.is_empty() => format!("{name} {suffix}"),
+            Some(name) => name.clone(),
+            None => suffix.to_string(),
+        });
+        right.start = at;
+        let split_point = clip.in_point.map(|in_point| in_point + (at - clip.start));
+        right.in_point = split_point;
+        {
+            let left = self.find_clip_mut(id)?;
+            left.end = at;
+            if let Some(point) = split_point {
+                left.out_point = Some(point);
+            }
+        }
+        for track in &mut self.tracks {
+            if let Some(pos) = track.clips.iter().position(|c| c.id == id) {
+                track.clips.insert(pos + 1, right.clone());
+                break;
+            }
+        }
+        self.validate()?;
+        Ok(right.id)
+    }
+
+    pub fn extract_clip_audio(
+        &mut self,
+        clip_id: Uuid,
+        import: &ImportRecord,
+    ) -> Result<Uuid, TimelineError> {
+        if import.kind != ImportKind::Audio {
+            return Err(TimelineError::ImportNotAudio(import.id));
+        }
+        let clip = self.clip(clip_id)?.clone();
+        if clip.kind != ClipKind::Video {
+            return Err(TimelineError::ClipExtractAudio(clip_id));
+        }
+        let mut audio =
+            TimelineClip::media(ClipKind::Audio, import.id, clip.start, 0.0, clip.duration());
+        audio.name = clip.name.clone();
+        let new_id = audio.id;
+        let track_index = self
+            .tracks
+            .iter()
+            .position(|t| t.clips.iter().any(|c| c.id == clip_id))
+            .ok_or(TimelineError::ClipNotFound(clip_id))?;
+        if matches!(
+            self.tracks.get(track_index + 1),
+            Some(t) if t.kind == TimelineTrackKind::Audio
+        ) {
+            self.tracks[track_index + 1].clips.push(audio);
+        } else {
+            self.tracks.insert(
+                track_index + 1,
+                TimelineTrack {
+                    id: Uuid::new_v4(),
+                    kind: TimelineTrackKind::Audio,
+                    name: clip.name.clone().unwrap_or_default(),
+                    muted: false,
+                    bound: None,
+                    clips: vec![audio],
+                },
+            );
+        }
+        self.find_clip_mut(clip_id)?.volume = Some(0.0);
+        self.validate()?;
+        Ok(new_id)
     }
 
     pub fn delete_clip(&mut self, id: Uuid) -> Result<(), TimelineError> {
@@ -1381,6 +1486,177 @@ mod tests {
         assert!(matches!(
             file.delete_clip(uid(9)),
             Err(TimelineError::ClipNotFound(id)) if id == uid(9)
+        ));
+    }
+
+    fn audio_import(id: Uuid) -> ImportRecord {
+        ImportRecord {
+            id,
+            kind: ImportKind::Audio,
+            origin: "/project/sources/clip.m4a".into(),
+            snapshot: None,
+            data: crate::data_rel_path(&id),
+            parent: Some(uid(1)),
+        }
+    }
+
+    #[test]
+    fn clip_patch_json_tristate_fields() {
+        let cleared: ClipPatch = serde_json::from_str(r#"{"crop":null,"name":null}"#).unwrap();
+        assert_eq!(cleared.crop, Some(None));
+        assert_eq!(cleared.name, Some(None));
+        let set: ClipPatch =
+            serde_json::from_str(r#"{"crop":{"x":1,"y":2,"w":3,"h":4},"name":"a"}"#).unwrap();
+        assert_eq!(
+            set.crop,
+            Some(Some(Crop {
+                x: 1,
+                y: 2,
+                w: 3,
+                h: 4
+            }))
+        );
+        assert_eq!(set.name, Some(Some("a".to_string())));
+        let absent: ClipPatch = serde_json::from_str("{}").unwrap();
+        assert_eq!(absent.crop, None);
+        assert_eq!(absent.name, None);
+    }
+
+    #[test]
+    fn patch_rejects_empty_crop() {
+        let clip = TimelineClip::media(ClipKind::Video, uid(1), 10.0, 4.0, 30.0);
+        let id = clip.id;
+        let mut file = timeline(vec![video_track(vec![clip])]);
+        for crop in [
+            Crop {
+                x: 0,
+                y: 0,
+                w: 0,
+                h: 10,
+            },
+            Crop {
+                x: 0,
+                y: 0,
+                w: 10,
+                h: 0,
+            },
+        ] {
+            assert!(matches!(
+                file.patch_clip(id, ClipPatch { crop: Some(Some(crop)), ..Default::default() }),
+                Err(TimelineError::ClipCropRange(found)) if found == id
+            ));
+        }
+    }
+
+    #[test]
+    fn split_clip_preserves_source_window_mapping() {
+        let mut clip = TimelineClip::media(ClipKind::Video, uid(1), 10.0, 4.0, 30.0);
+        clip.name = Some("stream.mkv".into());
+        let id = clip.id;
+        let mut file = timeline(vec![video_track(vec![clip])]);
+        let right_id = file.split_clip(id, 20.0, "(part 2)").unwrap();
+        assert_ne!(right_id, id);
+        let left = file.clip(id).unwrap();
+        assert_close(Some(left.start), 10.0);
+        assert_close(Some(left.end), 20.0);
+        assert_close(left.in_point, 4.0);
+        assert_close(left.out_point, 14.0);
+        assert_eq!(left.name.as_deref(), Some("stream.mkv"));
+        let right = file.clip(right_id).unwrap();
+        assert_close(Some(right.start), 20.0);
+        assert_close(Some(right.end), 40.0);
+        assert_close(right.in_point, 14.0);
+        assert_close(right.out_point, 34.0);
+        assert_eq!(right.kind, ClipKind::Video);
+        assert_eq!(right.import, Some(uid(1)));
+        assert_eq!(right.name.as_deref(), Some("stream.mkv (part 2)"));
+        let track = &file.tracks[0];
+        assert_eq!(track.clips[0].id, id);
+        assert_eq!(track.clips[1].id, right_id);
+    }
+
+    #[test]
+    fn split_clip_rejects_points_outside_open_range() {
+        let clip = TimelineClip::media(ClipKind::Video, uid(1), 10.0, 4.0, 30.0);
+        let id = clip.id;
+        let mut file = timeline(vec![video_track(vec![clip])]);
+        for at in [10.0, 40.0, 41.0, f64::NAN] {
+            assert!(matches!(
+                file.split_clip(id, at, "(part 2)"),
+                Err(TimelineError::ClipSplit(found)) if found == id
+            ));
+        }
+        assert!(matches!(
+            file.split_clip(uid(9), 20.0, "(part 2)"),
+            Err(TimelineError::ClipNotFound(id)) if id == uid(9)
+        ));
+    }
+
+    #[test]
+    fn split_text_clip_splits_range_only() {
+        let clip = TimelineClip::text("hi", 2.0, 6.0);
+        let id = clip.id;
+        let mut file = timeline(vec![video_track(vec![clip])]);
+        let right_id = file.split_clip(id, 4.0, "(part 2)").unwrap();
+        let left = file.clip(id).unwrap();
+        assert_close(Some(left.end), 4.0);
+        assert!(left.in_point.is_none() && left.out_point.is_none());
+        let right = file.clip(right_id).unwrap();
+        assert_close(Some(right.start), 4.0);
+        assert_close(Some(right.end), 6.0);
+        assert!(right.in_point.is_none() && right.out_point.is_none());
+        assert_eq!(right.text.as_deref(), Some("hi"));
+    }
+
+    #[test]
+    fn extract_clip_audio_mutes_source_and_places_audio_below() {
+        let clip = TimelineClip::media(ClipKind::Video, uid(1), 5.0, 2.0, 12.0);
+        let id = clip.id;
+        let mut file = timeline(vec![video_track(vec![clip])]);
+        let audio_id = file.extract_clip_audio(id, &audio_import(uid(7))).unwrap();
+        let source = file.clip(id).unwrap();
+        assert_eq!(source.volume, Some(0.0));
+        let audio = file.clip(audio_id).unwrap();
+        assert_eq!(audio.kind, ClipKind::Audio);
+        assert_eq!(audio.import, Some(uid(7)));
+        assert_close(Some(audio.start), 5.0);
+        assert_close(Some(audio.end), 17.0);
+        assert_close(audio.in_point, 0.0);
+        assert_close(audio.out_point, 12.0);
+        assert_eq!(file.tracks.len(), 2);
+        assert_eq!(file.tracks[1].kind, TimelineTrackKind::Audio);
+        assert_eq!(file.tracks[1].clips[0].id, audio_id);
+    }
+
+    #[test]
+    fn extract_clip_audio_reuses_audio_track_below() {
+        let clip = TimelineClip::media(ClipKind::Video, uid(1), 5.0, 2.0, 12.0);
+        let id = clip.id;
+        let music = TimelineClip::media(ClipKind::Audio, uid(2), 0.0, 0.0, 60.0);
+        let mut file = timeline(vec![video_track(vec![clip]), audio_track(vec![music])]);
+        let audio_id = file.extract_clip_audio(id, &audio_import(uid(7))).unwrap();
+        assert_eq!(file.tracks.len(), 2);
+        assert_eq!(file.tracks[1].clips.len(), 2);
+        assert_eq!(file.tracks[1].clips[1].id, audio_id);
+    }
+
+    #[test]
+    fn extract_clip_audio_rejects_wrong_kinds() {
+        let clip = TimelineClip::media(ClipKind::Video, uid(1), 5.0, 2.0, 12.0);
+        let id = clip.id;
+        let mut file = timeline(vec![video_track(vec![clip])]);
+        let mut media = audio_import(uid(7));
+        media.kind = ImportKind::Video;
+        assert!(matches!(
+            file.extract_clip_audio(id, &media),
+            Err(TimelineError::ImportNotAudio(found)) if found == uid(7)
+        ));
+        let text = TimelineClip::text("hi", 0.0, 5.0);
+        let text_id = text.id;
+        let mut file = timeline(vec![video_track(vec![text])]);
+        assert!(matches!(
+            file.extract_clip_audio(text_id, &audio_import(uid(7))),
+            Err(TimelineError::ClipExtractAudio(found)) if found == text_id
         ));
     }
 }

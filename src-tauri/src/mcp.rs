@@ -282,7 +282,7 @@ type ToolDef = (
 );
 
 pub fn tools() -> Vec<Value> {
-    let defs: [ToolDef; 43] = [
+    let defs: [ToolDef; 57] = [
         (
             "app_status",
             "App version, tracker (recording/streaming/OBS) and dependency status",
@@ -327,9 +327,107 @@ pub fn tools() -> Vec<Value> {
             &[("config", "object", true)],
         ),
         (
+            "project_create",
+            "Create a project directory and its project.json manifest",
+            &[("path", "string", true), ("name", "string", true)],
+        ),
+        (
             "project_open",
-            "Load project state for a video file",
+            "Open a project (directory or project.json) and return its manifest",
             &[("path", "string", true)],
+        ),
+        (
+            "project_get",
+            "Read the project.json manifest of a project directory",
+            &[("project_dir", "string", true)],
+        ),
+        (
+            "import_media",
+            "Import a media file into the project (import record and media working file)",
+            &[("project_dir", "string", true), ("source", "string", true)],
+        ),
+        (
+            "data_attach",
+            "Attach a data file or JSON content to a media import",
+            &[
+                ("project_dir", "string", true),
+                ("media_id", "string", true),
+                ("path", "string", false),
+                ("json", "string", false),
+            ],
+        ),
+        (
+            "data_discover",
+            "Find data files beside the media import origin",
+            &[("project_dir", "string", true), ("media_id", "string", true)],
+        ),
+        (
+            "data_copy",
+            "Copy media bytes into project sources/ and switch the import to the snapshot",
+            &[("project_dir", "string", true), ("import_id", "string", true)],
+        ),
+        (
+            "load_import_data",
+            "Read the import data file data/<id>.json",
+            &[("project_dir", "string", true), ("id", "string", true)],
+        ),
+        (
+            "clip_create",
+            "Create a clip from a media import at a timeline time",
+            &[
+                ("project_dir", "string", true),
+                ("import_id", "string", true),
+                ("start", "number", true),
+            ],
+        ),
+        (
+            "clip_move",
+            "Move a clip on the timeline",
+            &[
+                ("project_dir", "string", true),
+                ("clip_id", "string", true),
+                ("start", "number", true),
+            ],
+        ),
+        (
+            "clip_set_window",
+            "Set the clip source window and timeline range",
+            &[
+                ("project_dir", "string", true),
+                ("clip_id", "string", true),
+                ("start", "number", true),
+                ("in", "number", true),
+                ("out", "number", true),
+            ],
+        ),
+        (
+            "clip_patch",
+            "Patch clip fields (name, text, volume, mute, crop)",
+            &[
+                ("project_dir", "string", true),
+                ("clip_id", "string", true),
+                ("patch", "object", true),
+            ],
+        ),
+        (
+            "clip_delete",
+            "Delete a clip",
+            &[("project_dir", "string", true), ("clip_id", "string", true)],
+        ),
+        (
+            "clip_split",
+            "Razor split a clip at a timeline time inside its range",
+            &[
+                ("project_dir", "string", true),
+                ("clip_id", "string", true),
+                ("at", "number", true),
+                ("suffix", "string", false),
+            ],
+        ),
+        (
+            "clip_extract_audio",
+            "Split video/audio: extract the clip media window into a derived audio import and audio clip",
+            &[("project_dir", "string", true), ("clip_id", "string", true)],
         ),
         (
             "project_save",
@@ -531,14 +629,19 @@ fn call_tool(app: &AppHandle, name: &str, args: Value) -> Result<Value, String> 
     let result = call_tool_inner(app, state, name, args.clone());
     if result.is_ok() {
         let opened = match name {
-            "project_open" => args.get("path").cloned(),
             "dynamic_process" => args.get("video_path").cloned(),
             "highlights_generate" => args.get("video").cloned(),
             _ => None,
         };
         let changed = match name {
             "timeline_save" | "clips_save" | "tracks_save" | "track_add" | "track_delete"
-            | "item_add" | "item_update" | "item_delete" => args.get("project_dir").cloned(),
+            | "item_add" | "item_update" | "item_delete" | "project_create" | "project_open"
+            | "import_media" | "data_attach" | "data_copy" | "clip_create" | "clip_move"
+            | "clip_set_window" | "clip_patch" | "clip_delete" | "clip_split"
+            | "clip_extract_audio" => args
+                .get("project_dir")
+                .cloned()
+                .or_else(|| args.get("path").cloned()),
             _ => None,
         };
         let event = if opened.is_some() {
@@ -607,9 +710,77 @@ fn call_tool_inner(
             app.clone(),
             arg(&args, "config")?,
         ))?)),
-        "project_open" => Ok(tool_result(run(commands::project::load_project(arg(
+        "project_create" => Ok(tool_result(run(commands::project::project_create(
+            arg(&args, "path")?,
+            arg(&args, "name")?,
+        ))?)),
+        "project_open" => Ok(tool_result(run(commands::project::project_open(arg(
             &args, "path",
         )?))?)),
+        "project_get" => Ok(tool_result(run(commands::project::project_open(arg(
+            &args,
+            "project_dir",
+        )?))?)),
+        "import_media" => Ok(tool_result(run(tauri::async_runtime::block_on(
+            commands::project::import_media(arg(&args, "project_dir")?, arg(&args, "source")?),
+        ))?)),
+        "data_attach" => Ok(tool_result(run(commands::project::import_data(
+            arg(&args, "project_dir")?,
+            arg(&args, "media_id")?,
+            arg(&args, "path")?,
+            arg(&args, "json")?,
+        ))?)),
+        "data_discover" => Ok(tool_result(run(commands::project::discover_data(
+            arg(&args, "project_dir")?,
+            arg(&args, "media_id")?,
+        ))?)),
+        "data_copy" => Ok(tool_result(run(commands::project::copy_to_project(
+            arg(&args, "project_dir")?,
+            arg(&args, "import_id")?,
+        ))?)),
+        "load_import_data" => Ok(tool_result(run(commands::project::load_import_data(
+            arg(&args, "project_dir")?,
+            arg(&args, "id")?,
+        ))?)),
+        "clip_create" => Ok(tool_result(run(commands::project::clip_create(
+            arg(&args, "project_dir")?,
+            arg(&args, "import_id")?,
+            arg(&args, "start")?,
+        ))?)),
+        "clip_move" => Ok(tool_result(run(commands::project::clip_move(
+            arg(&args, "project_dir")?,
+            arg(&args, "clip_id")?,
+            arg(&args, "start")?,
+        ))?)),
+        "clip_set_window" => Ok(tool_result(run(commands::project::clip_set_window(
+            arg(&args, "project_dir")?,
+            arg(&args, "clip_id")?,
+            arg(&args, "start")?,
+            arg(&args, "in")?,
+            arg(&args, "out")?,
+        ))?)),
+        "clip_patch" => Ok(tool_result(run(commands::project::clip_patch(
+            arg(&args, "project_dir")?,
+            arg(&args, "clip_id")?,
+            arg(&args, "patch")?,
+        ))?)),
+        "clip_delete" => Ok(tool_result(run(commands::project::clip_delete(
+            arg(&args, "project_dir")?,
+            arg(&args, "clip_id")?,
+        ))?)),
+        "clip_split" => Ok(tool_result(run(commands::project::clip_split(
+            arg(&args, "project_dir")?,
+            arg(&args, "clip_id")?,
+            arg(&args, "at")?,
+            arg(&args, "suffix")?,
+        ))?)),
+        "clip_extract_audio" => Ok(tool_result(run(tauri::async_runtime::block_on(
+            commands::project::clip_extract_audio(
+                app.clone(),
+                arg(&args, "project_dir")?,
+                arg(&args, "clip_id")?,
+            ),
+        ))?)),
         "project_save" => Ok(tool_result(run(commands::project::project_save(
             arg(&args, "project_dir")?,
             arg(&args, "video_path")?,
@@ -833,11 +1004,11 @@ mod tests {
     #[test]
     fn tools_have_unique_names_and_schemas() {
         let list = tools();
-        assert_eq!(list.len(), 43);
+        assert_eq!(list.len(), 57);
         let mut names: Vec<&str> = list.iter().map(|t| t["name"].as_str().unwrap()).collect();
         names.sort_unstable();
         names.dedup();
-        assert_eq!(names.len(), 43);
+        assert_eq!(names.len(), 57);
         for t in &list {
             assert_eq!(t["inputSchema"]["type"], "object");
         }

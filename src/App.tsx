@@ -6,12 +6,13 @@ import { useTauriEvent } from "./useTauriEvent";
 import SidebarTabs from "./SidebarTabs";
 import Inspector from "./Inspector";
 import ProjectPanel from "./ProjectPanel";
-import { useProject } from "./useProject";
+import { findClip, useProject } from "./useProject";
 import { EMPTY_SELECTION, selectClips, selectTracks, type Selection } from "./selection";
 import WatermarkPanel from "./WatermarkPanel";
 import Menu from "./ui/Menu";
 import ErrorPopup from "./ErrorPopup";
 import PreviewWatermark from "./PreviewWatermark";
+import CropOverlay from "./CropOverlay";
 import { startBoxDrag } from "./previewDrag";
 import Timeline from "./Timeline";
 import TranscriptPanel from "./TranscriptPanel";
@@ -74,6 +75,7 @@ const itemVars = (el: HTMLElement | null, item: TrackItem) => {
 };
 export default function App() {
   const videoRef = useRef<HTMLVideoElement>(null);
+  const razorRef = useRef<() => void>(() => {});
   const [config, setConfig] = useState<Config | null>(null);
   const [project, setProject] = useState<ProjectDto | null>(null);
   const [videoSrc, setVideoSrc] = useState<string | null>(null);
@@ -87,6 +89,12 @@ export default function App() {
   const [selectedItem, setSelectedItem] = useState<{ trackId: string; itemId: string } | null>(
     null,
   );
+  const [cropClipId, setCropClipId] = useState<string | null>(null);
+  const cropClip = findClip(projectApi.timeline, cropClipId);
+  const cropImport = cropClip?.import
+    ? (projectApi.project?.file.imports.find((i) => i.id === cropClip.import) ?? null)
+    : null;
+  const cropMediaPath = cropImport ? (cropImport.snapshot ?? cropImport.origin) : null;
   const addOverlayItem = useCallback(
     (
       trackId: string,
@@ -510,6 +518,8 @@ export default function App() {
   useTauriEvent<string>("mcp://state-changed", (dir) => {
     const p = projectRef.current;
     if (p && p.project_dir === dir && p.video_path) void openProject(p.video_path);
+    const v2 = projectApi.project;
+    if (!v2 || v2.dir === dir) void projectApi.open(dir).catch(reportError);
   });
   const openVideo = useCallback(async () => {
     const path = await api.pickFile("video");
@@ -882,6 +892,13 @@ export default function App() {
     if (video.paused) void video.play().catch((e) => void api.logError(`play(): ${String(e)}`));
     else video.pause();
   }, []);
+  razorRef.current = () => {
+    const clip = findClip(projectApi.timeline, selection.clipIds[0] ?? null);
+    if (!clip) return;
+    void projectApi
+      .splitClip(clip.id, currentTime, t("timeline.split_suffix"))
+      .catch(reportError);
+  };
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement | null)?.tagName;
@@ -893,6 +910,9 @@ export default function App() {
           break;
         case "KeyO":
           if (stateRef.current.project) toggleOutPoint();
+          break;
+        case "KeyS":
+          razorRef.current();
           break;
         case "Space":
           e.preventDefault();
@@ -1107,6 +1127,17 @@ export default function App() {
                 />
               </div>
             ))}
+            {cropClip && cropMediaPath && (
+              <CropOverlay
+                t={t}
+                clip={cropClip}
+                mediaPath={cropMediaPath}
+                onPatch={(crop) =>
+                  void projectApi.patchClip(cropClip.id, { crop }).catch(reportError)
+                }
+                onClose={() => setCropClipId(null)}
+              />
+            )}
             {previewItems.map(({ item, trackId }) => (
               <div
                 key={item.id}
@@ -1194,6 +1225,14 @@ export default function App() {
             </IconButton>
             <IconButton large title={t("app.trim_out_tip")} onClick={() => trimClip("out")} disabled={!clipAtPlayhead}>
               <IconTrimEnd />
+            </IconButton>
+            <IconButton
+              large
+              title={t("app.razor_tip")}
+              disabled={!findClip(projectApi.timeline, selection.clipIds[0] ?? null)}
+              onClick={() => razorRef.current()}
+            >
+              <IconScissors />
             </IconButton>
             <span className="time dim">
               {t("app.in_out", inPoint !== null ? fmtHms(inPoint) : "—", outPoint !== null ? fmtHms(outPoint) : "—")}
@@ -1293,6 +1332,19 @@ export default function App() {
             onV2ClipSetWindow={(clipId, start, inT, outT) =>
               void projectApi.setClipWindow(clipId, start, inT, outT).catch(reportError)
             }
+            onV2ClipSplit={(clipId, at) =>
+              void projectApi.splitClip(clipId, at, t("timeline.split_suffix")).catch(reportError)
+            }
+            onV2ClipExtractAudio={(clipId) => void projectApi.extractAudio(clipId).catch(reportError)}
+            onV2ClipCrop={(clipId) => setCropClipId(clipId)}
+            onV2ClipDelete={(clipId) => void projectApi.deleteClip(clipId).catch(reportError)}
+            onV2ClipDuplicate={(clipId) => {
+              const clip = findClip(projectApi.timeline, clipId);
+              if (clip?.import)
+                void projectApi
+                  .createClip(clip.import, clip.start + (clip.end - clip.start))
+                  .catch(reportError);
+            }}
             onImportDrop={(importId, at) =>
               void projectApi.createClip(importId, at).catch(reportError)
             }
@@ -1415,6 +1467,7 @@ export default function App() {
                 onSetWindow={(clipId, start, inT, outT) =>
                   void projectApi.setClipWindow(clipId, start, inT, outT).catch(reportError)
                 }
+                onCropClip={(clipId) => setCropClipId(clipId)}
               />
             }
             project={<ProjectPanel t={t} project={projectApi} currentTime={currentTime} />}

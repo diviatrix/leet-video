@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api } from "./api";
 import { reportError } from "./errors";
 import { useTauriEvent } from "./useTauriEvent";
@@ -14,6 +14,7 @@ import type {
   TrackKind,
   TrackSample,
   TranscriptSegment,
+  V2Clip,
   V2Timeline,
 } from "./types";
 import { clampView, rootUnit, timelineLayout, xToTime, type TimelineLayout } from "./timeline/geometry";
@@ -44,6 +45,7 @@ import {
 import TrackHeaders from "./timeline/ui/TrackHeaders";
 import ScrollBar from "./timeline/ui/ScrollBar";
 import ZoomControl from "./timeline/ui/ZoomControl";
+import { ContextMenu } from "./ui/Menu";
 
 interface Props {
   t: TFn;
@@ -83,6 +85,11 @@ interface Props {
   onClipMove: (id: string, inT: number, outT: number) => void;
   onV2ClipMove: (clipId: string, start: number) => void;
   onV2ClipSetWindow: (clipId: string, start: number, inT: number, outT: number) => void;
+  onV2ClipSplit: (clipId: string, at: number) => void;
+  onV2ClipExtractAudio: (clipId: string) => void;
+  onV2ClipCrop: (clipId: string) => void;
+  onV2ClipDelete: (clipId: string) => void;
+  onV2ClipDuplicate: (clipId: string) => void;
   onSelectClip: (id: string | null) => void;
   onSelectTrack: (id: string | null) => void;
   onEdgeMove: (which: "in" | "out", t: number) => void;
@@ -110,6 +117,7 @@ export default function Timeline(props: Props) {
   const thumbRef = useRef<HTMLDivElement>(null);
   const trackRef = useRef<HTMLDivElement>(null);
   const barDragRef = useRef<{ startX: number; startView: number; barW: number } | null>(null);
+  const [clipMenu, setClipMenu] = useState<{ clip: V2Clip; x: number; y: number } | null>(null);
   const heatRef = useRef<HeatCache | null>(null);
   const lanesRef = useRef<LaneHeatCache | null>(null);
   const propsRef = useRef(props);
@@ -521,6 +529,20 @@ export default function Timeline(props: Props) {
     draw();
     updateCursor(mouseX(e), mouseY(e));
   };
+  const onContextMenu = (e: React.MouseEvent) => {
+    e.preventDefault();
+    const clip = hitV2Clip(mouseX(e), mouseY(e), hitState(), layoutOf());
+    const wrap = wrapRef.current;
+    if (!clip || !wrap) return;
+    propsRef.current.onSelectClip(clip.id);
+    const rect = wrap.getBoundingClientRect();
+    setClipMenu({
+      clip,
+      x: (e.clientX - rect.left) / rect.width,
+      y: (e.clientY - rect.top) / rect.height,
+    });
+    draw();
+  };
   const onBarPointerDown = (e: React.PointerEvent) => {
     const p = propsRef.current;
     const track = trackRef.current;
@@ -636,9 +658,46 @@ export default function Timeline(props: Props) {
             onMouseUp={onMouseUp}
             onMouseLeave={onMouseUp}
             onDoubleClick={onDoubleClick}
+            onContextMenu={onContextMenu}
             onDragOver={onDragOver}
             onDrop={onDrop}
           />
+          {clipMenu && (
+            <ContextMenu
+              x={clipMenu.x}
+              y={clipMenu.y}
+              onClose={() => setClipMenu(null)}
+              items={[
+                {
+                  label: props.t("timeline.split"),
+                  disabled: !(
+                    props.currentTime > clipMenu.clip.start &&
+                    props.currentTime < clipMenu.clip.end
+                  ),
+                  onClick: () => props.onV2ClipSplit(clipMenu.clip.id, props.currentTime),
+                },
+                {
+                  label: props.t("timeline.split_video_audio"),
+                  disabled: clipMenu.clip.kind !== "video",
+                  onClick: () => props.onV2ClipExtractAudio(clipMenu.clip.id),
+                },
+                {
+                  label: props.t("timeline.crop"),
+                  disabled: clipMenu.clip.kind !== "video" && clipMenu.clip.kind !== "image",
+                  onClick: () => props.onV2ClipCrop(clipMenu.clip.id),
+                },
+                {
+                  label: props.t("timeline.duplicate"),
+                  disabled: !clipMenu.clip.import,
+                  onClick: () => props.onV2ClipDuplicate(clipMenu.clip.id),
+                },
+                {
+                  label: props.t("timeline.delete"),
+                  onClick: () => props.onV2ClipDelete(clipMenu.clip.id),
+                },
+              ]}
+            />
+          )}
         </div>
       </div>
       <ScrollBar

@@ -8,6 +8,7 @@ import type {
   ImportRecord,
   Marker,
   ProjectFile,
+  V2Clip,
   V2Timeline,
 } from "./types";
 
@@ -20,6 +21,15 @@ export const DATA_KINDS: ImportKind[] = ["tracking", "transcript", "highlights"]
 
 export const linkedDataImports = (imports: ImportRecord[], mediaId: string): ImportRecord[] =>
   imports.filter((i) => i.parent === mediaId && DATA_KINDS.includes(i.kind));
+
+export const findClip = (timeline: V2Timeline | null, id: string | null): V2Clip | null => {
+  if (!timeline || !id) return null;
+  for (const track of timeline.tracks ?? []) {
+    const found = (track.clips ?? []).find((c) => c.id === id);
+    if (found) return found;
+  }
+  return null;
+};
 
 export interface ProjectApi {
   project: OpenProject | null;
@@ -36,6 +46,9 @@ export interface ProjectApi {
   moveClip: (clipId: string, start: number) => Promise<void>;
   setClipWindow: (clipId: string, start: number, inT: number, outT: number) => Promise<void>;
   patchClip: (clipId: string, patch: ClipPatch) => Promise<void>;
+  deleteClip: (clipId: string) => Promise<void>;
+  splitClip: (clipId: string, at: number, suffix: string) => Promise<void>;
+  extractAudio: (clipId: string) => Promise<void>;
 }
 
 export function useProject(): ProjectApi {
@@ -137,6 +150,30 @@ export function useProject(): ProjectApi {
     },
     [project],
   );
+  const deleteClip = useCallback(
+    (clipId: string) => {
+      if (!project) return Promise.reject(new Error("no project open"));
+      return api.clipDelete(project.dir, clipId).then((tl) => setTimeline(tl));
+    },
+    [project],
+  );
+  const splitClip = useCallback(
+    (clipId: string, at: number, suffix: string) => {
+      if (!project) return Promise.reject(new Error("no project open"));
+      return api.clipSplit(project.dir, clipId, at, suffix).then((tl) => setTimeline(tl));
+    },
+    [project],
+  );
+  const extractAudio = useCallback(
+    (clipId: string) => {
+      if (!project) return Promise.reject(new Error("no project open"));
+      return api.clipExtractAudio(project.dir, clipId).then((dto) => {
+        setTimeline(dto.timeline);
+        return reload().then(() => undefined);
+      });
+    },
+    [project, reload],
+  );
   useEffect(() => {
     if (!project || !timeline) {
       setInfoMarkers({});
@@ -189,5 +226,8 @@ export function useProject(): ProjectApi {
     moveClip,
     setClipWindow,
     patchClip,
+    deleteClip,
+    splitClip,
+    extractAudio,
   };
 }

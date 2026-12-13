@@ -189,6 +189,8 @@ pub fn run() {
                 commands::project::clip_set_window,
                 commands::project::clip_patch,
                 commands::project::clip_delete,
+                commands::project::clip_split,
+                commands::project::clip_extract_audio,
                 commands::project::copy_to_project,
                 commands::project::load_import_data,
                 commands::library::library_list,

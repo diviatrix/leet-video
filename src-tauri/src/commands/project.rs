@@ -691,6 +691,116 @@ pub fn clip_delete(project_dir: String, clip_id: Uuid) -> Result<st_core::Timeli
 }
 
 #[tauri::command]
+pub fn clip_split(
+    project_dir: String,
+    clip_id: Uuid,
+    at: f64,
+    suffix: Option<String>,
+) -> Result<st_core::TimelineFile, AppError> {
+    let suffix = suffix.unwrap_or_else(|| "part 2".to_string());
+    edit_timeline(&PathBuf::from(&project_dir), |timeline| {
+        timeline.split_clip(clip_id, at, &suffix).map(|_| ())
+    })
+}
+
+#[derive(Serialize, Clone)]
+pub struct ClipExtractAudioDto {
+    pub timeline: st_core::TimelineFile,
+    pub import: st_core::ImportRecord,
+}
+
+fn media_source_path(dir: &Path, record: &st_core::ImportRecord) -> PathBuf {
+    match &record.snapshot {
+        Some(rel) => dir.join(rel),
+        None => PathBuf::from(&record.origin),
+    }
+}
+
+#[tauri::command]
+pub async fn clip_extract_audio(
+    app: AppHandle,
+    project_dir: String,
+    clip_id: Uuid,
+) -> Result<ClipExtractAudioDto, AppError> {
+    let dir = PathBuf::from(&project_dir);
+    let timeline = read_timeline(&dir)?.unwrap_or_default();
+    let clip = timeline
+        .clip(clip_id)
+        .map_err(|e| AppError::from(e.to_string()))?
+        .clone();
+    if clip.kind != st_core::ClipKind::Video {
+        return Err(AppError::from(
+            st_core::TimelineError::ClipExtractAudio(clip_id).to_string(),
+        ));
+    }
+    let import_id = clip
+        .import
+        .ok_or_else(|| AppError::from(st_core::TimelineError::ClipImport(clip_id).to_string()))?;
+    let mut file = load_project_file(&dir)?;
+    let record = media_import(&file, import_id)?;
+    let meta = read_media_file(&dir, record)?;
+    if !meta.has_audio {
+        return Err(AppError::from(format!(
+            "import {import_id}: media has no audio stream"
+        )));
+    }
+    let media = media_source_path(&dir, record);
+    if !media.is_file() {
+        return Err(AppError::from(format!(
+            "media file not found: {}",
+            media.display()
+        )));
+    }
+    commands::render::ensure_ffmpeg(&app).await?;
+    let ffmpeg = st_export::find_ffmpeg().map_err(err)?;
+    let id = Uuid::new_v4();
+    let rel = st_core::snapshot_rel_path(&id, "audio.m4a");
+    let dest = dir.join(&rel);
+    if let Some(parent) = dest.parent() {
+        std::fs::create_dir_all(parent).map_err(err)?;
+    }
+    let out = tokio::process::Command::from(st_core::process::tool_command(&ffmpeg))
+        .arg("-y")
+        .arg("-v")
+        .arg("error")
+        .arg("-ss")
+        .arg(format!("{:.3}", clip.in_point.unwrap_or_default()))
+        .arg("-i")
+        .arg(&media)
+        .arg("-t")
+        .arg(format!("{:.3}", clip.duration()))
+        .arg("-vn")
+        .arg("-c:a")
+        .arg("aac")
+        .arg(&dest)
+        .output()
+        .await
+        .map_err(err)?;
+    if !out.status.success() {
+        return Err(AppError::from(format!(
+            "ffmpeg failed: {}",
+            st_core::process::stderr_tail(&out)
+        )));
+    }
+    let import = st_core::ImportRecord {
+        id,
+        kind: st_core::ImportKind::Audio,
+        origin: dest.to_string_lossy().into_owned(),
+        snapshot: None,
+        data: st_core::data_rel_path(&id),
+        parent: Some(import_id),
+    };
+    let audio_meta = st_core::MediaFile::new(clip.duration(), true);
+    st_core::save_json(&dir.join(st_core::data_rel_path(&id)), &audio_meta).map_err(err)?;
+    file.add_import(import.clone()).map_err(err)?;
+    st_core::save_json(&st_core::manifest_path(&dir), &file).map_err(err)?;
+    let timeline = edit_timeline(&dir, |timeline| {
+        timeline.extract_clip_audio(clip_id, &import).map(|_| ())
+    })?;
+    Ok(ClipExtractAudioDto { timeline, import })
+}
+
+#[tauri::command]
 pub fn copy_to_project(
     project_dir: String,
     import_id: Uuid,

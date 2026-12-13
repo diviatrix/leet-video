@@ -295,6 +295,10 @@ export interface ClipPatch {
   mute?: boolean;
   crop?: Crop | null;
 }
+export interface ClipExtractAudioDto {
+  timeline: V2Timeline;
+  import: ImportRecord;
+}
 export type TrackKind = "video" | "audio";
 export type ItemKind = "image" | "text" | "audio";
 export interface TrackItem {

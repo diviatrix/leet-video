@@ -853,7 +853,7 @@ mapping: `[start, end]` on the timeline plays `[in, out]` of the source with
 | `tracks[].clips[].color` | string | `text`: `#rrggbb` |
 | `tracks[].clips[].volume` | float | `video`/`audio`: 0..=2; `0` mutes the clip's own audio (after a video/audio split) |
 | `tracks[].clips[].mute` | bool | `video`/`audio`: mute the clip's own audio without touching `volume`; default `false` |
-| `tracks[].clips[].crop` | object \| null | `video`/`image`: per-instance source region `{x, y, w, h}` placed at the clip `x`/`y` over the frame; `null` = full frame |
+| `tracks[].clips[].crop` | object \| null | `video`/`image`: per-instance source region `{x, y, w, h}` (`w`/`h` positive) placed at the clip `x`/`y` over the frame; `null` = full frame |
 | `tracks[].clips[].generated_from` | uuid \| null | provenance: the import the clip was generated from (subtitle clips from a `transcript` import); `null` for manual clips |
 
 ### Track analysis caches — `track-cache/`

@@ -38,14 +38,21 @@ Client example (Claude Desktop, `claude_desktop_config.json`):
 
 ## Tools
 
-Every tool is a thin wrapper over the same backend commands the UI uses.
-Arguments and results are JSON.
+The server exposes 57 tools. Every tool is a thin wrapper over the same
+backend commands the UI uses. Arguments and results are JSON.
 
 | Tool | Purpose |
 | --- | --- |
 | `app_status` | App version, tracker state (recording/streaming/OBS), dependency status |
 | `get_config` / `save_config` | Read or save the full configuration (backend validates) |
-| `project_open` / `project_save` | Load project state for a video / create or update a project directory |
+| `project_create` / `project_open` / `project_get` | Create a project directory / open it (directory or `project.json`) and return the manifest |
+| `project_save` | Create or update the legacy project directory for a video |
+| `import_media` | Import media into the project (import record + media working file) |
+| `data_attach` / `data_discover` / `data_copy` | Attach a data file or JSON to a media import / discover sibling data files / copy media bytes into `sources/` |
+| `load_import_data` | Read the import data file `data/<id>.json` |
+| `clip_create` / `clip_move` / `clip_set_window` / `clip_patch` / `clip_delete` | Timeline clip intentions; every call returns the updated timeline |
+| `clip_split` | Razor split a clip at a timeline time (`at` inside the clip range) |
+| `clip_extract_audio` | Split video/audio: extract the clip media window into a derived audio import and an audio clip (returns timeline + import) |
 | `timeline_get` / `timeline_save` | Read / write timeline files (markers, APM, mic) |
 | `clips_save` / `tracks_save` | Write clips / tracks files |
 | `track_add` / `track_delete` / `track_status` / `track_process` / `track_cancel` | Track lifecycle and analysis (`transcribe`, `dynamic`, `silence`, `apm`) |

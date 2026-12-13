@@ -48,7 +48,7 @@ pub async fn render_clips(
     result
 }
 
-async fn ensure_ffmpeg(app: &AppHandle) -> Result<(), AppError> {
+pub(crate) async fn ensure_ffmpeg(app: &AppHandle) -> Result<(), AppError> {
     if st_export::find_ffmpeg().is_err() {
         #[derive(Clone, Serialize)]
         struct Notice {
