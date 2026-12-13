@@ -35,6 +35,7 @@ increment).
 | **Clip** | an editing unit: an instance of media with an `in`/`out` window (or a text). Lives on the timeline (move/trim/crop) and in the quick-export queue (cut segments) - one meaning, two places |
 | **Video** | an export result (a file): the project export renders the timeline into a video, the quick export renders clips into a batch of videos |
 | **Tools** | crop / trim / razor split / split video-audio and the rest are timeline operations on clips, not entities |
+| **Import record** | the `project.json` entry registering a media or data unit; `parent` links a data unit to its media |
 
 ## 1. Configuration — `config.json`
 
@@ -322,7 +323,8 @@ Project (root manifest: project.json)
                    copied; an explicit copy-to-project action snapshots them
                    into sources/)
     -> Copy        project data stage: the import data file data/<id>.json -
-                   the only place changes live (crops, corrected flags/texts)
+                   the only place source data changes (corrected flags/texts,
+                   analysis state)
       -> Timeline  entity stage: timeline.json - tracks, clips, trims,
                    subtitle batches, links (new entities and further edits)
 ```
