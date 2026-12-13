@@ -371,7 +371,7 @@ mod tests {
     fn tracks_validate_primary_anywhere() {
         let mut tf = TracksFile::primary("v.mkv", "v.mkv");
         let pid = tf.tracks[0].id;
-        assert_eq!(tf.primary_id(), Some(pid));
+        assert_eq!(tf.primary, pid);
         assert!(tf.validate(Some(pid)).is_ok());
         tf.tracks[0].muted = true;
         assert!(tf.validate(Some(pid)).is_err());
@@ -388,22 +388,9 @@ mod tests {
         assert!(tf.validate(Some(pid)).is_err());
     }
     #[test]
-    fn tracks_primary_serde_default() {
+    fn tracks_primary_required() {
         let old = r#"{"version":1,"tracks":[]}"#;
-        let parsed: TracksFile = serde_json::from_str(old).unwrap();
-        assert_eq!(parsed.primary, None);
-    }
-    #[test]
-    fn tracks_primary_falls_back_to_video_track() {
-        let mut tf = TracksFile::primary("v.mkv", "v.mkv");
-        let vid = tf.tracks[0].id;
-        let audio = Track::new("music", TrackKind::Audio, "a.m4a");
-        let aid = audio.id;
-        tf.tracks.insert(0, audio);
-        tf.primary = None;
-        assert_eq!(tf.primary_id(), Some(vid));
-        tf.tracks.retain(|t| t.id != vid);
-        assert_eq!(tf.primary_id(), Some(aid));
+        assert!(serde_json::from_str::<TracksFile>(old).is_err());
     }
     #[test]
     fn track_crop_serde_defaults() {
@@ -491,7 +478,7 @@ mod tests {
         };
         assert!(empty_source.validate().is_err());
         let file: TracksFile = serde_json::from_str(
-            r#"{"version":1,"tracks":[{"id":"11111111-1111-1111-1111-111111111111","name":"v","kind":"video","file":"v.mp4","muted":false,"crop":null}]}"#,
+            r#"{"version":1,"primary":"11111111-1111-1111-1111-111111111111","tracks":[{"id":"11111111-1111-1111-1111-111111111111","name":"v","kind":"video","file":"v.mp4","muted":false,"crop":null}]}"#,
         )
         .unwrap();
         let mut with_audio = file.clone();

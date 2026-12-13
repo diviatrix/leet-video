@@ -637,11 +637,10 @@ the project folder next to the video, fully rewritten on every generation.
 
 Ordered track list of the project (behavior.md → Tracks). Track order is the
 layer order: the top track is the top layer, the bottom track is the bottom
-layer, and any track can be moved freely. `primary` (optional, added as a
-compatible field) is the id of the project video track: markers, heatmaps and
+layer, and any track can be moved freely. `primary` (required) is the id of
+the project video track: markers, heatmaps and
 the transcript belong to it, it cannot be deleted or muted, and its video is
-the base of the render; when the field is missing it is backfilled on open
-from the first video track. Further tracks are extra audio and video layers.
+the base of the render. Further tracks are extra audio and video layers.
 Created on first open with just the primary track.
 
 ```json
@@ -686,6 +685,7 @@ Created on first open with just the primary track.
 | Field | Type | Description |
 | --- | --- | --- |
 | `version` | int | current: **1** |
+| `primary` | uuid | required; the id of the project video track |
 | `tracks[]` | array | ordered tracks; the order is the layer order (top = front); the primary video track is identified by `primary` |
 | `tracks[].id` | uuid | stable id (assigned by the backend) |
 | `tracks[].name` | string | display name on the timeline lane and in the panel |

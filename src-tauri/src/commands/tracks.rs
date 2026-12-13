@@ -91,10 +91,7 @@ fn track_status_from(
 #[tauri::command]
 pub fn save_tracks_file(project_dir: String, tracks: st_core::TracksFile) -> Result<(), AppError> {
     let dir = PathBuf::from(&project_dir);
-    let primary_id = st_core::load_tracks(&dir)
-        .ok()
-        .flatten()
-        .and_then(|t| t.primary_id());
+    let primary_id = st_core::load_tracks(&dir).ok().flatten().map(|t| t.primary);
     tracks.validate(primary_id)?;
     st_core::save_tracks(&dir, &tracks).map_err(err)
 }
@@ -126,7 +123,7 @@ pub fn delete_track(
         .map_err(err)?
         .ok_or_else(|| "no tracks".to_string())?;
     let id = Uuid::parse_str(&track_id).map_err(err)?;
-    if tracks.primary_id() == Some(id) {
+    if tracks.primary == id {
         return Err("the primary track cannot be deleted".into());
     }
     let before = tracks.tracks.len();

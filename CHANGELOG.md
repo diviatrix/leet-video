@@ -46,8 +46,8 @@ release message (`scripts/release-notes.sh`).
 - Panels: track management lives on the timeline only (sidebar keeps
   properties), the OBS connection section has a clear title (#93)
 - Fix: moving an audio track above the video no longer hides the video - the
-  primary track is resolved by id (backfilled from the first video track for
-  old projects), never by list position (#93)
+  primary track is identified by the required `primary` id, never by list
+  position (#93)
 - Timeline: heat graphs fill the lane from its bottom edge; highlights, clips
   and subtitles render as thin bars over the heatmap instead of separate
   strips (#93)

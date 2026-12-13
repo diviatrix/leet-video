@@ -166,8 +166,7 @@ pub const TRACKS_VERSION: u32 = 1;
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct TracksFile {
     pub version: u32,
-    #[serde(default)]
-    pub primary: Option<Uuid>,
+    pub primary: Uuid,
     pub tracks: Vec<Track>,
 }
 
@@ -176,18 +175,9 @@ impl TracksFile {
         let track = Track::new(name, TrackKind::Video, video_file);
         Self {
             version: TRACKS_VERSION,
-            primary: Some(track.id),
+            primary: track.id,
             tracks: vec![track],
         }
-    }
-    pub fn primary_id(&self) -> Option<Uuid> {
-        self.primary.or_else(|| {
-            self.tracks
-                .iter()
-                .find(|t| t.kind == TrackKind::Video)
-                .or_else(|| self.tracks.first())
-                .map(|t| t.id)
-        })
     }
     pub fn validate(&self, primary_id: Option<Uuid>) -> Result<(), String> {
         if self.tracks.is_empty() {

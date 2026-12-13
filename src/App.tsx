@@ -137,8 +137,7 @@ export default function App() {
     }
     return out;
   }, [project, currentTime]);
-  const primaryTrackId =
-    project?.tracks.primary ?? project?.tracks.tracks.find((tr) => tr.kind === "video")?.id ?? null;
+  const primaryTrackId = project?.tracks.primary ?? null;
   const clipAtPlayhead = (project?.clips?.clips ?? []).some(
     (c) => currentTime > c.in && currentTime < c.out,
   );

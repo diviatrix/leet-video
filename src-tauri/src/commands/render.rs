@@ -84,7 +84,7 @@ fn track_layers(
     let Some(tracks) = st_core::load_tracks(project_dir).ok().flatten() else {
         return (Vec::new(), Vec::new(), Vec::new());
     };
-    let primary_id = tracks.primary_id();
+    let primary_id = tracks.primary;
     let mut audio = Vec::new();
     let mut video = Vec::new();
     let mut items = Vec::new();
@@ -98,7 +98,7 @@ fn track_layers(
                 .into_owned();
             items.push(item);
         }
-        if Some(track.id) == primary_id || track.file.trim().is_empty() {
+        if track.id == primary_id || track.file.trim().is_empty() {
             continue;
         }
         let media = track_media(project_dir, &track.file);

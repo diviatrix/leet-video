@@ -278,7 +278,7 @@ export interface Track {
 }
 export interface TracksFile {
   version: number;
-  primary: string | null;
+  primary: string;
   tracks: Track[];
 }
 export interface TrackSample {

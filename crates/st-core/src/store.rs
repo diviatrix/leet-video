@@ -140,12 +140,8 @@ pub fn save_tracks(dir: &Path, tracks: &TracksFile) -> Result<()> {
     save_json(&tracks_path(dir), tracks)
 }
 pub fn load_tracks_or_create(dir: &Path, video_file: &str) -> Result<TracksFile> {
-    if let Some(mut tracks) = load_tracks(dir)? {
+    if let Some(tracks) = load_tracks(dir)? {
         if !tracks.tracks.is_empty() {
-            if tracks.primary.is_none() {
-                tracks.primary = tracks.primary_id();
-                save_tracks(dir, &tracks)?;
-            }
             return Ok(tracks);
         }
     }
