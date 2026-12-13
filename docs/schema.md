@@ -322,6 +322,14 @@ Every entity knows its parent and stage: timeline entities reference
 imports, imports belong to the project. The pipeline is generic - video,
 tracking/analysis JSON, transcribe and AI highlights all enter the same way.
 
+The model is class/instance (OOP). The **library import is the class**: its
+working file holds the metadata, the data copy and the analysis results -
+dynamics analysis and transcribe are run here, on the data entity in the
+library, once per class. A **clip on the timeline is an instance** of that
+class: it holds everything needed for the timeline - visualization state,
+trims, crop and other timeline work. Class-level analysis is shared by all
+instances of the media.
+
 ### `project.json`
 
 ```json
@@ -371,18 +379,15 @@ edits such as the crop.
 
 The copy stage: the only modifiable source-derived state.
 
-| Import kind | Data file contents |
+| Import kind | Data file (the working file) contents |
 |---|---|
-| `video`, `audio`, `image` | source-level edits (the crop, below) |
+| `video`, `audio`, `image` | the media class: metadata, the class-level list of actions and changes, analysis results (dynamics/heat, loudness - run here, shared by all instances) |
 | `tracking` | a copy of the tracking/analysis JSON (section 2 format) |
 | `transcript` | a copy of the transcribe JSON (section 4 format) |
 | `highlights` | a copy of the AI highlights JSON (section 6 format) |
 
-Source-level edits (`video`/`image` imports):
-
-| Field | Type | Description |
-|---|---|---|
-| `crop` | object \| null | source region `{x, y, w, h}` placed at the clip `x`/`y` over the frame; `null` = full frame |
+Timeline work (trims, crop, placement, per-clip edits) does NOT live here - it
+belongs to the clip instances in `timeline.json` (section 7).
 
 ### Project folder layout
 
@@ -777,8 +782,8 @@ Track kinds:
 | `info` | nothing (no `clips`) | flags, heat, highlights and transcribe texts from the data files of the clip's import and its child imports, visualized through the clip time mapping; follows every move/trim of the bound clip; auto-managed, not deletable |
 
 Clip editing (behavior.md → Timeline): every clip is movable (body drag),
-trimmable (edge drag) and croppable (the crop lives in the import data
-file). Razor split at the playhead yields two clips with matching `in`. Time
+trimmable (edge drag) and croppable (the crop is a per-instance property of
+the clip). Razor split at the playhead yields two clips with matching `in`. Time
 mapping: `[start, end]` on the timeline plays `[in, out]` of the source with
 `out - in = end - start`.
 
@@ -807,6 +812,7 @@ mapping: `[start, end]` on the timeline plays `[in, out]` of the source with
 | `tracks[].clips[].size` | float | `text`: text height as a frame fraction |
 | `tracks[].clips[].color` | string | `text`: `#rrggbb` |
 | `tracks[].clips[].volume` | float | `video`/`audio`: 0..=2; `0` mutes the clip's own audio (after a video/audio split) |
+| `tracks[].clips[].crop` | object \| null | `video`/`image`: per-instance source region `{x, y, w, h}` placed at the clip `x`/`y` over the frame; `null` = full frame |
 | `tracks[].clips[].generated_from` | uuid \| null | provenance: the import the clip was generated from (subtitle clips from a `transcript` import); `null` for manual clips |
 
 ### Track analysis caches — `track-cache/`
