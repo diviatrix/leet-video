@@ -1,13 +1,17 @@
 mod chat;
 mod clips;
 mod config;
+mod data;
 mod highlights;
+mod project;
 mod timeline;
 mod tracks;
 pub use chat::*;
 pub use clips::*;
 pub use config::*;
+pub use data::*;
 pub use highlights::*;
+pub use project::*;
 pub use timeline::*;
 pub use tracks::*;
 
