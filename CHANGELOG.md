@@ -4,7 +4,7 @@ All notable changes per version. Every entry lists the tasks it includes. The
 Release workflow publishes the section of the released version as the GitHub
 release message (`scripts/release-notes.sh`).
 
-## 0.4.8 - 2026-12-12
+## 0.4.9 - 2026-12-12
 
 - UI design system: the whole interface is assembled from universal reusable
   primitives in `src/ui/kit.tsx` (rows, fields, panels, buttons, notices,
