@@ -1076,7 +1076,11 @@ export default function App() {
                     layerEls.current[tr.id] = el;
                     layerVars(el, tr);
                   }}
-                  onLoadedMetadata={(e) => layerVars(e.currentTarget, tr)}
+                  onLoadedMetadata={(e) => {
+                    const el = e.currentTarget;
+                    el.currentTime = Math.max(0.001, videoRef.current?.currentTime ?? 0);
+                    layerVars(el, tr);
+                  }}
                 />
               </div>
             ))}
