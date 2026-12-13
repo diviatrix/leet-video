@@ -635,14 +635,18 @@ the project folder next to the video, fully rewritten on every generation.
 
 ## 7. Tracks — `<stem>/tracks.json`
 
-Ordered track list of the project (behavior.md → Tracks). The first track is
-the locked primary track — the project video; markers, heatmaps and the
-transcript belong to it. Further tracks are extra audio and video layers.
+Ordered track list of the project (behavior.md → Tracks). Track order is the
+layer order: the top track is the top layer, the bottom track is the bottom
+layer, and any track can be moved freely. `primary` (optional, added as a
+compatible field) is the id of the project video track: markers, heatmaps and
+the transcript belong to it, it cannot be deleted or muted, and its video is
+the base of the render. Further tracks are extra audio and video layers.
 Created on first open with just the primary track.
 
 ```json
 {
   "version": 1,
+  "primary": "0b0f4a6e-8c4c-4f2a-9d5e-1f6a7b8c9d0e",
   "tracks": [
     {
       "id": "0b0f4a6e-8c4c-4f2a-9d5e-1f6a7b8c9d0e",

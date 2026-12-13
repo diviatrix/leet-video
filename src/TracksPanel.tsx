@@ -1,9 +1,9 @@
 import { reportError } from "./errors";
 import { useState } from "react";
-import { Button, CheckboxField, Field, IconButton, ItemRow, Label, Notice, Panel, PanelBody, PanelHead, Row, TextInput } from "./ui/kit";
+import { CheckboxField, Field, IconButton, ItemRow, Label, Notice, Panel, PanelBody, PanelHead, Row, TextInput } from "./ui/kit";
 import { api } from "./api";
 import type { TFn } from "./i18n";
-import type { Track, TrackItem, TrackKind, TrackStatus, TracksFile } from "./types";
+import type { Track, TrackItem, TrackStatus, TracksFile } from "./types";
 
 interface Props {
   t: TFn;
@@ -50,27 +50,6 @@ export default function TracksPanel({
       });
   };
 
-  const addTrack = (kind: TrackKind) => {
-    setError(null);
-    const label = kind === "audio" ? t("tracks.audio_track") : t("tracks.video_track");
-    const name = `${label} ${tracks.tracks.filter((x) => x.kind === kind).length + 1}`;
-    void api
-      .addTrack(projectDir, kind, "", name)
-      .then(onTracksChange)
-      .catch((e) => {
-        reportError(e);
-        setError(String(e));
-      });
-  };
-
-  const move = (index: number, delta: number) => {
-    const next = [...tracks.tracks];
-    const target = index + delta;
-    if (target < 1 || target >= next.length) return;
-    [next[index], next[target]] = [next[target], next[index]];
-    save({ ...tracks, tracks: next });
-  };
-
   const patch = (id: string, changes: Partial<Track>) => {
     save({
       ...tracks,
@@ -84,17 +63,6 @@ export default function TracksPanel({
     const crop = { x: 0, y: 0, w: 0, h: 0, ...(track.crop ?? {}) };
     crop[field] = value;
     patch(id, { crop });
-  };
-
-  const remove = (id: string) => {
-    setError(null);
-    api
-      .deleteTrack(projectDir, id)
-      .then((next) => onTracksChange(next))
-      .catch((e) => {
-        reportError(e);
-        setError(String(e));
-      });
   };
 
   const analyze = (id: string) => {
@@ -119,14 +87,6 @@ export default function TracksPanel({
     <Panel>
       <PanelHead>
         <h3>{t("tracks.title")}</h3>
-        <Row>
-          <Button onClick={() => addTrack("audio")}>
-            {t("tracks.add_audio")}
-          </Button>
-          <Button onClick={() => addTrack("video")}>
-            {t("tracks.add_video")}
-          </Button>
-        </Row>
       </PanelHead>
       <PanelBody>
         {error && <Notice>{error}</Notice>}
@@ -154,15 +114,6 @@ export default function TracksPanel({
                   />
                   <IconButton title={t("tracks.analyze")} onClick={() => analyze(track.id)}>
                     ▶
-                  </IconButton>
-                  <IconButton title={t("tracks.up")} onClick={() => move(i, -1)}>
-                    ↑
-                  </IconButton>
-                  <IconButton title={t("tracks.down")} onClick={() => move(i, 1)}>
-                    ↓
-                  </IconButton>
-                  <IconButton title={t("tracks.delete")} onClick={() => remove(track.id)}>
-                    ✕
                   </IconButton>
                   {track.kind === "video" && (
                     <div className="crop-row">

@@ -29,7 +29,6 @@ fn open_chat_window(app: &AppHandle, cfg: &st_core::ChatConfig) -> Result<(), Ap
     if let Some(win) = app.get_webview_window("chat") {
         apply(&win)?;
         let _ = win.show();
-        let _ = win.set_focus();
         return Ok(());
     }
     let win = tauri::webview::WebviewWindowBuilder::new(
@@ -48,7 +47,6 @@ fn open_chat_window(app: &AppHandle, cfg: &st_core::ChatConfig) -> Result<(), Ap
     .build()
     .map_err(err)?;
     let _ = win.show();
-    let _ = win.set_focus();
     apply(&win)
 }
 

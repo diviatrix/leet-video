@@ -166,29 +166,35 @@ pub const TRACKS_VERSION: u32 = 1;
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct TracksFile {
     pub version: u32,
+    #[serde(default)]
+    pub primary: Option<Uuid>,
     pub tracks: Vec<Track>,
 }
 
 impl TracksFile {
     pub fn primary(name: impl Into<String>, video_file: impl Into<String>) -> Self {
+        let track = Track::new(name, TrackKind::Video, video_file);
         Self {
             version: TRACKS_VERSION,
-            tracks: vec![Track::new(name, TrackKind::Video, video_file)],
+            primary: Some(track.id),
+            tracks: vec![track],
         }
+    }
+    pub fn primary_id(&self) -> Option<Uuid> {
+        self.primary.or_else(|| self.tracks.first().map(|t| t.id))
     }
     pub fn validate(&self, primary_id: Option<Uuid>) -> Result<(), String> {
         if self.tracks.is_empty() {
             return Err("tracks: the list is empty".into());
         }
-        if self.tracks[0].kind != TrackKind::Video {
-            return Err("tracks: the first track must be the primary video track".into());
-        }
-        if self.tracks[0].muted {
-            return Err("tracks: the primary track cannot be muted".into());
-        }
         if let Some(primary_id) = primary_id {
-            if self.tracks[0].id != primary_id {
-                return Err("tracks: the primary track cannot be replaced".into());
+            let primary = self
+                .tracks
+                .iter()
+                .find(|t| t.id == primary_id)
+                .ok_or_else(|| "tracks: the primary track is missing".to_string())?;
+            if primary.muted {
+                return Err("tracks: the primary track cannot be muted".into());
             }
         }
         let mut seen = std::collections::HashSet::new();

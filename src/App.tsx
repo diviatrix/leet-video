@@ -4,10 +4,12 @@ import { Button, EmptyState, IconButton, Select, TextInput } from "./ui/kit";
 import { api, convertFileSrc } from "./api";
 import { useTauriEvent } from "./useTauriEvent";
 import SidebarTabs from "./SidebarTabs";
+import WatermarkPanel from "./WatermarkPanel";
 import Menu from "./ui/Menu";
 import ErrorPopup from "./ErrorPopup";
 import OverlayPanel from "./OverlayPanel";
 import PreviewWatermark from "./PreviewWatermark";
+import { startBoxDrag } from "./previewDrag";
 import Timeline from "./Timeline";
 import TranscriptPanel from "./TranscriptPanel";
 import HighlightsPanel from "./HighlightsPanel";
@@ -39,6 +41,7 @@ import type {
   Timeline as TimelineFile,
   TrackerStatus,
   HighlightItem,
+  Track,
   TrackItem,
   TrackSample,
   TrackStatus,
@@ -124,16 +127,64 @@ export default function App() {
       .catch(reportError);
   }, []);
   const previewItems = useMemo(() => {
-    const out: TrackItem[] = [];
-    for (const track of project?.tracks.tracks ?? []) {
+    const out: { trackId: string; item: TrackItem }[] = [];
+    for (const track of [...(project?.tracks.tracks ?? [])].reverse()) {
       for (const item of track.items ?? []) {
         if (item.kind !== "audio" && currentTime >= item.start && currentTime < item.end) {
-          out.push(item);
+          out.push({ trackId: track.id, item });
         }
       }
     }
     return out;
   }, [project, currentTime]);
+  const primaryTrackId = project?.tracks.primary ?? project?.tracks.tracks[0]?.id ?? null;
+  const previewLayers = useMemo(() => {
+    const list = (project?.tracks.tracks ?? []).filter(
+      (tr) => tr.kind === "video" && !tr.muted && tr.file.trim() !== "" && tr.id !== primaryTrackId,
+    );
+    return [...list].reverse();
+  }, [project, primaryTrackId]);
+  const layerVars = (el: HTMLVideoElement | null, tr: Track) => {
+    const clip = el?.parentElement;
+    if (!el || !clip) return;
+    const main = videoRef.current;
+    const sw = main?.videoWidth || 1920;
+    const sh = main?.videoHeight || 1080;
+    const lw = el.videoWidth || sw;
+    const lh = el.videoHeight || sh;
+    const c = tr.crop;
+    if (c && c.w > 0 && c.h > 0) {
+      clip.style.setProperty("--ly-x", `${((c.x / sw) * 100).toFixed(3)}%`);
+      clip.style.setProperty("--ly-y", `${((c.y / sh) * 100).toFixed(3)}%`);
+      clip.style.setProperty("--ly-w", `${((c.w / sw) * 100).toFixed(3)}%`);
+      clip.style.setProperty("--ly-h", `${((c.h / sh) * 100).toFixed(3)}%`);
+      el.style.setProperty("--ly-ox", `${((-c.x / c.w) * 100).toFixed(3)}%`);
+      el.style.setProperty("--ly-oy", `${((-c.y / c.h) * 100).toFixed(3)}%`);
+      el.style.setProperty("--ly-iw", `${((lw / c.w) * 100).toFixed(3)}%`);
+      el.style.setProperty("--ly-ih", `${((lh / c.h) * 100).toFixed(3)}%`);
+    } else {
+      clip.style.setProperty("--ly-x", "0%");
+      clip.style.setProperty("--ly-y", "0%");
+      clip.style.setProperty("--ly-w", "100%");
+      clip.style.setProperty("--ly-h", "100%");
+      el.style.setProperty("--ly-ox", "0%");
+      el.style.setProperty("--ly-oy", "0%");
+      el.style.setProperty("--ly-iw", "100%");
+      el.style.setProperty("--ly-ih", "100%");
+    }
+  };
+  const layerEls = useRef<Record<string, HTMLVideoElement | null>>({});
+  useEffect(() => {
+    const main = videoRef.current;
+    if (!main) return;
+    for (const tr of previewLayers) {
+      const v = layerEls.current[tr.id];
+      if (!v) continue;
+      if (Math.abs(v.currentTime - main.currentTime) > 0.3) v.currentTime = main.currentTime;
+      if (!main.paused && !main.ended) void v.play().catch(reportError);
+      else v.pause();
+    }
+  }, [previewLayers, currentTime]);
   const [inPoint, setInPoint] = useState<number | null>(null);
   const [outPoint, setOutPoint] = useState<number | null>(null);
   const [currentFlag, setCurrentFlag] = useState<string>("");
@@ -749,7 +800,6 @@ export default function App() {
         reportError(e);
       });
   }, [t]);
-  const primaryTrackId = project?.tracks.tracks[0]?.id ?? null;
   const videoAudioStatus = primaryTrackId ? (trackStatuses[primaryTrackId] ?? null) : null;
   const analyzeVideoAudio = useCallback(() => {
     const p = projectRef.current;
@@ -963,8 +1013,15 @@ export default function App() {
               setDuration(e.currentTarget.duration || 600);
               logMedia("loadedmetadata");
             }}
-            onPlay={() => setVideoPlaying(true)}
-            onPause={() => setVideoPlaying(false)}
+            onPlay={() => {
+              setVideoPlaying(true);
+              for (const v of Object.values(layerEls.current))
+                if (v) void v.play().catch(reportError);
+            }}
+            onPause={() => {
+              setVideoPlaying(false);
+              for (const v of Object.values(layerEls.current)) if (v) v.pause();
+            }}
             onCanPlay={() => logMedia("canplay")}
             onPlaying={() => logMedia("playing-event")}
             onStalled={() => logMedia("stalled")}
@@ -1006,27 +1063,70 @@ export default function App() {
                 }}
               />
             ) : null}
-            {previewItems.map((item) =>
-              item.kind === "text" ? (
-                <div
-                  key={item.id}
-                  className="preview-item preview-text"
-                  ref={(el) => itemVars(el, item)}
-                >
-                  {item.text}
-                </div>
-              ) : (
-                <img
-                  key={item.id}
-                  className="preview-item"
-                  alt=""
-                  ref={(el) => itemVars(el, item)}
+            {previewLayers.map((tr) => (
+              <div key={tr.id} className="preview-layer-clip">
+                <video
+                  className="preview-layer"
+                  muted
+                  loop
                   src={
-                    project ? convertFileSrc(`${project.project_dir}/${item.source}`) : undefined
+                    project ? convertFileSrc(`${project.project_dir}/${tr.file}`) : undefined
                   }
+                  ref={(el) => {
+                    layerEls.current[tr.id] = el;
+                    layerVars(el, tr);
+                  }}
+                  onLoadedMetadata={(e) => layerVars(e.currentTarget, tr)}
                 />
-              ),
-            )}
+              </div>
+            ))}
+            {previewItems.map(({ item, trackId }) => (
+              <div
+                key={item.id}
+                className="preview-item-wrap"
+                ref={(el) => itemVars(el, item)}
+                onPointerDown={(e) => {
+                  setSelectedItem({ trackId, itemId: item.id });
+                  startBoxDrag(
+                    e,
+                    { x: item.x, y: item.y, w: item.w },
+                    "move",
+                    (b) => {
+                      if (e.currentTarget instanceof HTMLElement)
+                        itemVars(e.currentTarget, { ...item, x: b.x, y: b.y, w: b.w });
+                    },
+                    (b) => changeOverlayItem(trackId, { ...item, x: b.x, y: b.y, w: b.w }),
+                  );
+                }}
+              >
+                {item.kind === "text" ? (
+                  <div className="preview-item preview-text">{item.text}</div>
+                ) : (
+                  <img
+                    className="preview-item"
+                    alt=""
+                    src={
+                      project ? convertFileSrc(`${project.project_dir}/${item.source}`) : undefined
+                    }
+                  />
+                )}
+                <span
+                  className="preview-item-resize"
+                  onPointerDown={(e) => {
+                    startBoxDrag(
+                      e,
+                      { x: item.x, y: item.y, w: item.w },
+                      "resize",
+                      (b) => {
+                        const wrap = e.currentTarget.parentElement;
+                        if (wrap) itemVars(wrap, { ...item, w: b.w });
+                      },
+                      (b) => changeOverlayItem(trackId, { ...item, w: b.w }),
+                    );
+                  }}
+                />
+              </div>
+            ))}
           </div>
           </div>
           <ResizeGrip
@@ -1208,6 +1308,19 @@ export default function App() {
                       void assetAudioDuration(p.project_dir, item.name).then((dur) =>
                         addOverlayItem(trackId, "audio", `assets/${item.name}`, "", at, at + dur),
                       );
+                    } else if (item.kind === "video" && track?.kind === "video") {
+                      const next = {
+                        ...p.tracks,
+                        tracks: p.tracks.tracks.map((tr) =>
+                          tr.id === trackId ? { ...tr, file: `assets/${item.name}` } : tr,
+                        ),
+                      };
+                      void api
+                        .saveTracks(p.project_dir, next)
+                        .then(() =>
+                          setProject((cur) => (cur ? { ...cur, tracks: next } : cur)),
+                        )
+                        .catch(reportError);
                     }
                     return item.name;
                   });
@@ -1219,7 +1332,7 @@ export default function App() {
               const p = projectRef.current;
               if (!p) return;
               const list = [...p.tracks.tracks];
-              if (from <= 0 || to <= 0 || from >= list.length || to >= list.length) return;
+              if (from < 0 || to < 0 || from >= list.length || to >= list.length) return;
               const [moved] = list.splice(from, 1);
               list.splice(to, 0, moved);
               const next = { ...p.tracks, tracks: list };
@@ -1260,6 +1373,23 @@ export default function App() {
           />
           <SidebarTabs
             t={t}
+            watermark={
+              <WatermarkPanel
+                t={t}
+                value={config.export.watermark}
+                onChange={(patch) => {
+                  const next = {
+                    ...config,
+                    export: {
+                      ...config.export,
+                      watermark: { ...config.export.watermark, ...patch },
+                    },
+                  };
+                  setConfig(next);
+                  void api.saveConfig(next).catch(reportError);
+                }}
+              />
+            }
             overlays={
               <OverlayPanel
                 t={t}

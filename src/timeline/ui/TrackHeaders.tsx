@@ -42,12 +42,12 @@ export default function TrackHeaders({ t, tracks, onAddTrack, onDeleteTrack, onT
             {tr.name}
           </span>
           <span className="dim">{tr.kind === "audio" ? "♪" : "▣"}</span>
-          <IconButton title={t("tracks.move_up")} disabled={i <= 1} onClick={() => onTrackReorder(i, i - 1)}>
+          <IconButton title={t("tracks.move_up")} disabled={i === 0} onClick={() => onTrackReorder(i, i - 1)}>
             ↑
           </IconButton>
           <IconButton
             title={t("tracks.move_down")}
-            disabled={i === 0 || i >= tracks.length - 1}
+            disabled={i >= tracks.length - 1}
             onClick={() => onTrackReorder(i, i + 1)}
           >
             ↓

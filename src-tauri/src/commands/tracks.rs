@@ -24,10 +24,13 @@ pub struct TrackProgressDto {
 pub(crate) fn track_media(project_dir: &Path, file: &str) -> PathBuf {
     let p = PathBuf::from(file.trim());
     if p.is_absolute() {
-        p
-    } else {
-        project_dir.parent().map(|d| d.join(&p)).unwrap_or(p)
+        return p;
     }
+    let local = project_dir.join(&p);
+    if local.exists() {
+        return local;
+    }
+    project_dir.parent().map(|d| d.join(&p)).unwrap_or(p)
 }
 
 fn track_status_from(
@@ -91,7 +94,7 @@ pub fn save_tracks_file(project_dir: String, tracks: st_core::TracksFile) -> Res
     let primary_id = st_core::load_tracks(&dir)
         .ok()
         .flatten()
-        .and_then(|t| t.tracks.first().map(|t| t.id));
+        .and_then(|t| t.primary_id());
     tracks.validate(primary_id)?;
     st_core::save_tracks(&dir, &tracks).map_err(err)
 }
@@ -123,7 +126,7 @@ pub fn delete_track(
         .map_err(err)?
         .ok_or_else(|| "no tracks".to_string())?;
     let id = Uuid::parse_str(&track_id).map_err(err)?;
-    if tracks.tracks.first().map(|t| t.id) == Some(id) {
+    if tracks.primary_id() == Some(id) {
         return Err("the primary track cannot be deleted".into());
     }
     let before = tracks.tracks.len();

@@ -1247,17 +1247,54 @@ button.rec {
   container-type: size;
 }
 
-.preview-item {
+.preview-item-wrap {
   position: absolute;
   left: var(--it-x);
   top: var(--it-y);
   width: var(--it-w);
   max-width: 100%;
   opacity: var(--it-op);
+  cursor: move;
+  touch-action: none;
+}
+
+.preview-item {
+  display: block;
+  width: 100%;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+
+.preview-item-resize {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: var(--sp-3);
+  height: var(--sp-3);
+  cursor: nwse-resize;
+  background: rgb(255 255 255 / 0.25);
+  border-radius: var(--r-2);
+}
+
+.preview-layer-clip {
+  position: absolute;
+  left: var(--ly-x);
+  top: var(--ly-y);
+  width: var(--ly-w);
+  height: var(--ly-h);
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.preview-layer {
+  position: absolute;
+  left: var(--ly-ox);
+  top: var(--ly-oy);
+  width: var(--ly-iw);
+  height: var(--ly-ih);
 }
 
 .preview-text {
-  width: auto;
   color: var(--it-color);
   font-size: var(--it-size);
   font-weight: 700;
@@ -1304,6 +1341,10 @@ body.chat-body {
   background: transparent;
   margin: 0;
   overflow: hidden;
+}
+
+.chat-page body {
+  background: transparent;
 }
 
 .chat-window {

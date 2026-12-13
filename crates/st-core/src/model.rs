@@ -368,27 +368,30 @@ mod tests {
     }
 
     #[test]
-    fn tracks_validate_locks_primary() {
+    fn tracks_validate_primary_anywhere() {
         let mut tf = TracksFile::primary("v.mkv", "v.mkv");
         let pid = tf.tracks[0].id;
+        assert_eq!(tf.primary_id(), Some(pid));
         assert!(tf.validate(Some(pid)).is_ok());
         tf.tracks[0].muted = true;
         assert!(tf.validate(Some(pid)).is_err());
         tf.tracks[0].muted = false;
         tf.tracks
-            .push(Track::new("music", TrackKind::Audio, "m.mp3"));
+            .push(Track::new("cam", TrackKind::Video, "cam.mp4"));
+        tf.tracks.swap(0, 1);
         assert!(tf.validate(Some(pid)).is_ok());
         let dup = tf.tracks[1].clone();
         tf.tracks.push(dup);
         assert!(tf.validate(Some(pid)).is_err());
         tf.tracks.remove(2);
-        tf.tracks.remove(0);
+        tf.tracks.retain(|t| t.id != pid);
         assert!(tf.validate(Some(pid)).is_err());
-        let replaced = TracksFile::primary("v.mkv", "v.mkv");
-        assert!(replaced.validate(Some(Uuid::new_v4())).is_err());
-        let mut not_video = TracksFile::primary("v.mkv", "v.mkv");
-        not_video.tracks[0].kind = TrackKind::Audio;
-        assert!(not_video.validate(None).is_err());
+    }
+    #[test]
+    fn tracks_primary_serde_default() {
+        let old = r#"{"version":1,"tracks":[]}"#;
+        let parsed: TracksFile = serde_json::from_str(old).unwrap();
+        assert_eq!(parsed.primary, None);
     }
     #[test]
     fn track_crop_serde_defaults() {

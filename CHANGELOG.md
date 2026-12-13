@@ -35,6 +35,16 @@ release message (`scripts/release-notes.sh`).
   tracks, items, markers, clips, dynamics, highlights, transcription, render,
   config, status - plus `window_snapshot` and `timeline_snapshot` PNG tools for
   visual verification; see `docs/mcp.md` (#88)
+- Layers: track order is the layer order (top track = top layer) with free
+  reorder of every track including the primary; video layers render in the
+  preview and export in that order, a video file dropped on a video track
+  becomes its layer (#93)
+- Chat overlay: a real overlay - chat window allowed in capabilities (no more
+  ACL errors), transparent page, no focus stealing (#93)
+- Watermark: its own sidebar tab with enable/image/opacity/position/scale;
+  preview items are draggable and resizable (#93)
+- Panels: track management lives on the timeline only (sidebar keeps
+  properties), the OBS connection section has a clear title (#93)
 
 ## 0.4.7 - 2026-12-11
 

@@ -1,5 +1,6 @@
 import { useRef } from "react";
 import { convertFileSrc } from "./api";
+import { startBoxDrag } from "./previewDrag";
 import type { WatermarkConfig } from "./types";
 
 interface Props {
@@ -17,49 +18,18 @@ const vars = (el: HTMLElement | null, wm: WatermarkConfig) => {
 
 export default function PreviewWatermark({ wm, onChange }: Props) {
   const rootRef = useRef<HTMLDivElement>(null);
-  const drag = useRef<{ mode: "move" | "resize"; px: number; py: number; x: number; y: number; scale: number } | null>(null);
-
-  const onPointerDown = (e: React.PointerEvent, mode: "move" | "resize") => {
-    e.preventDefault();
-    e.stopPropagation();
-    (e.target as HTMLElement).setPointerCapture(e.pointerId);
-    drag.current = { mode, px: e.clientX, py: e.clientY, x: wm.x, y: wm.y, scale: wm.scale };
-  };
-  const onPointerMove = (e: React.PointerEvent) => {
-    const d = drag.current;
+  const drag = (e: React.PointerEvent, mode: "move" | "resize") => {
     const el = rootRef.current;
-    if (!d || !el) return;
-    const rect = el.parentElement?.getBoundingClientRect();
-    if (!rect || rect.width <= 0 || rect.height <= 0) return;
-    const dx = (e.clientX - d.px) / rect.width;
-    const dy = (e.clientY - d.py) / rect.height;
-    if (d.mode === "move") {
-      const next = { ...wm, x: Math.min(Math.max(0, d.x + dx), 1), y: Math.min(Math.max(0, d.y + dy), 1) };
-      vars(el, next);
-    } else {
-      const next = { ...wm, scale: Math.min(Math.max(0.02, d.scale + dx), 1) };
-      vars(el, next);
-    }
+    startBoxDrag(
+      e,
+      { x: wm.x, y: wm.y, w: wm.scale },
+      mode,
+      (b) => {
+        if (el) vars(el, { ...wm, x: b.x, y: b.y, scale: b.w });
+      },
+      (b) => onChange({ x: b.x, y: b.y, scale: b.w }),
+    );
   };
-  const onPointerUp = (e: React.PointerEvent) => {
-    const d = drag.current;
-    const el = rootRef.current;
-    drag.current = null;
-    if (!d || !el) return;
-    const rect = el.parentElement?.getBoundingClientRect();
-    if (!rect || rect.width <= 0 || rect.height <= 0) return;
-    const dx = (e.clientX - d.px) / rect.width;
-    const dy = (e.clientY - d.py) / rect.height;
-    if (d.mode === "move") {
-      onChange({
-        x: Math.min(Math.max(0, d.x + dx), 1),
-        y: Math.min(Math.max(0, d.y + dy), 1),
-      });
-    } else {
-      onChange({ scale: Math.min(Math.max(0.02, d.scale + dx), 1) });
-    }
-  };
-
   return (
     <div
       className="preview-watermark"
@@ -71,16 +41,12 @@ export default function PreviewWatermark({ wm, onChange }: Props) {
       <img
         alt=""
         src={convertFileSrc(wm.image)}
-        onPointerDown={(e) => onPointerDown(e, "move")}
-        onPointerMove={onPointerMove}
-        onPointerUp={onPointerUp}
+        onPointerDown={(e) => drag(e, "move")}
         draggable={false}
       />
       <span
         className="preview-watermark-grip"
-        onPointerDown={(e) => onPointerDown(e, "resize")}
-        onPointerMove={onPointerMove}
-        onPointerUp={onPointerUp}
+        onPointerDown={(e) => drag(e, "resize")}
       />
     </div>
   );

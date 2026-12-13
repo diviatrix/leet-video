@@ -158,8 +158,10 @@ no try/catch and silent error handling.
 ### Timeline tracks
 
 Track lanes have headers on the left of the timeline: name, kind, delete,
-move up/down and drag-and-drop reorder (the primary video track always stays
-first). The header column top row has "add audio track" and "add video track"
+move up/down and drag-and-drop reorder. Track order is the layer order: the
+top track is the top layer, the bottom track is the bottom layer, and any
+track (including the primary video track) can be moved freely. The header
+column top row has "add audio track" and "add video track"
 buttons. New tracks are added empty — no file dialog; media is placed by
 dragging files or
 library assets onto the lane (an image or sound becomes an item at the drop
@@ -379,8 +381,9 @@ draws every item as a span on its track lane; clicking a span selects it
 and the Tracks panel opens the in-place editor: text content and style
 (text size and color for text overlays) plus start/end, position (x/y/width
 as frame fractions) and opacity. The editor preview draws the active items
-over the video at their geometry. Export composites items per track order
-(images via `overlay` with a time window, text via `drawtext`) above the
+over the video at their geometry. Export composites items and video layers
+bottom-up: the top track is the top layer, the bottom track is the bottom
+layer (images via `overlay` with a time window, text via `drawtext`) above the
 base video and under burned subtitles; overlays require a re-encode (fast
 copy is rejected). Text rendering uses the default system font.
 
@@ -398,11 +401,16 @@ events) and, like overlays, force a re-encode.
 
 ### Tracks
 
-The **Tracks** tab (right sidebar) manages the timeline layers (schema.md →
-section 7). The primary track — the opened video — is locked: markers,
-heatmaps and the transcript belong to it. Extra tracks are added from audio
+The **Tracks** tab (right sidebar) shows track properties (schema.md →
+section 7). The primary track — the opened video — is identified by the
+persisted `primary` id and cannot be deleted or muted; markers, heatmaps
+and the transcript belong to it, and its video is the base of the render.
+Track management (add, delete, reorder) lives on the timeline headers.
+Extra tracks are added from audio
 or video files (full-length layers starting at the timeline start); every
-one can be renamed, muted, reordered and deleted. Every added track is
+one can be renamed, muted, reordered and deleted. A video file dropped on
+a video track becomes that track's layer and renders in the preview and the
+export at the track's crop rect (or full frame). Every added track is
 analyzed on its own — video tracks get video dynamics, audio tracks get a
 loudness curve — and drawn as its own analysis lane under the primary lane
 (see Timeline). Analysis runs automatically when a track is added and on
@@ -445,8 +453,8 @@ with overlays and texts.
   are only shown/hidden (data is not changed, hidden markers cannot be
   dragged); hidden Highlights and Clips spans are not draggable either.
   Highlights and Clips render as rounded segments on their own strips at the
-  bottom of the primary track lane (subtitles get a third strip above them);
-  all three strips stay on the primary track when more tracks are added. Track
+  bottom of the top lane (subtitles get a third strip above them); all three
+  strips stay on the top lane when more tracks are added. Track
   lanes fill the canvas below the ruler with alternating row backgrounds; a
   zoom slider and "fit" control sit under the scrollbar.
   APM, Mic and Dyn are heatmap sources drawn mixed in one lane pinned to the

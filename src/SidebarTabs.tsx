@@ -10,7 +10,8 @@ type TabId =
   | "transcript"
   | "highlights"
   | "export"
-  | "overlays";
+  | "overlays"
+  | "watermark";
 
 interface Props {
   t: TFn;
@@ -22,6 +23,7 @@ interface Props {
   highlights: ReactNode;
   exporter: ReactNode;
   overlays: ReactNode;
+  watermark: ReactNode;
 }
 
 const TABS: TabId[] = [
@@ -33,6 +35,7 @@ const TABS: TabId[] = [
   "highlights",
   "export",
   "overlays",
+  "watermark",
 ];
 
 export default function SidebarTabs({
@@ -45,6 +48,7 @@ export default function SidebarTabs({
   highlights,
   exporter,
   overlays,
+  watermark,
 }: Props) {
   const [tab, setTab] = useState<TabId>("markers");
 
@@ -65,6 +69,7 @@ export default function SidebarTabs({
         {tab === "highlights" && highlights}
         {tab === "export" && exporter}
         {tab === "overlays" && overlays}
+        {tab === "watermark" && watermark}
       </div>
     </div>
   );

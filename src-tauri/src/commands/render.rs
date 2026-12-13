@@ -84,20 +84,21 @@ fn track_layers(
     let Some(tracks) = st_core::load_tracks(project_dir).ok().flatten() else {
         return (Vec::new(), Vec::new(), Vec::new());
     };
+    let primary_id = tracks.primary_id();
     let mut audio = Vec::new();
     let mut video = Vec::new();
     let mut items = Vec::new();
-    for (i, track) in tracks.tracks.into_iter().enumerate() {
+    for track in tracks.tracks.into_iter().rev() {
         if track.muted {
             continue;
         }
-        for mut item in track.items {
+        for mut item in track.items.into_iter().rev() {
             item.source = track_media(project_dir, &item.source)
                 .to_string_lossy()
                 .into_owned();
             items.push(item);
         }
-        if i == 0 || track.file.trim().is_empty() {
+        if Some(track.id) == primary_id || track.file.trim().is_empty() {
             continue;
         }
         let media = track_media(project_dir, &track.file);
@@ -307,5 +308,49 @@ impl From<WatermarkArg> for st_export::WatermarkJob {
             w: a.w,
             opacity: a.opacity,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn track_layers_top_track_is_front() {
+        let root = std::env::temp_dir().join(format!("lv-render-test-{}", std::process::id()));
+        let project = root.join("v");
+        let media = root.join("assets");
+        std::fs::create_dir_all(&project).unwrap();
+        std::fs::create_dir_all(&media).unwrap();
+        std::fs::write(media.join("a.mp4"), b"x").unwrap();
+        std::fs::write(media.join("b.mp4"), b"x").unwrap();
+        let mut tf = st_core::TracksFile::primary("v", "v.mp4");
+        let mut top = st_core::Track::new("top", st_core::TrackKind::Video, "assets/b.mp4");
+        top.items.push(st_core::TrackItem::new(
+            st_core::ItemKind::Text,
+            "",
+            "top-item",
+            0.0,
+            1.0,
+        ));
+        tf.tracks.push(top);
+        let mut bottom = st_core::Track::new("bottom", st_core::TrackKind::Video, "assets/a.mp4");
+        bottom.items.push(st_core::TrackItem::new(
+            st_core::ItemKind::Text,
+            "",
+            "bottom-item",
+            0.0,
+            1.0,
+        ));
+        tf.tracks.push(bottom);
+        st_core::save_tracks(&project, &tf).unwrap();
+        let (_audio, video, items) = track_layers(&project);
+        assert_eq!(video.len(), 2);
+        assert!(video[0].path.ends_with("a.mp4"));
+        assert!(video[1].path.ends_with("b.mp4"));
+        assert_eq!(items.len(), 2);
+        assert_eq!(items[0].text, "bottom-item");
+        assert_eq!(items[1].text, "top-item");
+        std::fs::remove_dir_all(&root).ok();
     }
 }
