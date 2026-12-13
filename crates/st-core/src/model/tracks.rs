@@ -181,7 +181,13 @@ impl TracksFile {
         }
     }
     pub fn primary_id(&self) -> Option<Uuid> {
-        self.primary.or_else(|| self.tracks.first().map(|t| t.id))
+        self.primary.or_else(|| {
+            self.tracks
+                .iter()
+                .find(|t| t.kind == TrackKind::Video)
+                .or_else(|| self.tracks.first())
+                .map(|t| t.id)
+        })
     }
     pub fn validate(&self, primary_id: Option<Uuid>) -> Result<(), String> {
         if self.tracks.is_empty() {

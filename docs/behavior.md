@@ -452,9 +452,9 @@ with overlays and texts.
   "Highlights", "Transcript" and "Clips" (remembered between launches). Flags
   are only shown/hidden (data is not changed, hidden markers cannot be
   dragged); hidden Highlights and Clips spans are not draggable either.
-  Highlights and Clips render as rounded segments on their own strips at the
-  bottom of the top lane (subtitles get a third strip above them); all three
-  strips stay on the top lane when more tracks are added. Track
+  Highlights and Clips render as thin rounded bars at the bottom of the lane,
+  over the heatmap of the same lane (subtitles get a third bar above them);
+  the bars stay at the bottom of the top lane when more tracks are added. Track
   lanes fill the canvas below the ruler with alternating row backgrounds; a
   zoom slider and "fit" control sit under the scrollbar.
   APM, Mic and Dyn are heatmap sources drawn mixed in one lane pinned to the

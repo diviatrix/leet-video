@@ -114,6 +114,7 @@ export default function Timeline(props: Props) {
     return {
       viewStart: p.viewStart,
       pxPerSec: p.pxPerSec,
+      u: rootUnit(),
       duration: p.duration,
       markers: p.markers,
       clips: p.clips,

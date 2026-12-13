@@ -45,6 +45,15 @@ release message (`scripts/release-notes.sh`).
   preview items are draggable and resizable (#93)
 - Panels: track management lives on the timeline only (sidebar keeps
   properties), the OBS connection section has a clear title (#93)
+- Fix: moving an audio track above the video no longer hides the video - the
+  primary track is resolved by id (backfilled from the first video track for
+  old projects), never by list position (#93)
+- Timeline: heat graphs fill the lane from its bottom edge; highlights, clips
+  and subtitles render as thin bars over the heatmap instead of separate
+  strips (#93)
+- Trim tools in the timeline toolbar: clip start/end to the playhead (#93)
+- Fix: watermark and preview item drag follow the mouse 1:1 (normalization by
+  the actual stage size) (#93)
 
 ## 0.4.7 - 2026-12-11
 

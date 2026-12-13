@@ -1,6 +1,7 @@
 import type { Clip, FlagDef, Marker, Track, TranscriptSegment } from "../../types";
 import { fmtShort } from "../../time";
 import {
+  bandRowTop,
   DYN_FLOOR,
   hexToRgb,
   laneBottom,
@@ -95,12 +96,8 @@ export const drawLanes = (ctx: CanvasRenderingContext2D, lay: TimelineLayout, s:
     ctx.lineTo(w, top + u);
     ctx.stroke();
     if (i === 0 && tracks.length > 1) {
-      for (const y of [lay.subTop, lay.hlTop, lay.clipTop]) {
-        ctx.beginPath();
-        ctx.moveTo(0, y);
-        ctx.lineTo(w, y);
-        ctx.stroke();
-      }
+      ctx.strokeStyle = T.grid;
+      ctx.lineWidth = u;
     }
   }
   const tail = lay.rulerH + lay.lanes * lay.laneH;
@@ -141,7 +138,7 @@ export const drawSelection = (ctx: CanvasRenderingContext2D, lay: TimelineLayout
 
 export const drawHeat = (ctx: CanvasRenderingContext2D, lay: TimelineLayout, s: Scene) => {
   const { w, u, viewStart, pxPerSec, heatStyle, heatOpacity, colors, heat, laneHeat } = s;
-  const base = lay.subTop;
+  const base = laneBottom(lay, 0);
   const height = Math.max(4 * u, base - lay.rulerH);
   const colPx = 4 * u;
   const barW = colPx;
@@ -192,7 +189,7 @@ export const drawHeat = (ctx: CanvasRenderingContext2D, lay: TimelineLayout, s: 
       const barH = Math.min(1, v / (lane.peak || 1)) * span;
       if (barH > 0.5) {
         ctx.fillStyle = `rgba(${rgb}, 0.4)`;
-        ctx.fillRect(x, laneBase - barH - 2 * u, barW - u, barH);
+        ctx.fillRect(x, laneBase - barH, barW - u, barH);
       }
     }
   });
@@ -204,7 +201,7 @@ export const drawItems = (ctx: CanvasRenderingContext2D, lay: TimelineLayout, s:
   const { w, u, viewStart, pxPerSec, tracks, selectedItemId } = s;
   tracks.forEach((track, lane) => {
     const top = laneTop(lay, lane);
-    const bottom = lane === 0 ? lay.subTop : laneBottom(lay, lane);
+    const bottom = laneBottom(lay, lane);
     const pad = Math.max(2 * u, Math.min(5 * u, (bottom - top) * 0.16));
     for (const item of track.items ?? []) {
       const x1 = timeToX(item.start, viewStart, pxPerSec);
@@ -232,26 +229,21 @@ export const drawItems = (ctx: CanvasRenderingContext2D, lay: TimelineLayout, s:
 export const drawBands = (ctx: CanvasRenderingContext2D, lay: TimelineLayout, s: Scene) => {
   const { w, u, viewStart, pxPerSec, highlights, transcript, clips, drag } = s;
   const xOf = (t: number) => timeToX(t, viewStart, pxPerSec);
-  const pill = (x1: number, x2: number, top: number, fill: string, border: string, label?: string) => {
+  const bar = (x1: number, x2: number, row: number, fill: string, border: string) => {
     const bw = Math.max(3 * u, x2 - x1);
     ctx.fillStyle = fill;
-    roundRect(ctx, x1, top + 2 * u, bw, lay.clipBand - 4 * u, 4 * u);
+    roundRect(ctx, x1, bandRowTop(lay, u, row), bw, 3 * u, 1.5 * u);
     ctx.fill();
     ctx.strokeStyle = border;
     ctx.lineWidth = u;
     ctx.stroke();
-    if (label && bw > 46 * u) {
-      ctx.fillStyle = T.text;
-      ctx.font = `${(10 * u).toFixed(2)}px sans-serif`;
-      ctx.fillText(label, x1 + 5 * u, top + lay.clipBand / 2 + 3 * u, bw - 10 * u);
-    }
   };
   if (s.showTranscript) {
     for (const seg of transcript) {
       const x1 = xOf(seg.start);
       const x2 = xOf(seg.end);
       if (x2 < 0 || x1 > w) continue;
-      pill(x1, x2, lay.subTop, T.subFill, T.subBorder, seg.text);
+      bar(x1, x2, 2, T.subFill, T.subBorder);
     }
   }
   if (s.showHighlights) {
@@ -260,7 +252,7 @@ export const drawBands = (ctx: CanvasRenderingContext2D, lay: TimelineLayout, s:
       const x1 = xOf(hl.start + dragShift(drag, "hl", i));
       const x2 = xOf(hl.end + dragShift(drag, "hl", i));
       if (x2 < 0 || x1 > w) continue;
-      pill(x1, x2, lay.hlTop, T.hlFill, T.hlBorder);
+      bar(x1, x2, 0, T.hlFill, T.hlBorder);
     }
   }
   if (s.showClips) {
@@ -269,7 +261,7 @@ export const drawBands = (ctx: CanvasRenderingContext2D, lay: TimelineLayout, s:
       const x1 = xOf(clip.in + shift);
       const x2 = xOf(clip.out + shift);
       if (x2 < 0 || x1 > w) continue;
-      pill(x1, x2, lay.clipTop, clip.enabled ? T.clipFill : T.clipOffFill, clip.enabled ? T.clipBorder : T.clipOffBorder, clip.name);
+      bar(x1, x2, 1, clip.enabled ? T.clipFill : T.clipOffFill, clip.enabled ? T.clipBorder : T.clipOffBorder);
     }
   }
 };

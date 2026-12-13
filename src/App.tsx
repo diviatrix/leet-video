@@ -27,7 +27,7 @@ import RecordPrompt from "./RecordPrompt";
 import VideoDynamic from "./VideoDynamic";
 import TracksPanel from "./TracksPanel";
 import { makeT } from "./i18n";
-import { IconIn, IconOut, IconScissors } from "./icons";
+import { IconIn, IconOut, IconScissors, IconTrimEnd, IconTrimStart } from "./icons";
 import type {
   Clip,
   ClipsFile,
@@ -137,7 +137,11 @@ export default function App() {
     }
     return out;
   }, [project, currentTime]);
-  const primaryTrackId = project?.tracks.primary ?? project?.tracks.tracks[0]?.id ?? null;
+  const primaryTrackId =
+    project?.tracks.primary ?? project?.tracks.tracks.find((tr) => tr.kind === "video")?.id ?? null;
+  const clipAtPlayhead = (project?.clips?.clips ?? []).some(
+    (c) => currentTime > c.in && currentTime < c.out,
+  );
   const previewLayers = useMemo(() => {
     const list = (project?.tracks.tracks ?? []).filter(
       (tr) => tr.kind === "video" && !tr.muted && tr.file.trim() !== "" && tr.id !== primaryTrackId,
@@ -688,6 +692,25 @@ export default function App() {
     setInPoint(null);
     setOutPoint(null);
   }, [currentTime, duration, inPoint, outPoint, persistClips, t]);
+  const trimClip = useCallback(
+    (which: "in" | "out") => {
+      const clips = projectRef.current?.clips?.clips ?? [];
+      const clip = clips.find((c) => currentTime > c.in && currentTime < c.out);
+      if (!clip) {
+        setNotice(t("notice.clip_at_playhead_required"));
+        return;
+      }
+      persistClips(
+        clips.map((c) => {
+          if (c.id !== clip.id) return c;
+          return which === "in"
+            ? { ...c, in: Math.min(currentTime, c.out - 1) }
+            : { ...c, out: Math.max(currentTime, c.in + 1) };
+        }),
+      );
+    },
+    [currentTime, persistClips, t],
+  );
   const watermarkJob = useCallback((): WatermarkJob | null => {
     const wm = config?.export.watermark;
     const v = videoRef.current;
@@ -1165,6 +1188,12 @@ export default function App() {
             </IconButton>
             <IconButton large title={t("app.btn_scissors_tip")} onClick={addClip} disabled={!project}>
               <IconScissors />
+            </IconButton>
+            <IconButton large title={t("app.trim_in_tip")} onClick={() => trimClip("in")} disabled={!clipAtPlayhead}>
+              <IconTrimStart />
+            </IconButton>
+            <IconButton large title={t("app.trim_out_tip")} onClick={() => trimClip("out")} disabled={!clipAtPlayhead}>
+              <IconTrimEnd />
             </IconButton>
             <span className="time dim">
               {t("app.in_out", inPoint !== null ? fmtHms(inPoint) : "—", outPoint !== null ? fmtHms(outPoint) : "—")}

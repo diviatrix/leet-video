@@ -17,7 +17,8 @@ export function startBoxDrag(
   e.stopPropagation();
   const el = e.currentTarget as HTMLElement;
   el.setPointerCapture(e.pointerId);
-  const rect = el.parentElement?.getBoundingClientRect();
+  const host = el.offsetParent instanceof HTMLElement ? el.offsetParent : el.parentElement;
+  const rect = host?.getBoundingClientRect();
   if (!rect || rect.width <= 0 || rect.height <= 0) return;
   const sx = e.clientX;
   const sy = e.clientY;

@@ -394,6 +394,18 @@ mod tests {
         assert_eq!(parsed.primary, None);
     }
     #[test]
+    fn tracks_primary_falls_back_to_video_track() {
+        let mut tf = TracksFile::primary("v.mkv", "v.mkv");
+        let vid = tf.tracks[0].id;
+        let audio = Track::new("music", TrackKind::Audio, "a.m4a");
+        let aid = audio.id;
+        tf.tracks.insert(0, audio);
+        tf.primary = None;
+        assert_eq!(tf.primary_id(), Some(vid));
+        tf.tracks.retain(|t| t.id != vid);
+        assert_eq!(tf.primary_id(), Some(aid));
+    }
+    #[test]
     fn track_crop_serde_defaults() {
         let old = r#"{"id":"0b0f4a6e-8c4c-4f2a-9d5e-1f6a7b8c9d0e","name":"cam","kind":"video","file":"cam.mp4","muted":false}"#;
         let track: Track = de(old);

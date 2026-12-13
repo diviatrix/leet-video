@@ -1,5 +1,5 @@
 import type { Clip, Marker, Track, TrackItem } from "../types";
-import { laneAt, timelineLayout, type TimelineLayout } from "./geometry";
+import { bandRowTop, laneAt, timelineLayout, type TimelineLayout } from "./geometry";
 
 export type Drag =
   | { mode: "pan"; startX: number; startView: number }
@@ -13,6 +13,7 @@ export type Drag =
 export interface HitState {
   viewStart: number;
   pxPerSec: number;
+  u: number;
   duration: number;
   markers: Marker[];
   clips: Clip[];
@@ -41,7 +42,8 @@ export const hitMarker = (x: number, s: HitState): Marker | null => {
 
 export const hitClip = (x: number, y: number, s: HitState, lay: TimelineLayout): Clip | null => {
   if (!s.showClips) return null;
-  if (y < lay.clipTop || y > lay.clipTop + lay.clipBand) return null;
+  const top = bandRowTop(lay, s.u, 1);
+  if (y < top - s.u || y > top + 4 * s.u) return null;
   for (let i = s.clips.length - 1; i >= 0; i--) {
     const clip = s.clips[i];
     const x1 = (clip.in - s.viewStart) * s.pxPerSec;
@@ -58,7 +60,8 @@ export const hitHighlight = (
   lay: TimelineLayout,
 ): number | null => {
   if (!s.showHighlights) return null;
-  if (y < lay.hlTop || y > lay.hlTop + lay.clipBand) return null;
+  const top = bandRowTop(lay, s.u, 0);
+  if (y < top - s.u || y > top + 4 * s.u) return null;
   for (let i = s.highlights.length - 1; i >= 0; i--) {
     const hl = s.highlights[i];
     const x1 = (hl.start - s.viewStart) * s.pxPerSec;
@@ -76,7 +79,6 @@ export const hitItem = (
 ): { trackId: string; item: TrackItem } | null => {
   const lane = laneAt(lay, y);
   if (lane < 0 || lane >= s.tracks.length) return null;
-  if (lane === 0 && y >= lay.subTop) return null;
   const track = s.tracks[lane];
   for (const item of track.items ?? []) {
     const x1 = (item.start - s.viewStart) * s.pxPerSec;

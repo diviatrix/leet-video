@@ -11,6 +11,36 @@ export function IconIn() {
     </svg>
   );
 }
+
+export function IconTrimStart() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+      <path
+        d="M2 2v12M14 8H5M9 4L5 8l4 4"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+export function IconTrimEnd() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+      <path
+        d="M14 2v12M2 8h9M7 4l4 4-4 4"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
 export function IconOut() {
   return (
     <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
