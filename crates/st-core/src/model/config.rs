@@ -45,6 +45,7 @@ pub struct AssetItem {
     pub name: String,
     pub kind: AssetKind,
     pub size: u64,
+    pub path: String,
 }
 
 pub const DEFAULT_FLAG_SET_JSON: &str = include_str!("../../default-flags.json");

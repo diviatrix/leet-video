@@ -82,7 +82,7 @@ interface Props {
   onSelectMarker: (id: string | null) => void;
   selectedItemId: string | null;
   onSelectItem: (trackId: string, itemId: string | null) => void;
-  onAssetDrop: (trackId: string, kind: "image" | "audio", name: string, t: number) => void;
+  onAssetDrop: (trackId: string, kind: "image" | "audio" | "video", path: string, t: number) => void;
   onFilesDrop: (paths: string[], trackId: string, at: number) => void;
   onTrackReorder: (fromIndex: number, toIndex: number) => void;
   onAddTrack: (kind: TrackKind) => void;
@@ -481,7 +481,7 @@ export default function Timeline(props: Props) {
       e.dataTransfer.dropEffect = "copy";
     }
   };
-  const trackForDrop = (y: number, kind: "image" | "audio") => {
+  const trackForDrop = (y: number, kind: "image" | "audio" | "video") => {
     const p = propsRef.current;
     const wrap = wrapRef.current!;
     const want = kind === "audio" ? "audio" : "video";
@@ -495,15 +495,15 @@ export default function Timeline(props: Props) {
     const raw = e.dataTransfer.getData("application/x-leet-asset");
     if (!raw) return;
     e.preventDefault();
-    const payload: { name: string; kind: string } = JSON.parse(raw);
-    if (payload.kind !== "image" && payload.kind !== "audio") return;
+    const payload: { name: string; kind: string; path: string } = JSON.parse(raw);
+    if (payload.kind !== "image" && payload.kind !== "audio" && payload.kind !== "video") return;
     const p = propsRef.current;
     const x = e.clientX - e.currentTarget.getBoundingClientRect().left;
     const y = e.clientY - e.currentTarget.getBoundingClientRect().top;
     const t = Math.min(Math.max(0, xToTime(x, p.viewStart, p.pxPerSec)), p.duration);
     const track = trackForDrop(y, payload.kind);
     if (!track) return;
-    p.onAssetDrop(track.id, payload.kind, payload.name, t);
+    p.onAssetDrop(track.id, payload.kind, payload.path, t);
   };
   useFileDrop(wrapRef, (paths, cx, cy) => {
     const p = propsRef.current;

@@ -63,11 +63,10 @@ export const api = {
   importFlags: () => invoke<FlagSetFile | null>("import_flags"),
   exportFlags: (flags: FlagDef[]) => invoke<string | null>("export_flags", { flags }),
   loadProject: (path: string) => invoke<ProjectDto>("load_project", { path }),
-  libraryList: (projectDir: string) => invoke<AssetItem[]>("library_list", { projectDir }),
-  libraryImport: (projectDir: string, src: string) =>
-    invoke<AssetItem[]>("library_import", { projectDir, src }),
-  libraryDelete: (projectDir: string, name: string) =>
-    invoke<AssetItem[]>("library_delete", { projectDir, name }),
+  libraryList: () => invoke<AssetItem[]>("library_list"),
+  libraryImport: (src: string, projectDir?: string) =>
+    invoke<AssetItem>("library_import", { src, projectDir }),
+  libraryDelete: (name: string) => invoke<AssetItem[]>("library_delete", { name }),
   loadTimeline: (path: string) => invoke<Timeline | null>("load_timeline_file", { path }),
   saveTimeline: (path: string, timeline: Timeline, knownMarkerIds: string[]) =>
     invoke<Timeline>("save_timeline_file", { path, timeline, knownMarkerIds }),

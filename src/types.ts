@@ -19,6 +19,7 @@ export interface AssetItem {
   name: string;
   kind: AssetKind;
   size: number;
+  path: string;
 }
 export interface SubtitleConfig {
   enabled: boolean;

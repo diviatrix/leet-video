@@ -165,8 +165,9 @@ column top row has "add audio track" and "add video track"
 buttons. New tracks are added empty — no file dialog; media is placed by
 dragging files or
 library assets onto the lane (an image or sound becomes an item at the drop
-time, the drop seeks the playhead to it). Files dropped onto the media library
-are imported into `<stem>/assets/` the same way as the import buttons.
+time, the drop seeks the playhead to it; a video dropped on a video lane
+becomes that track's layer). Files dropped onto the media library
+are imported into the library the same way as the import buttons.
 
 ### Project menu
 
@@ -363,12 +364,15 @@ the dialog. Stopping a stream stays one click with no dialog.
 
 ### Library
 
-The **Library** tab (right sidebar) manages the project media assets
-(schema.md → section 8): import copies images, audio or video into
-`<stem>/assets/`, the list shows kind, name and size with per-row delete.
-Rows are draggable: dropping an image onto a video timeline lane places an
-image overlay there (see Overlays), dropping audio onto an audio lane places
-a sound effect (see Sounds). Importing the same file again creates a copy
+The **Library** tab (right sidebar) manages the media library
+(schema.md → section 8), a global asset pool that works with or without an
+open project: import copies images, audio or video into the library folder,
+the list shows kind, name and size with per-row delete.
+Rows are draggable: dropping an asset onto a timeline lane copies it into
+the project (`<stem>/assets/`) and places it — an image on a video lane
+becomes an image overlay (see Overlays), audio on an audio lane a sound
+effect (see Sounds), video on a video lane that track's layer. Importing the
+same file again creates a copy
 with a numeric suffix; nothing outside the assets folder can be deleted.
 
 ### Overlays

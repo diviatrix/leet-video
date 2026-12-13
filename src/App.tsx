@@ -115,6 +115,32 @@ export default function App() {
       .then((tracks) => setProject((cur) => (cur ? { ...cur, tracks } : cur)))
       .catch(reportError);
   }, []);
+  const placeAsset = useCallback(
+    (trackId: string, kind: string, name: string, at: number) => {
+      const p = projectRef.current;
+      if (!p) return;
+      const track = p.tracks.tracks.find((tr) => tr.id === trackId);
+      if (kind === "image" && track?.kind === "video") {
+        addOverlayItem(trackId, "image", `assets/${name}`, "", at);
+      } else if (kind === "audio" && track?.kind === "audio") {
+        void assetAudioDuration(p.project_dir, name).then((dur) =>
+          addOverlayItem(trackId, "audio", `assets/${name}`, "", at, at + dur),
+        );
+      } else if (kind === "video" && track?.kind === "video") {
+        const next = {
+          ...p.tracks,
+          tracks: p.tracks.tracks.map((tr) =>
+            tr.id === trackId ? { ...tr, file: `assets/${name}` } : tr,
+          ),
+        };
+        void api
+          .saveTracks(p.project_dir, next)
+          .then(() => setProject((cur) => (cur ? { ...cur, tracks: next } : cur)))
+          .catch(reportError);
+      }
+    },
+    [addOverlayItem],
+  );
   const deleteOverlayItem = useCallback((trackId: string, itemId: string) => {
     const p = projectRef.current;
     if (!p) return;
@@ -1310,49 +1336,24 @@ export default function App() {
             }}
             selectedItemId={selectedItem?.itemId ?? null}
             onSelectItem={(trackId, itemId) => setSelectedItem(itemId ? { trackId, itemId } : null)}
-            onAssetDrop={(trackId, kind, name, at) => {
+            onAssetDrop={(trackId, kind, path, at) => {
               const p = projectRef.current;
-              if (kind === "audio" && p) {
-                void assetAudioDuration(p.project_dir, name).then((dur) =>
-                  addOverlayItem(trackId, "audio", `assets/${name}`, "", at, at + dur),
-                );
-              } else {
-                addOverlayItem(trackId, "image", `assets/${name}`, "", at);
-              }
+              if (!p) return;
+              void api
+                .libraryImport(path, p.project_dir)
+                .then((item) => placeAsset(trackId, kind, item.name, at))
+                .catch(reportError);
               seek(at);
             }}
             onFilesDrop={(paths, trackId, at) => {
               const p = projectRef.current;
               if (!p) return;
-              let chain = Promise.resolve<string | null>(null);
+              let chain: Promise<unknown> = Promise.resolve();
               for (const src of paths) {
                 chain = chain
-                  .then(() => api.libraryImport(p.project_dir, src))
-                  .then((list) => {
-                    const item = list && list.length > 0 ? list[list.length - 1] : null;
-                    if (!item) return null;
-                    const track = p.tracks.tracks.find((tr) => tr.id === trackId);
-                    if (item.kind === "image" && track?.kind === "video") {
-                      addOverlayItem(trackId, "image", `assets/${item.name}`, "", at);
-                    } else if (item.kind === "audio" && track?.kind === "audio") {
-                      void assetAudioDuration(p.project_dir, item.name).then((dur) =>
-                        addOverlayItem(trackId, "audio", `assets/${item.name}`, "", at, at + dur),
-                      );
-                    } else if (item.kind === "video" && track?.kind === "video") {
-                      const next = {
-                        ...p.tracks,
-                        tracks: p.tracks.tracks.map((tr) =>
-                          tr.id === trackId ? { ...tr, file: `assets/${item.name}` } : tr,
-                        ),
-                      };
-                      void api
-                        .saveTracks(p.project_dir, next)
-                        .then(() =>
-                          setProject((cur) => (cur ? { ...cur, tracks: next } : cur)),
-                        )
-                        .catch(reportError);
-                    }
-                    return item.name;
+                  .then(() => api.libraryImport(src, p.project_dir))
+                  .then((item) => {
+                    placeAsset(trackId, item.kind, item.name, at);
                   });
               }
               chain.catch(reportError);
@@ -1492,7 +1493,6 @@ export default function App() {
             library={
               <LibraryPanel
                 t={t}
-                projectDir={project?.project_dir ?? null}
                 onNotice={setNotice}
               />
             }

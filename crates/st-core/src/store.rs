@@ -339,6 +339,7 @@ pub fn list_assets(dir: &Path) -> Result<Vec<crate::model::AssetItem>> {
             kind: asset_kind(&name),
             name,
             size,
+            path: entry.path().to_string_lossy().into_owned(),
         });
     }
     out.sort_by(|a, b| a.name.cmp(&b.name));
@@ -384,6 +385,7 @@ pub fn import_asset(dir: &Path, src: &Path) -> Result<crate::model::AssetItem> {
         kind: asset_kind(&name),
         name,
         size,
+        path: dest.to_string_lossy().into_owned(),
     })
 }
 pub fn delete_asset(dir: &Path, name: &str) -> Result<()> {

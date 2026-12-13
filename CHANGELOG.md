@@ -51,6 +51,10 @@ release message (`scripts/release-notes.sh`).
 - Timeline: heat graphs fill the lane from its bottom edge; highlights, clips
   and subtitles render as thin bars over the heatmap instead of separate
   strips (#93)
+- Library: a global asset pool (`<data dir>/assets/`) that works with or
+  without an open project - the import buttons, drag-and-drop import and the
+  list are always available; placing an asset on the timeline copies it into
+  the project (#93)
 - Trim tools in the timeline toolbar: clip start/end to the playhead (#93)
 - Fix: watermark and preview item drag follow the mouse 1:1 (normalization by
   the actual stage size) (#93)

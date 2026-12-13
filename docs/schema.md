@@ -734,13 +734,21 @@ A model counts as downloaded only when **all** files of its catalog entry are
 present. Downloads go through the shared downloader (`.part` + rename,
 retries); the catalog stores file names, sizes and HTTPS URLs per entry.
 
-## 8. Assets — `<stem>/assets/`
+## 8. Assets — library and `<stem>/assets/`
 
-Imported media files for the library (images, audio, video). No metadata
+Imported media files (images, audio, video). No metadata
 file: the folder is the library; a file kind is derived from its extension
 (`image`: png/jpg/jpeg/webp/gif/bmp, `audio`: mp3/wav/flac/ogg/m4a/aac/opus,
 `video`: mp4/mkv/mov/webm/avi/m4v/flv, everything else — `other`). Import
 copies the source into the folder (a name collision gets the suffix `_2`,
-`_3`, …). The whole folder is included in the portable project archive as
-`<stem>/assets/`. References to assets from other project files are relative
-paths like `assets/<name>`.
+`_3`, …).
+
+Two folders share the format:
+
+- the **library** — `<data dir>/assets/` (the app data dir), the global pool
+  shown in the Library tab; it exists with or without an open project;
+- **project assets** — `<stem>/assets/`, the per-project copies referenced by
+  track items and layers (`assets/<name>`). A library asset is copied here
+  when it is placed on the timeline; a file dropped onto a lane is imported
+  here directly. The whole folder is included in the portable project archive
+  as `<stem>/assets/`.
