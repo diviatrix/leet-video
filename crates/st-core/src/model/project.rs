@@ -70,8 +70,25 @@ pub enum ProjectError {
         parent: Uuid,
         kind: ImportKind,
     },
-    #[error("import {0}: exactly one of origin and snapshot must be set")]
-    SourceXor(Uuid),
+    #[error("import {0}: origin must not be empty")]
+    EmptyOrigin(Uuid),
+    #[error("import {0}: snapshot must be a safe relative path inside sources/")]
+    UnsafeSnapshot(Uuid),
+}
+
+fn snapshot_is_safe(path: &str) -> bool {
+    let mut parts = path.split(['/', '\\']);
+    if parts.next() != Some(SOURCES_DIR) {
+        return false;
+    }
+    let mut nested = false;
+    for part in parts {
+        if part.is_empty() || part == "." || part == ".." {
+            return false;
+        }
+        nested = true;
+    }
+    nested
 }
 
 pub fn data_rel_path(id: &Uuid) -> String {
@@ -126,9 +143,13 @@ impl ProjectFile {
                     }
                 }
             }
-            let has_origin = !imp.origin.is_empty();
-            if has_origin == imp.snapshot.is_some() {
-                return Err(ProjectError::SourceXor(imp.id));
+            if imp.origin.is_empty() {
+                return Err(ProjectError::EmptyOrigin(imp.id));
+            }
+            if let Some(snapshot) = &imp.snapshot {
+                if !snapshot_is_safe(snapshot) {
+                    return Err(ProjectError::UnsafeSnapshot(imp.id));
+                }
             }
         }
         for imp in &self.imports {
@@ -247,34 +268,56 @@ mod tests {
     }
 
     #[test]
-    fn snapshot_source_without_origin_is_valid() {
+    fn origin_and_snapshot_together_are_valid_and_roundtrip() {
         let mut rec = media_import(uid(1));
-        rec.origin = String::new();
         rec.snapshot = Some(format!("{SOURCES_DIR}/{}.mkv", rec.id));
-        let file = project(vec![rec]);
+        let file = project(vec![rec.clone()]);
         assert!(file.validate().is_ok());
+        let json = serde_json::to_string(&rec).unwrap();
+        let back: ImportRecord = serde_json::from_str(&json).unwrap();
+        assert_eq!(back, rec);
     }
 
     #[test]
-    fn origin_and_snapshot_together_rejected() {
+    fn snapshot_without_origin_rejected() {
         let mut rec = media_import(uid(1));
+        rec.origin = String::new();
         rec.snapshot = Some(format!("{SOURCES_DIR}/{}.mkv", rec.id));
         let file = project(vec![rec]);
         assert!(matches!(
             file.validate(),
-            Err(ProjectError::SourceXor(id)) if id == uid(1)
+            Err(ProjectError::EmptyOrigin(id)) if id == uid(1)
         ));
     }
 
     #[test]
-    fn missing_origin_and_snapshot_rejected() {
+    fn empty_origin_rejected() {
         let mut rec = media_import(uid(1));
         rec.origin = String::new();
         let file = project(vec![rec]);
         assert!(matches!(
             file.validate(),
-            Err(ProjectError::SourceXor(id)) if id == uid(1)
+            Err(ProjectError::EmptyOrigin(id)) if id == uid(1)
         ));
+    }
+
+    #[test]
+    fn snapshot_escaping_sources_rejected() {
+        for snapshot in [
+            "sources/../evil.mkv",
+            "sources/sub/../../evil.mkv",
+            "/etc/passwd",
+            "evil.mkv",
+            "data/evil.mkv",
+        ] {
+            let mut rec = media_import(uid(1));
+            rec.snapshot = Some(snapshot.into());
+            let file = project(vec![rec]);
+            assert!(matches!(
+                file.validate(),
+                Err(ProjectError::UnsafeSnapshot(id)) if id == uid(1)
+            ));
+        }
     }
 
     #[test]

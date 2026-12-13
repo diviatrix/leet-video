@@ -375,10 +375,18 @@ instances of the media.
 | `imports[]` | array | import records (the source stage) |
 | `imports[].id` | uuid | stable id (backend-assigned) |
 | `imports[].kind` | string | `video`, `audio`, `image`, `tracking`, `transcript` or `highlights` |
-| `imports[].origin` | string | path of the external original; never modified |
-| `imports[].snapshot` | string \| null | `sources/<id>.<ext>` after an explicit copy-to-project; `null` = the media is used from `origin` |
+| `imports[].origin` | string | required, non-empty: path of the external original, the recorded source location (history); never modified and always kept, including after an explicit copy-to-project |
+| `imports[].snapshot` | string \| null | optional: `sources/<id>.<ext>` after an explicit copy-to-project; `null`/absent = the media is used by reference from `origin`. When set, it must be a safe relative path inside `sources/` - no absolute paths, no `..` |
 | `imports[].data` | string | the import data file `data/<id>.json` (the copy stage) |
 | `imports[].parent` | uuid \| null | the import this one belongs to: tracking/transcript/highlights of a video, or derived media (audio extracted from a video clip) |
+
+Rules: `origin` is required and always kept (the recorded source location -
+history); `snapshot` is optional - `null`/absent means the media is used by
+reference from `origin`, non-null means it was copied into the project
+`sources/` folder. `origin` and `snapshot` are NOT exclusive: both set is the
+valid state after an explicit copy-to-project. A set `snapshot` must be a safe
+relative path inside `sources/` (no absolute paths, no `..`); an empty
+`origin` is invalid.
 
 JSON sources (tracking, transcribe, AI highlights) are copied into their
 data file once at import - the original stays untouched and the copy is what
@@ -537,7 +545,7 @@ other sessions are never lost).
 | `clips[].id` | uuid | stable id |
 | `clips[].name` | string | clip name → output file name |
 | `clips[].in` / `clips[].out` | float64 | boundaries, seconds; `out > in` |
-| `clips[].crop` | object \| null | crop rectangle in source pixels; null = full frame |
+| `clips[].crop` | object \| null | crop rectangle `{x, y, w, h}` in source pixels (u32); null = full frame |
 | `clips[].flag` | string \| null | optional flag reference (for filters/naming) |
 | `clips[].audio` | object | optional per-clip audio edit (missing = untouched audio): `volume` (gain 0..=2, default 1.0), `mute` (bool), `replace` (path to a media file whose audio replaces the clip audio from the clip start; the timeline markers inside the clip become the ducking events), `duck` (object \| null) with `level` (gain outside event windows 0..=1) and `window` (seconds kept at full volume around each marker) |
 | `clips[].enabled` | bool | false = skip on render |
@@ -885,5 +893,5 @@ Two folders share the format:
   `<project>/assets/`.
 
 The Library has an explicit **copy to project** action for referenced media
-imports: the bytes snapshot into `sources/` and the import record switches to
-the in-project snapshot.
+imports: the bytes snapshot into `sources/` and the import record gains the
+in-project snapshot while `origin` stays as the recorded source location.
