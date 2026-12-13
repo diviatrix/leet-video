@@ -633,33 +633,46 @@ the project folder next to the video, fully rewritten on every generation.
 | `items[].reason` | string | Short human-readable description of what is visible in the segment (AI text or generated signal summary). Only visible content — no invented events; unclear content is described in general terms. |
 | `items[].sources` | string[] | Contributing signals: `dynamics`, `apm`, `speech`, `marker`, `ai`. |
 
-## 7. Tracks — `<stem>/tracks.json`
+## 7. Timeline — `<stem>/tracks.json`
 
-Ordered track list of the project (behavior.md → Tracks). Track order is the
-layer order: the top track is the top layer, the bottom track is the bottom
-layer, and any track can be moved freely. `primary` (required) is the id of
-the project video track: markers, heatmaps and
-the transcript belong to it, it cannot be deleted or muted, and its video is
-the base of the render. Further tracks are extra audio and video layers.
-Created on first open with just the primary track.
+Clip-based timeline (behavior.md → Tracks). The file stores tracks of three
+kinds and the clips on them; the opened video is loaded as a **video clip**
+on a new video track (an empty window has no tracks at all - opening a video
+creates the first one). A clip with a data JSON gets a linked **info track**
+that follows every change of the clip. Version 2 is a new format; older
+files are not supported and fail to load.
 
 ```json
 {
-  "version": 1,
-  "primary": "0b0f4a6e-8c4c-4f2a-9d5e-1f6a7b8c9d0e",
+  "version": 2,
   "tracks": [
     {
       "id": "0b0f4a6e-8c4c-4f2a-9d5e-1f6a7b8c9d0e",
-      "name": "stream.mkv",
+      "kind": "info",
+      "name": "stream.mkv data",
+      "bound": "b3c4d5e6-f7a8-4b9c-8d0e-1f2a3b4c5d6e"
+    },
+    {
+      "id": "a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d",
       "kind": "video",
-      "file": "stream.mkv",
+      "name": "Video 1",
       "muted": false,
-      "items": [
+      "clips": [
         {
           "id": "b3c4d5e6-f7a8-4b9c-8d0e-1f2a3b4c5d6e",
-          "kind": "image",
-          "source": "assets/logo.png",
-          "text": "",
+          "kind": "video",
+          "source": "stream.mkv",
+          "start": 0.0,
+          "end": 812.5,
+          "in": 0.0,
+          "out": 812.5,
+          "volume": 1.0,
+          "data": "timeline.json"
+        },
+        {
+          "id": "c4d5e6f7-a8b9-4c0d-9e1f-2a3b4c5d6e7f",
+          "kind": "text",
+          "text": "subscribe!",
           "start": 12.5,
           "end": 17.5,
           "x": 0.05,
@@ -672,28 +685,65 @@ Created on first open with just the primary track.
       ]
     },
     {
-      "id": "a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d",
-      "name": "music",
+      "id": "d5e6f7a8-b9c0-4d1e-af23-4b5c6d7e8f90",
       "kind": "audio",
-      "file": "music.mp3",
-      "muted": true
+      "name": "Music",
+      "muted": false,
+      "clips": [
+        {
+          "id": "e6f7a8b9-c0d1-4e2f-b034-5c6d7e8f90a1",
+          "kind": "audio",
+          "source": "assets/music.mp3",
+          "start": 0.0,
+          "end": 180.0,
+          "in": 30.0,
+          "out": 210.0,
+          "volume": 0.8
+        }
+      ]
     }
   ]
 }
 ```
 
+Track kinds:
+
+| Kind | Contents | Notes |
+| --- | --- | --- |
+| `video` | `video` clips, `text` clips (subtitles visible on the video), `image` clips | the layer order for the export is the track order, top = front; a video clip may contain audio (see `volume`); splitting video and audio (context menu) keeps the video clip in place and creates an audio track below it with the separated sound |
+| `audio` | `audio` clips | mixed into the export |
+| `info` | nothing (no `clips`) | analytics track: flags, highlights and heat of the data file of the clip named by `bound`; it always follows that clip's moves and trims |
+
+Clip editing (behavior.md → Timeline): every clip on the timeline is movable
+(body drag), trimmable (edge drag) and croppable with the mouse.
+
 | Field | Type | Description |
 | --- | --- | --- |
-| `version` | int | current: **1** |
-| `primary` | uuid | required; the id of the project video track |
-| `tracks[]` | array | ordered tracks; the order is the layer order (top = front); the primary video track is identified by `primary` |
+| `version` | int | current: **2** (files of other versions are rejected) |
+| `tracks[]` | array | ordered tracks; for `video` tracks the order is the layer order (top = front) |
 | `tracks[].id` | uuid | stable id (assigned by the backend) |
+| `tracks[].kind` | string | `video`, `audio` or `info` |
 | `tracks[].name` | string | display name on the timeline lane and in the panel |
-| `tracks[].kind` | string | `video` or `audio` |
-| `tracks[].file` | string | layer source file; absolute or relative to the video folder; may be empty (a lane without a source) |
-| `tracks[].muted` | bool | muted tracks are excluded from the export; the primary track cannot be muted |
-| `tracks[].crop` | object \| null | optional source region `{x, y, w, h}` placed at the same x/y over the base video (video layers only); `null` = full frame |
-| `tracks[].items[]` | array | timeline elements on the track (video tracks hold `image`/`text` overlays, audio tracks hold `audio` sounds): `id` (uuid, backend-assigned), `kind` (`image` \| `text` \| `audio`), `source` (image or sound path, usually `assets/<name>`), `text` (text content), `start`/`end` (seconds; a sound plays its file from the beginning at `start` and is cut at `end`), `x`/`y` (top-left as a frame fraction 0..=1), `w` (width as a frame fraction), `opacity` (0..=1), `size` (text height as a frame fraction), `color` (`#rrggbb`), `volume` (0..=2, sounds only) |
+| `tracks[].muted` | bool | muted `video`/`audio` tracks are excluded from the export |
+| `tracks[].bound` | uuid | `info` only: the id of the clip this track follows |
+| `tracks[].clips[]` | array | clips on the track (`video`/`audio` tracks only) |
+| `tracks[].clips[].id` | uuid | stable id (assigned by the backend) |
+| `tracks[].clips[].kind` | string | `video`, `audio`, `text` or `image` |
+| `tracks[].clips[].source` | string | media file for `video`/`audio`/`image` clips; absolute or relative to the video folder (usually `assets/<name>`) |
+| `tracks[].clips[].text` | string | text content of `text` clips (subtitles) |
+| `tracks[].clips[].start` | float | timeline position of the clip start, seconds |
+| `tracks[].clips[].end` | float | timeline position of the clip end, seconds |
+| `tracks[].clips[].in` | float \| null | trim window start inside the source, seconds; media clips keep `out - in = end - start`; `null` for `text`/`image` |
+| `tracks[].clips[].out` | float \| null | trim window end inside the source, seconds; `null` for `text`/`image` |
+| `tracks[].clips[].x` | float | `text`/`image`: top-left as a frame fraction 0..=1 |
+| `tracks[].clips[].y` | float | `text`/`image`: top-left as a frame fraction 0..=1 |
+| `tracks[].clips[].w` | float | `text`/`image`: width as a frame fraction |
+| `tracks[].clips[].opacity` | float | `text`/`image`: 0..=1 |
+| `tracks[].clips[].size` | float | `text`: text height as a frame fraction |
+| `tracks[].clips[].color` | string | `text`: `#rrggbb` |
+| `tracks[].clips[].volume` | float | `video`/`audio`: 0..=2; `0` mutes the clip's own audio (set when video and audio are split) |
+| `tracks[].clips[].crop` | object \| null | `video`/`image`: optional source region `{x, y, w, h}` placed at the clip `x`/`y` over the frame; `null` = full frame |
+| `tracks[].clips[].data` | string \| null | the clip's session data JSON (section 3, flags/heat; the highlights file sits next to it); `null` = no data; presence of this field is what creates the linked `info` track |
 
 ### Track analysis caches — `<stem>/track-cache/`
 
