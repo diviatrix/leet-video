@@ -70,6 +70,12 @@ pub enum ProjectError {
         parent: Uuid,
         kind: ImportKind,
     },
+    #[error("media {parent} already has a {kind:?} data import {existing}")]
+    DataSlotTaken {
+        parent: Uuid,
+        kind: ImportKind,
+        existing: Uuid,
+    },
     #[error("import {0}: origin must not be empty")]
     EmptyOrigin(Uuid),
     #[error("import {0}: snapshot must be a safe relative path inside sources/")]
@@ -93,6 +99,18 @@ fn snapshot_is_safe(path: &str) -> bool {
 
 pub fn data_rel_path(id: &Uuid) -> String {
     format!("{DATA_DIR}/{id}.json")
+}
+
+pub fn snapshot_rel_path(id: &Uuid, origin: &str) -> String {
+    let ext = std::path::Path::new(origin)
+        .extension()
+        .map(|e| e.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    if ext.is_empty() {
+        format!("{SOURCES_DIR}/{id}")
+    } else {
+        format!("{SOURCES_DIR}/{id}.{ext}")
+    }
 }
 
 impl ProjectFile {
@@ -179,6 +197,30 @@ impl ProjectFile {
                     }
                 }
             }
+        }
+        Ok(())
+    }
+
+    pub fn add_import(&mut self, record: ImportRecord) -> Result<(), ProjectError> {
+        if let Some(parent) = record.parent {
+            if record.kind.is_data() {
+                if let Some(existing) = self
+                    .imports
+                    .iter()
+                    .find(|i| i.parent == Some(parent) && i.kind == record.kind)
+                {
+                    return Err(ProjectError::DataSlotTaken {
+                        parent,
+                        kind: record.kind,
+                        existing: existing.id,
+                    });
+                }
+            }
+        }
+        self.imports.push(record);
+        if let Err(err) = self.validate() {
+            self.imports.pop();
+            return Err(err);
         }
         Ok(())
     }
@@ -423,5 +465,110 @@ mod tests {
     fn data_rel_path_matches_layout() {
         let id = uid(1);
         assert_eq!(data_rel_path(&id), format!("data/{id}.json"));
+    }
+
+    #[test]
+    fn snapshot_rel_path_matches_layout() {
+        let id = uid(1);
+        assert_eq!(
+            snapshot_rel_path(&id, "/videos/stream.mkv"),
+            format!("sources/{id}.mkv")
+        );
+        assert_eq!(
+            snapshot_rel_path(&id, "/videos/STREAM.MKV"),
+            format!("sources/{id}.MKV")
+        );
+        assert_eq!(
+            snapshot_rel_path(&id, "/videos/noext"),
+            format!("sources/{id}")
+        );
+    }
+
+    #[test]
+    fn add_import_appends_media_and_linked_data() {
+        let mut file = project(vec![]);
+        let media = media_import(uid(1));
+        file.add_import(media.clone()).unwrap();
+        let data = data_import(uid(2), ImportKind::Transcript, uid(1));
+        file.add_import(data.clone()).unwrap();
+        assert_eq!(file.imports, vec![media, data]);
+        assert!(file.validate().is_ok());
+    }
+
+    #[test]
+    fn add_import_slot_taken_names_existing_id() {
+        let mut file = project(vec![
+            media_import(uid(1)),
+            data_import(uid(2), ImportKind::Tracking, uid(1)),
+        ]);
+        let second = data_import(uid(3), ImportKind::Tracking, uid(1));
+        assert!(matches!(
+            file.add_import(second),
+            Err(ProjectError::DataSlotTaken {
+                parent,
+                kind: ImportKind::Tracking,
+                existing,
+            }) if parent == uid(1) && existing == uid(2)
+        ));
+        assert_eq!(file.imports.len(), 2);
+    }
+
+    #[test]
+    fn add_import_distinct_kinds_share_one_media() {
+        let mut file = project(vec![
+            media_import(uid(1)),
+            data_import(uid(2), ImportKind::Tracking, uid(1)),
+        ]);
+        file.add_import(data_import(uid(3), ImportKind::Highlights, uid(1)))
+            .unwrap();
+        assert_eq!(file.imports.len(), 3);
+    }
+
+    #[test]
+    fn add_import_duplicate_id_keeps_manifest_untouched() {
+        let mut file = project(vec![media_import(uid(1))]);
+        assert!(matches!(
+            file.add_import(media_import(uid(1))),
+            Err(ProjectError::DuplicateId(id)) if id == uid(1)
+        ));
+        assert_eq!(file.imports.len(), 1);
+    }
+
+    #[test]
+    fn add_import_unresolved_parent_keeps_manifest_untouched() {
+        let mut file = project(vec![]);
+        let data = data_import(uid(2), ImportKind::Tracking, uid(9));
+        assert!(matches!(
+            file.add_import(data),
+            Err(ProjectError::UnresolvedParent { id, parent })
+                if id == uid(2) && parent == uid(9)
+        ));
+        assert!(file.imports.is_empty());
+    }
+
+    #[test]
+    fn add_import_data_without_parent_rejected() {
+        let mut file = project(vec![]);
+        let orphan = ImportRecord {
+            parent: None,
+            ..data_import(uid(2), ImportKind::Tracking, uid(1))
+        };
+        assert!(matches!(
+            file.add_import(orphan),
+            Err(ProjectError::DataWithoutParent { id, .. }) if id == uid(2)
+        ));
+        assert!(file.imports.is_empty());
+    }
+
+    #[test]
+    fn add_import_invalid_origin_keeps_manifest_untouched() {
+        let mut file = project(vec![]);
+        let mut bad = media_import(uid(1));
+        bad.origin = String::new();
+        assert!(matches!(
+            file.add_import(bad),
+            Err(ProjectError::EmptyOrigin(id)) if id == uid(1)
+        ));
+        assert!(file.imports.is_empty());
     }
 }

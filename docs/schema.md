@@ -400,13 +400,33 @@ The copy stage: the only modifiable source-derived state.
 
 | Import kind | Data file (the working file) contents |
 |---|---|
-| `video`, `audio`, `image` | the media class: metadata, the class-level list of actions and changes, analysis results (dynamics/heat, loudness - run here, shared by all instances) |
+| `video`, `audio`, `image` | the media class working file (next subsection): metadata, the class-level list of actions and changes, analysis results (dynamics/heat, loudness - run here, shared by all instances) |
 | `tracking` | a copy of the tracking/analysis JSON (section 2 format) |
 | `transcript` | a copy of the transcribe JSON (section 4 format) |
 | `highlights` | a copy of the AI highlights JSON (section 6 format) |
 
 Timeline work (trims, crop, placement, per-clip edits) does NOT live here - it
 belongs to the clip instances in `timeline.json` (section 7).
+
+### Media working file - `data/<id>.json` (media imports)
+
+The working file of a `video`/`audio`/`image` import (see "Import data files"
+above): the media class state. It holds the probed source metadata; further
+class-level changes and analysis results are added later as compatible fields.
+
+```json
+{
+  "version": 1,
+  "duration": 812.5,
+  "has_audio": true
+}
+```
+
+| Field | Type | Description |
+|---|---|---|
+| `version` | int | current: **1** |
+| `duration` | float64 | media duration in seconds from the probe; `0` when unknown (an image) |
+| `has_audio` | bool | the source has an audio stream |
 
 ### Project folder layout
 

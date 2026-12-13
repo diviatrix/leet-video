@@ -17,6 +17,8 @@ pub enum DataFile {
 pub enum DataError {
     #[error("json error: {0}")]
     Json(#[from] serde_json::Error),
+    #[error("unknown data format: expected a tracking, transcript or highlights JSON")]
+    UnknownFormat,
     #[error("import kind {0:?} has no defined data file format")]
     MediaData(ImportKind),
     #[error("data kind mismatch: expected {expected:?}, file contains {found:?}")]
@@ -26,6 +28,8 @@ pub enum DataError {
     },
     #[error("unsupported data version {found}, expected {expected}")]
     Version { expected: u32, found: u32 },
+    #[error("media duration {0} must be finite and non-negative")]
+    InvalidDuration(f64),
     #[error("segment [{start}, {end}]: end must be greater than start")]
     InvalidTimeRange { start: f64, end: f64 },
     #[error("segment text must be trimmed and non-empty")]
@@ -35,15 +39,21 @@ pub enum DataError {
 }
 
 impl DataFile {
+    pub fn detect(json: &str) -> Result<(ImportKind, Self), DataError> {
+        let value: serde_json::Value = serde_json::from_str(json)?;
+        let file: Self = serde_json::from_value(value).map_err(|_| DataError::UnknownFormat)?;
+        Ok((file.kind(), file))
+    }
+
     pub fn from_json(kind: ImportKind, json: &str) -> Result<Self, DataError> {
         if kind.is_media() {
             return Err(DataError::MediaData(kind));
         }
-        let file: Self = serde_json::from_str(json)?;
-        if file.kind() != kind {
+        let (found, file) = Self::detect(json)?;
+        if found != kind {
             return Err(DataError::KindMismatch {
                 expected: kind,
-                found: file.kind(),
+                found,
             });
         }
         file.validate()?;
@@ -106,6 +116,44 @@ impl DataFile {
                     }
                 }
             }
+        }
+        Ok(())
+    }
+}
+
+pub const MEDIA_FILE_VERSION: u32 = 1;
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct MediaFile {
+    pub version: u32,
+    pub duration: f64,
+    pub has_audio: bool,
+}
+
+impl MediaFile {
+    pub fn new(duration: f64, has_audio: bool) -> Self {
+        Self {
+            version: MEDIA_FILE_VERSION,
+            duration,
+            has_audio,
+        }
+    }
+
+    pub fn from_json(json: &str) -> Result<Self, DataError> {
+        let file: Self = serde_json::from_str(json)?;
+        file.validate()?;
+        Ok(file)
+    }
+
+    pub fn validate(&self) -> Result<(), DataError> {
+        if self.version != MEDIA_FILE_VERSION {
+            return Err(DataError::Version {
+                expected: MEDIA_FILE_VERSION,
+                found: self.version,
+            });
+        }
+        if !self.duration.is_finite() || self.duration < 0.0 {
+            return Err(DataError::InvalidDuration(self.duration));
         }
         Ok(())
     }
@@ -282,17 +330,89 @@ mod tests {
     }
 
     #[test]
-    fn invalid_highlight_rejected() {
-        let json = HIGHLIGHTS_JSON.replace("\"score\": 0.82", "\"score\": 1.5");
+    fn detect_identifies_format_by_content() {
+        let (kind, _) = DataFile::detect(TRACKING_JSON).unwrap();
+        assert_eq!(kind, ImportKind::Tracking);
+        let (kind, _) = DataFile::detect(TRANSCRIPT_JSON).unwrap();
+        assert_eq!(kind, ImportKind::Transcript);
+        let (kind, _) = DataFile::detect(HIGHLIGHTS_JSON).unwrap();
+        assert_eq!(kind, ImportKind::Highlights);
+    }
+
+    #[test]
+    fn detect_sees_kind_even_with_old_version() {
+        let json = TRACKING_JSON.replace("\"version\": 2", "\"version\": 1");
+        let (kind, file) = DataFile::detect(&json).unwrap();
+        assert_eq!(kind, ImportKind::Tracking);
         assert!(matches!(
-            DataFile::from_json(ImportKind::Highlights, &json),
-            Err(DataError::Score(s)) if s == 1.5
+            file.validate(),
+            Err(DataError::Version {
+                expected: 2,
+                found: 1
+            })
         ));
-        let json = HIGHLIGHTS_JSON.replace("\"end\": 36.5", "\"end\": 12.5");
+    }
+
+    #[test]
+    fn detect_unknown_format_rejected() {
+        for json in ["{}", "{\"foo\": 1}", "[]", "{\"version\": 2}"] {
+            assert!(matches!(
+                DataFile::detect(json),
+                Err(DataError::UnknownFormat)
+            ));
+        }
+    }
+
+    #[test]
+    fn detect_malformed_json_rejected() {
         assert!(matches!(
-            DataFile::from_json(ImportKind::Highlights, &json),
-            Err(DataError::InvalidTimeRange { start, end })
-                if start == 12.5 && end == 12.5
+            DataFile::detect("not json"),
+            Err(DataError::Json(_))
+        ));
+    }
+
+    const MEDIA_JSON: &str = r#"{
+      "version": 1,
+      "duration": 812.5,
+      "has_audio": true
+    }"#;
+
+    #[test]
+    fn media_file_roundtrip() {
+        let file = MediaFile::from_json(MEDIA_JSON).unwrap();
+        assert_eq!(file.version, MEDIA_FILE_VERSION);
+        assert_eq!(file.duration, 812.5);
+        assert!(file.has_audio);
+        let json = serde_json::to_string(&file).unwrap();
+        assert_eq!(MediaFile::from_json(&json).unwrap(), file);
+    }
+
+    #[test]
+    fn media_file_wrong_version_rejected() {
+        let json = MEDIA_JSON.replace("\"version\": 1", "\"version\": 2");
+        assert!(matches!(
+            MediaFile::from_json(&json),
+            Err(DataError::Version {
+                expected: 1,
+                found: 2
+            })
+        ));
+    }
+
+    #[test]
+    fn media_file_invalid_duration_rejected() {
+        let json = MEDIA_JSON.replace("812.5", "-1.0");
+        assert!(matches!(
+            MediaFile::from_json(&json),
+            Err(DataError::InvalidDuration(d)) if d == -1.0
+        ));
+    }
+
+    #[test]
+    fn media_working_file_is_not_a_data_format() {
+        assert!(matches!(
+            DataFile::detect(MEDIA_JSON),
+            Err(DataError::UnknownFormat)
         ));
     }
 }

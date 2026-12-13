@@ -348,3 +348,312 @@ pub async fn import_project() -> Result<Option<String>, AppError> {
         .map_err(err)??;
     Ok(Some(video))
 }
+
+#[derive(Serialize, Clone)]
+pub struct MediaImportDto {
+    pub import: st_core::ImportRecord,
+    pub meta: st_core::MediaFile,
+}
+
+#[derive(Serialize, Clone)]
+pub struct DataProposal {
+    pub id: Uuid,
+    pub path: String,
+    pub kind: st_core::ImportKind,
+}
+
+fn load_project_file(dir: &Path) -> Result<st_core::ProjectFile, AppError> {
+    let manifest = st_core::manifest_path(dir);
+    if !manifest.exists() {
+        return Err(AppError::from(format!(
+            "project.json not found in {}",
+            dir.display()
+        )));
+    }
+    let json = std::fs::read_to_string(&manifest).map_err(err)?;
+    st_core::ProjectFile::from_json(&json).map_err(|e| AppError::from(format!("project.json: {e}")))
+}
+
+fn media_import(file: &st_core::ProjectFile, id: Uuid) -> Result<&st_core::ImportRecord, AppError> {
+    let record = file
+        .imports
+        .iter()
+        .find(|i| i.id == id)
+        .ok_or_else(|| AppError::from(format!("import {id} not found in project.json")))?;
+    if !record.kind.is_media() {
+        return Err(AppError::from(format!("import {id} is not a media import")));
+    }
+    Ok(record)
+}
+
+fn media_kind(source: &str) -> Result<st_core::ImportKind, AppError> {
+    match st_core::asset_kind(source) {
+        st_core::AssetKind::Video => Ok(st_core::ImportKind::Video),
+        st_core::AssetKind::Audio => Ok(st_core::ImportKind::Audio),
+        st_core::AssetKind::Image => Ok(st_core::ImportKind::Image),
+        st_core::AssetKind::Other => Err(AppError::from(format!(
+            "unsupported media type: {source} (expected video, audio or image)"
+        ))),
+    }
+}
+
+fn is_data_candidate(stem: &str, name: &str) -> bool {
+    name.starts_with(&format!("{stem}.")) && name.ends_with(".json")
+}
+
+#[tauri::command]
+pub fn project_create(path: String, name: String) -> Result<st_core::ProjectFile, AppError> {
+    let name = name.trim().to_string();
+    if name.is_empty() {
+        return Err(AppError::from("project name must not be empty"));
+    }
+    let dir = PathBuf::from(&path);
+    let manifest = st_core::manifest_path(&dir);
+    if manifest.exists() {
+        return Err(AppError::from(format!(
+            "project already exists: {}",
+            manifest.display()
+        )));
+    }
+    std::fs::create_dir_all(&dir).map_err(err)?;
+    let file = st_core::ProjectFile::new(name);
+    st_core::save_json(&manifest, &file).map_err(err)?;
+    Ok(file)
+}
+
+#[tauri::command]
+pub fn project_open(path: String) -> Result<st_core::ProjectFile, AppError> {
+    let mut dir = PathBuf::from(&path);
+    if dir
+        .file_name()
+        .map(|name| name == st_core::PROJECT_MANIFEST_FILE)
+        .unwrap_or(false)
+    {
+        dir.pop();
+    }
+    load_project_file(&dir)
+}
+
+#[tauri::command]
+pub async fn import_media(project_dir: String, source: String) -> Result<MediaImportDto, AppError> {
+    let dir = PathBuf::from(&project_dir);
+    let mut file = load_project_file(&dir)?;
+    let source_path = PathBuf::from(&source);
+    if !source_path.is_file() {
+        return Err(AppError::from(format!("media file not found: {source}")));
+    }
+    let kind = media_kind(&source)?;
+    let (duration, has_audio) = if kind == st_core::ImportKind::Image {
+        (0.0, false)
+    } else {
+        let ffprobe = st_export::find_ffprobe().map_err(err)?;
+        let duration = st_export::probe_duration(&ffprobe, &source_path)
+            .await
+            .map_err(err)?;
+        let has_audio = st_export::probe_has_audio(&ffprobe, &source_path)
+            .await
+            .map_err(err)?;
+        (duration, has_audio)
+    };
+    let id = Uuid::new_v4();
+    let meta = st_core::MediaFile::new(duration, has_audio);
+    st_core::save_json(&dir.join(st_core::data_rel_path(&id)), &meta).map_err(err)?;
+    let record = st_core::ImportRecord {
+        id,
+        kind,
+        origin: source,
+        snapshot: None,
+        data: st_core::data_rel_path(&id),
+        parent: None,
+    };
+    file.add_import(record.clone()).map_err(err)?;
+    st_core::save_json(&st_core::manifest_path(&dir), &file).map_err(err)?;
+    Ok(MediaImportDto {
+        import: record,
+        meta,
+    })
+}
+
+#[tauri::command]
+pub fn import_data(
+    project_dir: String,
+    media_id: Uuid,
+    path: Option<String>,
+    json: Option<String>,
+) -> Result<st_core::ImportRecord, AppError> {
+    let dir = PathBuf::from(&project_dir);
+    let mut file = load_project_file(&dir)?;
+    media_import(&file, media_id)?;
+    let id = Uuid::new_v4();
+    let (origin, content) = match (path, json) {
+        (Some(source), None) => {
+            let content = std::fs::read_to_string(&source)
+                .map_err(|e| AppError::from(format!("data file {source}: {e}")))?;
+            (source, content)
+        }
+        (None, Some(content)) => (st_core::data_rel_path(&id), content),
+        _ => return Err(AppError::from("specify either a file path or JSON content")),
+    };
+    let (kind, data) = st_core::DataFile::detect(&content).map_err(err)?;
+    data.validate().map_err(err)?;
+    let record = st_core::ImportRecord {
+        id,
+        kind,
+        origin,
+        snapshot: None,
+        data: st_core::data_rel_path(&id),
+        parent: Some(media_id),
+    };
+    file.add_import(record.clone()).map_err(err)?;
+    st_core::atomic_write(&dir.join(st_core::data_rel_path(&id)), content.as_bytes())
+        .map_err(err)?;
+    st_core::save_json(&st_core::manifest_path(&dir), &file).map_err(err)?;
+    Ok(record)
+}
+
+#[tauri::command]
+pub fn discover_data(project_dir: String, media_id: Uuid) -> Result<Vec<DataProposal>, AppError> {
+    let dir = PathBuf::from(&project_dir);
+    let file = load_project_file(&dir)?;
+    let media = media_import(&file, media_id)?;
+    let origin = PathBuf::from(&media.origin);
+    let stem = st_core::video_stem(&origin);
+    let folder = origin
+        .parent()
+        .map(Path::to_path_buf)
+        .unwrap_or_else(|| PathBuf::from("."));
+    if !folder.is_dir() {
+        return Err(AppError::from(format!(
+            "media folder not found: {}",
+            folder.display()
+        )));
+    }
+    let mut names = Vec::new();
+    for entry in std::fs::read_dir(&folder).map_err(err)? {
+        let entry = entry.map_err(err)?;
+        if !entry.file_type().map_err(err)?.is_file() {
+            continue;
+        }
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if is_data_candidate(&stem, &name) {
+            names.push(name);
+        }
+    }
+    names.sort();
+    let mut proposals = Vec::new();
+    for name in names {
+        let path = folder.join(&name);
+        let full = path.to_string_lossy().into_owned();
+        if file.imports.iter().any(|i| i.origin == full) {
+            continue;
+        }
+        let Ok(content) = std::fs::read_to_string(&path) else {
+            continue;
+        };
+        let Ok((kind, _)) = st_core::DataFile::detect(&content) else {
+            continue;
+        };
+        proposals.push(DataProposal {
+            id: Uuid::new_v4(),
+            path: full,
+            kind,
+        });
+    }
+    Ok(proposals)
+}
+
+#[tauri::command]
+pub fn timeline_load(project_dir: String) -> Result<Option<st_core::TimelineFile>, AppError> {
+    let dir = PathBuf::from(&project_dir);
+    let path = st_core::timeline_path(&dir);
+    if !path.exists() {
+        return Ok(None);
+    }
+    let json = std::fs::read_to_string(&path).map_err(err)?;
+    let timeline = st_core::TimelineFile::from_json(&json)
+        .map_err(|e| AppError::from(format!("timeline.json: {e}")))?;
+    Ok(Some(timeline))
+}
+
+#[tauri::command]
+pub fn timeline_save(project_dir: String, timeline: st_core::TimelineFile) -> Result<(), AppError> {
+    timeline
+        .validate()
+        .map_err(|e| AppError::from(format!("timeline.json: {e}")))?;
+    let dir = PathBuf::from(&project_dir);
+    st_core::save_json(&st_core::timeline_path(&dir), &timeline).map_err(err)
+}
+
+#[tauri::command]
+pub fn copy_to_project(
+    project_dir: String,
+    import_id: Uuid,
+) -> Result<st_core::ImportRecord, AppError> {
+    let dir = PathBuf::from(&project_dir);
+    let mut file = load_project_file(&dir)?;
+    let record = file
+        .imports
+        .iter_mut()
+        .find(|i| i.id == import_id)
+        .ok_or_else(|| AppError::from(format!("import {import_id} not found in project.json")))?;
+    if !record.kind.is_media() {
+        return Err(AppError::from(format!(
+            "import {import_id} is not a media import"
+        )));
+    }
+    if let Some(snapshot) = &record.snapshot {
+        return Err(AppError::from(format!(
+            "import {import_id} is already copied to {snapshot}"
+        )));
+    }
+    let origin = PathBuf::from(&record.origin);
+    if !origin.is_file() {
+        return Err(AppError::from(format!(
+            "origin not found: {}",
+            record.origin
+        )));
+    }
+    let rel = st_core::snapshot_rel_path(&record.id, &record.origin);
+    let dest = dir.join(&rel);
+    if let Some(parent) = dest.parent() {
+        std::fs::create_dir_all(parent).map_err(err)?;
+    }
+    std::fs::copy(&origin, &dest).map_err(err)?;
+    record.snapshot = Some(rel);
+    let updated = record.clone();
+    st_core::save_json(&st_core::manifest_path(&dir), &file).map_err(err)?;
+    Ok(updated)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn data_candidate_naming_patterns() {
+        assert!(is_data_candidate("stream", "stream.json"));
+        assert!(is_data_candidate("stream", "stream.transcript.json"));
+        assert!(is_data_candidate("stream", "stream.highlights.json"));
+        assert!(!is_data_candidate("stream", "stream.mkv"));
+        assert!(!is_data_candidate("stream", "streamX.json"));
+        assert!(!is_data_candidate("stream", "other.json"));
+        assert!(!is_data_candidate("stream", "stream.json.bak"));
+    }
+
+    #[test]
+    fn media_kind_maps_asset_extensions() {
+        assert_eq!(
+            media_kind("/v/stream.mkv").unwrap(),
+            st_core::ImportKind::Video
+        );
+        assert_eq!(
+            media_kind("/v/voice.flac").unwrap(),
+            st_core::ImportKind::Audio
+        );
+        assert_eq!(
+            media_kind("/v/shot.png").unwrap(),
+            st_core::ImportKind::Image
+        );
+        assert!(media_kind("/v/notes.txt").is_err());
+    }
+}
