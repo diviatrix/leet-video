@@ -627,29 +627,43 @@ Recognition languages are model-defined: Whisper and
 Qwen3-ASR are multilingual, Parakeet is English, Paraformer is
 Chinese/English.
 
-The transcription language is chosen per run in the Transcript tab (default
+The transcription language is chosen per run in the Generation → Transcribe
+panel (default
 from Settings → AI); `auto` detects it. With the local engine the model is
-chosen in the same tab — downloaded models only; when none are downloaded the
-tab points to Settings → Dependencies. Progress is reported per stage:
+chosen in the same panel — downloaded models only; when none are downloaded
+the panel points to Settings → Dependencies. Progress is reported per stage:
 engine load, audio extraction, phrase recognition — "phrase N / M".
 
-Flow: Transcribe (editor → Transcript) extracts session audio with FFmpeg
-(16 kHz mono), detects speech phrases by loudness before recognition —
+Flow: Transcribe (Generation → Transcribe) extracts the media audio with
+FFmpeg (16 kHz mono), detects speech phrases by loudness before recognition —
 silences divide phrases (phrase pause, `stt.pause_secs`, default 1.2 s;
 phrases run about 5 s–1 min, continuous speech is capped at 60 s) — and
 sends every phrase as one recognition request to the transcription model,
-writing `<stem>/transcript.json` next to the timeline after every phrase
-(schema.md → section 4), so the transcript fills phrase by phrase during the
-run and the app stays responsive. Stop ends the run and keeps the processed
-phrases; after a stop or a failure with saved progress the tab offers Start
-(from scratch) and Proceed (resume from the saved phrase).
+writing the transcript working copy after every phrase (schema.md → section
+4: `data/<id>.json` of the media's `transcript` import in a project,
+`<stem>/transcript.json` in the legacy video layout), so the transcript fills
+phrase by phrase during the run and the app stays responsive. Stop ends the
+run and keeps the processed phrases; after a stop or a failure with saved
+progress the panel offers Start (from scratch) and Proceed (resume from the
+saved phrase). Recognition runs per media (the class), never on a timeline
+clip: one transcript per media, a re-run replaces it after confirmation.
 
-Editing by text: the transcript panel (right sidebar → Transcript) lists
-phrases with timestamps and a text filter; the phrase under the playhead is
-highlighted in the list. Clicking a phrase sets the in/out
-points to the phrase bounds and jumps the video to its start. The phrase box
-turns into an editor in place (Enter or blur saves, Escape cancels) and the
-rows are deletable; the whole transcript can be deleted (two-step confirm). Rows are multi-selectable; the selection can be added to
-the clip queue at once (Add clips) or have the matching clips removed from
-the timeline (Delete crop). The regular clip queue and export flow stay
-unchanged.
+Editing by text: the Generation → Transcribe list shows the transcript of the
+selected media (selected clips resolve to their media; an empty selection
+shows every media). Phrase texts are editable in place (Enter or blur saves,
+Escape cancels) — a text correction never changes the phrase timecodes. Each
+phrase is deletable with the "delete with the video segment" toggle: OFF
+removes only the phrase from the transcript working copy, ON additionally
+ripple-cuts the phrase range out of the timeline clip instances covering it
+(split, drop, close the gap). Clicking a phrase jumps the video to its start.
+After fixing the texts, regenerate the subtitle batch (replace) to propagate
+the corrections.
+
+Auto-subtitles (Generation → Transcribe → Generate subtitle clips): for every
+target clip (selected clips; an empty selection = every clip with a linked
+transcript) a video track `<clip name> + subs` is created with `text` clips
+mapped through the clip window and marked `generated_from` the transcript
+import. If the generated track already exists the user chooses replace or
+append. Generated subtitle clips are independent of the source clip
+afterwards — moving or deleting the source clip never touches them. Text
+clips render over the video in the preview.

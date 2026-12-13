@@ -53,6 +53,8 @@ backend commands the UI uses. Arguments and results are JSON.
 | `clip_create` / `clip_move` / `clip_set_window` / `clip_patch` / `clip_delete` | Timeline clip intentions; every call returns the updated timeline |
 | `clip_split` | Razor split a clip at a timeline time (`at` inside the clip range) |
 | `clip_extract_audio` | Split video/audio: extract the clip media window into a derived audio import and an audio clip (returns timeline + import) |
+| `clip_remove_range` | Ripple cut a timeline range: split overlapping clips, drop the range, close the gap on the affected tracks |
+| `subs_generate` | Generate subtitle text clips on a `<clip name> + subs` track per target clip (`mode`: `replace` \| `append`; empty `clip_ids` = every clip with a linked transcript) |
 | `timeline_get` / `timeline_save` | Read / write timeline files (markers, APM, mic) |
 | `clips_save` / `tracks_save` | Write clips / tracks files |
 | `track_add` / `track_delete` / `track_status` / `track_process` / `track_cancel` | Track lifecycle and analysis (`transcribe`, `dynamic`, `silence`, `apm`) |
@@ -60,6 +62,9 @@ backend commands the UI uses. Arguments and results are JSON.
 | `dynamic_status` / `dynamic_process` / `dynamic_cancel` | Video dynamics analysis; `dynamic_process` always recomputes |
 | `highlights_generate` / `highlights_get` / `highlights_cancel` | Highlight generation and stored results |
 | `transcribe` / `transcribe_cancel` / `stt_models` | Speech recognition |
+| `transcribe_media` | Transcribe media audio into its linked `transcript` data import (one per media; a re-run replaces the working copy) |
+| `transcript_patch_phrase` | Correct a phrase text in a transcript working copy; timecodes never change |
+| `transcript_delete_phrase` | Delete a phrase; `cut_video` also ripple-cuts its range out of the covering timeline clips |
 | `render_clips` / `render_full_video` / `render_cancel` / `export_project` | Rendering and export (`export_project` writes a project archive without dialogs) |
 | `chat_overlay_open` / `chat_overlay_close` | Chat overlay window |
 | `show_notification`, `obs_control`, `stream_settings`, `audio_devices`, `hotkeys_supported`, `update_check` | System integration |

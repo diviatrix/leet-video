@@ -6,6 +6,10 @@ use uuid::Uuid;
 
 use super::clips::Crop;
 use super::project::{ImportKind, ImportRecord};
+use super::tracks::{
+    default_item_color, default_item_opacity, default_item_size, default_item_w, default_item_x,
+    default_item_y,
+};
 
 pub const PROJECT_SCHEMA_VERSION: u32 = 2;
 
@@ -114,6 +118,31 @@ impl TranscriptFile {
                 .partial_cmp(&b.start)
                 .unwrap_or(std::cmp::Ordering::Equal)
         });
+    }
+
+    pub fn segment_index(&self, segment_id: f64) -> Option<usize> {
+        self.segments
+            .iter()
+            .position(|s| (s.start - segment_id).abs() < TIME_EPS)
+    }
+
+    pub fn patch_segment_text(&mut self, segment_id: f64, text: &str) -> Result<(), TimelineError> {
+        let text = text.trim();
+        if text.is_empty() {
+            return Err(TimelineError::SegmentText);
+        }
+        let idx = self
+            .segment_index(segment_id)
+            .ok_or(TimelineError::SegmentNotFound(segment_id))?;
+        self.segments[idx].text = text.to_string();
+        Ok(())
+    }
+
+    pub fn remove_segment(&mut self, segment_id: f64) -> Result<TranscriptSegment, TimelineError> {
+        let idx = self
+            .segment_index(segment_id)
+            .ok_or(TimelineError::SegmentNotFound(segment_id))?;
+        Ok(self.segments.remove(idx))
     }
 }
 
@@ -300,12 +329,12 @@ impl TimelineClip {
             end,
             in_point: None,
             out_point: None,
-            x: None,
-            y: None,
-            w: None,
-            opacity: None,
-            size: None,
-            color: None,
+            x: Some(default_item_x()),
+            y: Some(default_item_y()),
+            w: Some(default_item_w()),
+            opacity: Some(default_item_opacity()),
+            size: Some(default_item_size()),
+            color: Some(default_item_color()),
             volume: None,
             mute: false,
             crop: None,
@@ -411,6 +440,13 @@ pub struct ClipPatch {
     pub crop: Option<Option<Crop>>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum SubsMode {
+    Replace,
+    Append,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct TimelineTrack {
     pub id: Uuid,
@@ -481,6 +517,16 @@ pub enum TimelineError {
     ImportNotAudio(Uuid),
     #[error("clip {0}: only a video clip has audio to extract")]
     ClipExtractAudio(Uuid),
+    #[error("invalid range [{start}, {end})")]
+    BadRange { start: f64, end: f64 },
+    #[error("transcript segment {0} not found")]
+    SegmentNotFound(f64),
+    #[error("transcript segment text must be trimmed and non-empty")]
+    SegmentText,
+    #[error("clip {0}: generated subs track already exists")]
+    SubsTrackExists(Uuid),
+    #[error("clip {0}: no transcript phrases to generate subtitles from")]
+    SubsEmpty(Uuid),
 }
 
 fn media_name(origin: &str) -> String {
@@ -721,6 +767,136 @@ impl TimelineFile {
         self.tracks.retain(|t| t.bound != Some(id));
         self.validate()?;
         Ok(())
+    }
+
+    pub fn remove_range(&mut self, start: f64, end: f64) -> Result<(), TimelineError> {
+        if !start.is_finite() || !end.is_finite() || end <= start {
+            return Err(TimelineError::BadRange { start, end });
+        }
+        let shift = end - start;
+        let mut dropped: Vec<Uuid> = Vec::new();
+        for track in &mut self.tracks {
+            if !track.clips.iter().any(|c| c.start < end && c.end > start) {
+                continue;
+            }
+            let mut kept: Vec<TimelineClip> = Vec::with_capacity(track.clips.len());
+            for clip in std::mem::take(&mut track.clips) {
+                if clip.end <= start {
+                    kept.push(clip);
+                    continue;
+                }
+                if clip.start >= end {
+                    let mut later = clip;
+                    later.start -= shift;
+                    later.end -= shift;
+                    kept.push(later);
+                    continue;
+                }
+                let mut kept_any = false;
+                if clip.start < start {
+                    let mut left = clip.clone();
+                    left.end = start;
+                    if let Some(in_point) = left.in_point {
+                        left.out_point = Some(in_point + left.duration());
+                    }
+                    kept.push(left);
+                    kept_any = true;
+                }
+                if clip.end > end {
+                    let mut right = clip.clone();
+                    if kept_any {
+                        right.id = Uuid::new_v4();
+                    }
+                    if let Some(in_point) = right.in_point {
+                        right.in_point = Some(in_point + (end - clip.start));
+                    }
+                    right.start = end - shift;
+                    right.end = clip.end - shift;
+                    kept.push(right);
+                    kept_any = true;
+                }
+                if !kept_any {
+                    dropped.push(clip.id);
+                }
+            }
+            track.clips = kept;
+        }
+        self.tracks
+            .retain(|t| !matches!(t.bound, Some(b) if dropped.contains(&b)));
+        self.validate()
+    }
+
+    pub fn subs_track_name(clip: &TimelineClip) -> String {
+        let base = clip.name.clone().unwrap_or_else(|| "clip".to_string());
+        format!("{base} + subs")
+    }
+
+    pub fn generate_subs(
+        &mut self,
+        clip_id: Uuid,
+        transcript_import: Uuid,
+        segments: &[TranscriptSegment],
+        mode: Option<SubsMode>,
+    ) -> Result<Uuid, TimelineError> {
+        let clip = self.clip(clip_id)?.clone();
+        let in_point = clip
+            .in_point
+            .ok_or(TimelineError::ClipSourceWindow(clip_id))?;
+        let name = Self::subs_track_name(&clip);
+        let mut clips: Vec<TimelineClip> = Vec::new();
+        for seg in segments {
+            let start = (clip.start + (seg.start - in_point)).clamp(clip.start, clip.end);
+            let end = (clip.start + (seg.end - in_point)).clamp(clip.start, clip.end);
+            if end - start <= TIME_EPS {
+                continue;
+            }
+            let mut text = TimelineClip::text(seg.text.clone(), start, end);
+            text.generated_from = Some(transcript_import);
+            clips.push(text);
+        }
+        if clips.is_empty() {
+            return Err(TimelineError::SubsEmpty(clip_id));
+        }
+        let existing = self
+            .tracks
+            .iter()
+            .position(|t| t.kind == TimelineTrackKind::Video && t.name == name);
+        let track_id = match existing {
+            Some(idx) => {
+                let track = &mut self.tracks[idx];
+                match mode {
+                    None => return Err(TimelineError::SubsTrackExists(clip_id)),
+                    Some(SubsMode::Replace) => {
+                        track.clips.retain(|c| c.generated_from.is_none());
+                    }
+                    Some(SubsMode::Append) => {}
+                }
+                track.clips.extend(clips);
+                track.id
+            }
+            None => {
+                let at = self
+                    .tracks
+                    .iter()
+                    .position(|t| t.clips.iter().any(|c| c.id == clip_id))
+                    .ok_or(TimelineError::ClipNotFound(clip_id))?;
+                let track_id = Uuid::new_v4();
+                self.tracks.insert(
+                    at,
+                    TimelineTrack {
+                        id: track_id,
+                        kind: TimelineTrackKind::Video,
+                        name,
+                        muted: false,
+                        bound: None,
+                        clips,
+                    },
+                );
+                track_id
+            }
+        };
+        self.validate()?;
+        Ok(track_id)
     }
 
     pub fn from_json(json: &str) -> Result<Self, TimelineError> {
@@ -1658,5 +1834,280 @@ mod tests {
             file.extract_clip_audio(text_id, &audio_import(uid(7))),
             Err(TimelineError::ClipExtractAudio(found)) if found == text_id
         ));
+    }
+
+    fn transcript(segments: &[(f64, f64, &str)]) -> TranscriptFile {
+        TranscriptFile {
+            version: TRANSCRIPT_VERSION,
+            lang: "en".into(),
+            transcribed_secs: 0.0,
+            finished: true,
+            segments: segments
+                .iter()
+                .map(|(start, end, text)| TranscriptSegment {
+                    start: *start,
+                    end: *end,
+                    text: (*text).to_string(),
+                })
+                .collect(),
+        }
+    }
+
+    #[test]
+    fn transcript_patch_changes_text_only() {
+        let mut file = transcript(&[(12.34, 15.67, "ready up"), (16.02, 18.9, "one hp")]);
+        file.patch_segment_text(12.34, "  ready up boys  ").unwrap();
+        assert_eq!(file.segments[0].text, "ready up boys");
+        assert_close(Some(file.segments[0].start), 12.34);
+        assert_close(Some(file.segments[0].end), 15.67);
+        assert_eq!(file.segments[1].text, "one hp");
+    }
+
+    #[test]
+    fn transcript_patch_rejects_unknown_segment_and_empty_text() {
+        let mut file = transcript(&[(12.34, 15.67, "ready up")]);
+        assert!(matches!(
+            file.patch_segment_text(99.0, "x"),
+            Err(TimelineError::SegmentNotFound(id)) if id == 99.0
+        ));
+        assert!(matches!(
+            file.patch_segment_text(12.34, "   "),
+            Err(TimelineError::SegmentText)
+        ));
+        assert_eq!(file.segments[0].text, "ready up");
+    }
+
+    #[test]
+    fn transcript_remove_segment_returns_removed_and_keeps_timecodes() {
+        let mut file = transcript(&[(12.34, 15.67, "ready up"), (16.02, 18.9, "one hp")]);
+        let removed = file.remove_segment(12.34).unwrap();
+        assert_eq!(removed.text, "ready up");
+        assert_close(Some(removed.start), 12.34);
+        assert_close(Some(removed.end), 15.67);
+        assert_eq!(file.segments.len(), 1);
+        assert_close(Some(file.segments[0].start), 16.02);
+        assert!(matches!(
+            file.remove_segment(12.34),
+            Err(TimelineError::SegmentNotFound(_))
+        ));
+    }
+
+    #[test]
+    fn remove_range_splits_drops_and_shifts() {
+        let clip = TimelineClip::media(ClipKind::Video, uid(1), 10.0, 4.0, 30.0);
+        let id = clip.id;
+        let mut file = timeline(vec![video_track(vec![clip])]);
+        file.remove_range(20.0, 25.0).unwrap();
+        let left = file.clip(id).unwrap();
+        assert_close(Some(left.start), 10.0);
+        assert_close(Some(left.end), 20.0);
+        assert_close(left.in_point, 4.0);
+        assert_close(left.out_point, 14.0);
+        let track = &file.tracks[0];
+        assert_eq!(track.clips.len(), 2);
+        let right = &track.clips[1];
+        assert_ne!(right.id, id);
+        assert_close(Some(right.start), 20.0);
+        assert_close(Some(right.end), 35.0);
+        assert_close(right.in_point, 19.0);
+        assert_close(right.out_point, 34.0);
+        assert!(file.validate().is_ok());
+    }
+
+    #[test]
+    fn remove_range_drops_covered_clip_with_bound_info_track() {
+        let before = TimelineClip::media(ClipKind::Video, uid(1), 0.0, 0.0, 5.0);
+        let inside = TimelineClip::media(ClipKind::Video, uid(1), 10.0, 0.0, 5.0);
+        let after = TimelineClip::media(ClipKind::Video, uid(1), 25.0, 0.0, 10.0);
+        let inside_id = inside.id;
+        let after_id = after.id;
+        let mut file = timeline(vec![
+            video_track(vec![before, inside, after]),
+            info_track(inside_id),
+        ]);
+        file.remove_range(8.0, 20.0).unwrap();
+        assert!(matches!(
+            file.clip(inside_id),
+            Err(TimelineError::ClipNotFound(_))
+        ));
+        let after = file.clip(after_id).unwrap();
+        assert_close(Some(after.start), 13.0);
+        assert_close(Some(after.end), 23.0);
+        let track = &file.tracks[0];
+        assert_eq!(track.clips.len(), 2);
+        assert_close(Some(track.clips[0].end), 5.0);
+        assert_eq!(file.tracks.len(), 1);
+        assert!(file.validate().is_ok());
+    }
+
+    #[test]
+    fn remove_range_keeps_tracks_without_overlap() {
+        let clip = TimelineClip::media(ClipKind::Video, uid(1), 10.0, 4.0, 30.0);
+        let music = TimelineClip::media(ClipKind::Audio, uid(2), 100.0, 0.0, 20.0);
+        let music_id = music.id;
+        let mut file = timeline(vec![video_track(vec![clip]), audio_track(vec![music])]);
+        file.remove_range(20.0, 25.0).unwrap();
+        let music = file.clip(music_id).unwrap();
+        assert_close(Some(music.start), 100.0);
+        assert_close(Some(music.end), 120.0);
+    }
+
+    #[test]
+    fn remove_range_trims_text_clips() {
+        let clip = TimelineClip::text("sub", 0.0, 20.0);
+        let id = clip.id;
+        let mut file = timeline(vec![video_track(vec![clip])]);
+        file.remove_range(5.0, 10.0).unwrap();
+        let left = file.clip(id).unwrap();
+        assert_close(Some(left.end), 5.0);
+        let track = &file.tracks[0];
+        assert_eq!(track.clips.len(), 2);
+        let right = &track.clips[1];
+        assert_ne!(right.id, id);
+        assert_close(Some(right.start), 5.0);
+        assert_close(Some(right.end), 15.0);
+        assert_eq!(right.text.as_deref(), Some("sub"));
+    }
+
+    #[test]
+    fn remove_range_rejects_bad_ranges() {
+        let clip = TimelineClip::media(ClipKind::Video, uid(1), 10.0, 4.0, 30.0);
+        let id = clip.id;
+        let mut file = timeline(vec![video_track(vec![clip])]);
+        for (start, end) in [
+            (25.0, 20.0),
+            (20.0, 20.0),
+            (f64::NAN, 20.0),
+            (0.0, f64::NAN),
+        ] {
+            assert!(matches!(
+                file.remove_range(start, end),
+                Err(TimelineError::BadRange { .. })
+            ));
+        }
+        assert_close(Some(file.clip(id).unwrap().end), 40.0);
+    }
+
+    #[test]
+    fn remove_range_outside_clips_shifts_nothing_on_empty_track() {
+        let mut file = timeline(vec![video_track(Vec::new())]);
+        file.remove_range(0.0, 5.0).unwrap();
+        assert!(file.validate().is_ok());
+    }
+
+    fn subs_segments() -> Vec<TranscriptSegment> {
+        transcript(&[
+            (10.0, 12.0, "outside"),
+            (48.0, 51.0, "head"),
+            (52.0, 55.0, "mid"),
+            (148.0, 155.0, "tail"),
+        ])
+        .segments
+    }
+
+    #[test]
+    fn generate_subs_maps_segments_through_clip_window() {
+        let mut clip = TimelineClip::media(ClipKind::Video, uid(1), 100.0, 50.0, 100.0);
+        clip.name = Some("stream.mkv".into());
+        let id = clip.id;
+        let music = TimelineClip::media(ClipKind::Audio, uid(2), 0.0, 0.0, 50.0);
+        let mut file = timeline(vec![audio_track(vec![music]), video_track(vec![clip])]);
+        let track_id = file
+            .generate_subs(id, uid(9), &subs_segments(), None)
+            .unwrap();
+        assert_eq!(file.tracks.len(), 3);
+        assert_eq!(file.tracks[1].id, track_id);
+        assert_eq!(file.tracks[1].kind, TimelineTrackKind::Video);
+        assert_eq!(file.tracks[1].name, "stream.mkv + subs");
+        let clips = &file.tracks[1].clips;
+        assert_eq!(clips.len(), 3);
+        assert_eq!(clips[0].kind, ClipKind::Text);
+        assert_eq!(clips[0].text.as_deref(), Some("head"));
+        assert_close(Some(clips[0].start), 100.0);
+        assert_close(Some(clips[0].end), 101.0);
+        assert_eq!(clips[1].text.as_deref(), Some("mid"));
+        assert_close(Some(clips[1].start), 102.0);
+        assert_close(Some(clips[1].end), 105.0);
+        assert_eq!(clips[2].text.as_deref(), Some("tail"));
+        assert_close(Some(clips[2].start), 198.0);
+        assert_close(Some(clips[2].end), 200.0);
+        for text in clips {
+            assert_eq!(text.generated_from, Some(uid(9)));
+            assert!(text.x.is_some() && text.y.is_some() && text.w.is_some());
+            assert!(text.opacity.is_some() && text.size.is_some() && text.color.is_some());
+        }
+        assert!(file.validate().is_ok());
+    }
+
+    #[test]
+    fn generate_subs_replace_and_append() {
+        let mut clip = TimelineClip::media(ClipKind::Video, uid(1), 100.0, 50.0, 100.0);
+        clip.name = Some("stream.mkv".into());
+        let id = clip.id;
+        let mut file = timeline(vec![video_track(vec![clip])]);
+        let one = transcript(&[(52.0, 55.0, "one")]).segments;
+        let two = transcript(&[(60.0, 63.0, "two")]).segments;
+        let track_id = file.generate_subs(id, uid(9), &one, None).unwrap();
+        assert!(matches!(
+            file.generate_subs(id, uid(9), &one, None),
+            Err(TimelineError::SubsTrackExists(found)) if found == id
+        ));
+        file.generate_subs(id, uid(9), &two, Some(SubsMode::Append))
+            .unwrap();
+        let track = &file.tracks[0];
+        assert_eq!(track.id, track_id);
+        assert_eq!(track.clips.len(), 2);
+        file.generate_subs(id, uid(9), &two, Some(SubsMode::Replace))
+            .unwrap();
+        let track = &file.tracks[0];
+        assert_eq!(track.clips.len(), 1);
+        assert_eq!(track.clips[0].text.as_deref(), Some("two"));
+        assert!(file.validate().is_ok());
+    }
+
+    #[test]
+    fn generate_subs_replace_keeps_manual_text_clips() {
+        let mut clip = TimelineClip::media(ClipKind::Video, uid(1), 100.0, 50.0, 100.0);
+        clip.name = Some("stream.mkv".into());
+        let id = clip.id;
+        let mut file = timeline(vec![video_track(vec![clip])]);
+        let one = transcript(&[(52.0, 55.0, "one")]).segments;
+        file.generate_subs(id, uid(9), &one, None).unwrap();
+        let manual = TimelineClip::text("manual", 10.0, 20.0);
+        let manual_id = manual.id;
+        file.tracks[0].clips.push(manual);
+        let two = transcript(&[(60.0, 63.0, "two")]).segments;
+        file.generate_subs(id, uid(9), &two, Some(SubsMode::Replace))
+            .unwrap();
+        let track = &file.tracks[0];
+        assert_eq!(track.clips.len(), 2);
+        assert_eq!(track.clips[0].id, manual_id);
+        assert_eq!(track.clips[1].text.as_deref(), Some("two"));
+        assert!(file.validate().is_ok());
+    }
+
+    #[test]
+    fn generate_subs_rejects_empty_and_text_targets() {
+        let mut clip = TimelineClip::media(ClipKind::Video, uid(1), 100.0, 50.0, 100.0);
+        clip.name = Some("stream.mkv".into());
+        let id = clip.id;
+        let text = TimelineClip::text("hi", 0.0, 5.0);
+        let text_id = text.id;
+        let mut file = timeline(vec![video_track(vec![clip, text])]);
+        assert!(matches!(
+            file.generate_subs(id, uid(9), &[], None),
+            Err(TimelineError::SubsEmpty(found)) if found == id
+        ));
+        let outside = transcript(&[(10.0, 12.0, "x")]).segments;
+        assert!(matches!(
+            file.generate_subs(id, uid(9), &outside, None),
+            Err(TimelineError::SubsEmpty(found)) if found == id
+        ));
+        let one = transcript(&[(52.0, 55.0, "one")]).segments;
+        assert!(matches!(
+            file.generate_subs(text_id, uid(9), &one, None),
+            Err(TimelineError::ClipSourceWindow(found)) if found == text_id
+        ));
+        assert_eq!(file.tracks.len(), 1);
     }
 }

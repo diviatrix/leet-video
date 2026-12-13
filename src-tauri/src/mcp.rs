@@ -282,7 +282,7 @@ type ToolDef = (
 );
 
 pub fn tools() -> Vec<Value> {
-    let defs: [ToolDef; 57] = [
+    let defs: [ToolDef; 62] = [
         (
             "app_status",
             "App version, tracker (recording/streaming/OBS) and dependency status",
@@ -430,6 +430,24 @@ pub fn tools() -> Vec<Value> {
             &[("project_dir", "string", true), ("clip_id", "string", true)],
         ),
         (
+            "clip_remove_range",
+            "Ripple cut a timeline range: split, drop and close the gap on the affected tracks",
+            &[
+                ("project_dir", "string", true),
+                ("start", "number", true),
+                ("end", "number", true),
+            ],
+        ),
+        (
+            "subs_generate",
+            "Generate subtitle text clips on a <clip name> + subs track (mode: replace | append)",
+            &[
+                ("project_dir", "string", true),
+                ("clip_ids", "array", true),
+                ("mode", "string", false),
+            ],
+        ),
+        (
             "project_save",
             "Create or update a project directory for a video",
             &[
@@ -560,6 +578,36 @@ pub fn tools() -> Vec<Value> {
                 ("resume", "boolean", true),
             ],
         ),
+        (
+            "transcribe_media",
+            "Transcribe media audio into the linked transcript data import",
+            &[
+                ("project_dir", "string", true),
+                ("media_id", "string", true),
+                ("language", "string", true),
+                ("resume", "boolean", true),
+            ],
+        ),
+        (
+            "transcript_patch_phrase",
+            "Correct a transcript phrase text without touching its timecodes",
+            &[
+                ("project_dir", "string", true),
+                ("data_id", "string", true),
+                ("segment_id", "number", true),
+                ("text", "string", true),
+            ],
+        ),
+        (
+            "transcript_delete_phrase",
+            "Delete a transcript phrase; cut_video also ripple-cuts its range from the timeline",
+            &[
+                ("project_dir", "string", true),
+                ("data_id", "string", true),
+                ("segment_id", "number", true),
+                ("cut_video", "boolean", true),
+            ],
+        ),
         ("transcribe_cancel", "Cancel transcription", &[]),
         (
             "stt_models",
@@ -634,11 +682,31 @@ fn call_tool(app: &AppHandle, name: &str, args: Value) -> Result<Value, String> 
             _ => None,
         };
         let changed = match name {
-            "timeline_save" | "clips_save" | "tracks_save" | "track_add" | "track_delete"
-            | "item_add" | "item_update" | "item_delete" | "project_create" | "project_open"
-            | "import_media" | "data_attach" | "data_copy" | "clip_create" | "clip_move"
-            | "clip_set_window" | "clip_patch" | "clip_delete" | "clip_split"
-            | "clip_extract_audio" => args
+            "timeline_save"
+            | "clips_save"
+            | "tracks_save"
+            | "track_add"
+            | "track_delete"
+            | "item_add"
+            | "item_update"
+            | "item_delete"
+            | "project_create"
+            | "project_open"
+            | "import_media"
+            | "data_attach"
+            | "data_copy"
+            | "clip_create"
+            | "clip_move"
+            | "clip_set_window"
+            | "clip_patch"
+            | "clip_delete"
+            | "clip_split"
+            | "clip_extract_audio"
+            | "clip_remove_range"
+            | "subs_generate"
+            | "transcribe_media"
+            | "transcript_patch_phrase"
+            | "transcript_delete_phrase" => args
                 .get("project_dir")
                 .cloned()
                 .or_else(|| args.get("path").cloned()),
@@ -781,6 +849,16 @@ fn call_tool_inner(
                 arg(&args, "clip_id")?,
             ),
         ))?)),
+        "clip_remove_range" => Ok(tool_result(run(commands::project::clip_remove_range(
+            arg(&args, "project_dir")?,
+            arg(&args, "start")?,
+            arg(&args, "end")?,
+        ))?)),
+        "subs_generate" => Ok(tool_result(run(commands::project::subs_generate(
+            arg(&args, "project_dir")?,
+            arg(&args, "clip_ids")?,
+            arg(&args, "mode")?,
+        ))?)),
         "project_save" => Ok(tool_result(run(commands::project::project_save(
             arg(&args, "project_dir")?,
             arg(&args, "video_path")?,
@@ -884,6 +962,29 @@ fn call_tool_inner(
                 arg(&args, "resume")?,
             ),
         ))?)),
+        "transcribe_media" => Ok(tool_result(run(tauri::async_runtime::block_on(
+            commands::stt::transcribe_media(
+                app.clone(),
+                arg(&args, "project_dir")?,
+                arg(&args, "media_id")?,
+                arg(&args, "language")?,
+                arg(&args, "resume")?,
+            ),
+        ))?)),
+        "transcript_patch_phrase" => Ok(tool_result(run(commands::stt::transcript_patch_phrase(
+            arg(&args, "project_dir")?,
+            arg(&args, "data_id")?,
+            arg(&args, "segment_id")?,
+            arg(&args, "text")?,
+        ))?)),
+        "transcript_delete_phrase" => {
+            Ok(tool_result(run(commands::stt::transcript_delete_phrase(
+                arg(&args, "project_dir")?,
+                arg(&args, "data_id")?,
+                arg(&args, "segment_id")?,
+                arg(&args, "cut_video")?,
+            ))?))
+        }
         "transcribe_cancel" => {
             commands::stt::transcribe_cancel(state);
             Ok(tool_result(json!({"ok": true})))
@@ -1004,11 +1105,11 @@ mod tests {
     #[test]
     fn tools_have_unique_names_and_schemas() {
         let list = tools();
-        assert_eq!(list.len(), 57);
+        assert_eq!(list.len(), 62);
         let mut names: Vec<&str> = list.iter().map(|t| t["name"].as_str().unwrap()).collect();
         names.sort_unstable();
         names.dedup();
-        assert_eq!(names.len(), 57);
+        assert_eq!(names.len(), 62);
         for t in &list {
             assert_eq!(t["inputSchema"]["type"], "object");
         }

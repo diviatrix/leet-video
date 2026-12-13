@@ -63,27 +63,27 @@ pub struct TrackItem {
     pub volume: f32,
 }
 
-fn default_item_x() -> f64 {
+pub(crate) fn default_item_x() -> f64 {
     0.05
 }
 
-fn default_item_y() -> f64 {
+pub(crate) fn default_item_y() -> f64 {
     0.05
 }
 
-fn default_item_w() -> f64 {
+pub(crate) fn default_item_w() -> f64 {
     0.3
 }
 
-fn default_item_opacity() -> f64 {
+pub(crate) fn default_item_opacity() -> f64 {
     1.0
 }
 
-fn default_item_size() -> f64 {
+pub(crate) fn default_item_size() -> f64 {
     0.08
 }
 
-fn default_item_color() -> String {
+pub(crate) fn default_item_color() -> String {
     "#ffffff".into()
 }
 

@@ -362,7 +362,7 @@ pub struct DataProposal {
     pub kind: st_core::ImportKind,
 }
 
-fn load_project_file(dir: &Path) -> Result<st_core::ProjectFile, AppError> {
+pub(crate) fn load_project_file(dir: &Path) -> Result<st_core::ProjectFile, AppError> {
     let manifest = st_core::manifest_path(dir);
     if !manifest.exists() {
         return Err(AppError::from(format!(
@@ -374,7 +374,10 @@ fn load_project_file(dir: &Path) -> Result<st_core::ProjectFile, AppError> {
     st_core::ProjectFile::from_json(&json).map_err(|e| AppError::from(format!("project.json: {e}")))
 }
 
-fn media_import(file: &st_core::ProjectFile, id: Uuid) -> Result<&st_core::ImportRecord, AppError> {
+pub(crate) fn media_import(
+    file: &st_core::ProjectFile,
+    id: Uuid,
+) -> Result<&st_core::ImportRecord, AppError> {
     let record = file
         .imports
         .iter()
@@ -562,7 +565,7 @@ pub fn discover_data(project_dir: String, media_id: Uuid) -> Result<Vec<DataProp
     Ok(proposals)
 }
 
-fn read_timeline(dir: &Path) -> Result<Option<st_core::TimelineFile>, AppError> {
+pub(crate) fn read_timeline(dir: &Path) -> Result<Option<st_core::TimelineFile>, AppError> {
     let path = st_core::timeline_path(dir);
     if !path.exists() {
         return Ok(None);
@@ -573,7 +576,7 @@ fn read_timeline(dir: &Path) -> Result<Option<st_core::TimelineFile>, AppError> 
     Ok(Some(timeline))
 }
 
-fn write_timeline(dir: &Path, timeline: &st_core::TimelineFile) -> Result<(), AppError> {
+pub(crate) fn write_timeline(dir: &Path, timeline: &st_core::TimelineFile) -> Result<(), AppError> {
     timeline
         .validate()
         .map_err(|e| AppError::from(format!("timeline.json: {e}")))?;
@@ -703,13 +706,138 @@ pub fn clip_split(
     })
 }
 
+#[tauri::command]
+pub fn clip_remove_range(
+    project_dir: String,
+    start: f64,
+    end: f64,
+) -> Result<st_core::TimelineFile, AppError> {
+    edit_timeline(&PathBuf::from(&project_dir), |timeline| {
+        timeline.remove_range(start, end)
+    })
+}
+
+#[derive(Serialize, Clone)]
+pub struct SubsGenerateDto {
+    pub timeline: st_core::TimelineFile,
+    pub created_track_ids: Vec<Uuid>,
+    pub conflicts: Vec<String>,
+}
+
+fn transcript_import(
+    file: &st_core::ProjectFile,
+    media_id: Uuid,
+) -> Result<&st_core::ImportRecord, AppError> {
+    file.imports
+        .iter()
+        .find(|i| i.parent == Some(media_id) && i.kind == st_core::ImportKind::Transcript)
+        .ok_or_else(|| AppError::from(format!("media {media_id}: no linked transcript")))
+}
+
+#[tauri::command]
+pub fn subs_generate(
+    project_dir: String,
+    clip_ids: Vec<Uuid>,
+    mode: Option<st_core::SubsMode>,
+) -> Result<SubsGenerateDto, AppError> {
+    let dir = PathBuf::from(&project_dir);
+    let file = load_project_file(&dir)?;
+    let mut timeline = read_timeline(&dir)?.unwrap_or_default();
+    let ids: Vec<Uuid> = if clip_ids.is_empty() {
+        timeline
+            .tracks
+            .iter()
+            .flat_map(|t| t.clips.iter())
+            .filter(|c| {
+                c.import
+                    .map(|import| {
+                        file.imports.iter().any(|i| {
+                            i.parent == Some(import) && i.kind == st_core::ImportKind::Transcript
+                        })
+                    })
+                    .unwrap_or(false)
+            })
+            .map(|c| c.id)
+            .collect()
+    } else {
+        clip_ids.clone()
+    };
+    if ids.is_empty() {
+        return Err(AppError::from("no clips with a linked transcript"));
+    }
+    let mut targets = Vec::new();
+    for id in ids {
+        let clip = timeline
+            .clip(id)
+            .map_err(|e| AppError::from(e.to_string()))?;
+        let import = clip
+            .import
+            .ok_or_else(|| AppError::from(format!("clip {id}: no media import")))?;
+        let record = transcript_import(&file, import)?.clone();
+        let data = st_core::load_transcript(&dir.join(&record.data))
+            .map_err(err)?
+            .ok_or_else(|| AppError::from(format!("transcript data missing: {}", record.data)))?;
+        targets.push((id, record.id, data.segments));
+    }
+    let mut conflicts: Vec<String> = Vec::new();
+    for (id, _, _) in &targets {
+        let name = st_core::TimelineFile::subs_track_name(
+            timeline
+                .clip(*id)
+                .map_err(|e| AppError::from(e.to_string()))?,
+        );
+        let exists = timeline
+            .tracks
+            .iter()
+            .any(|t| t.kind == st_core::TimelineTrackKind::Video && t.name == name);
+        if exists && !conflicts.contains(&name) {
+            conflicts.push(name);
+        }
+    }
+    if !conflicts.is_empty() && mode.is_none() {
+        return Ok(SubsGenerateDto {
+            timeline,
+            created_track_ids: Vec::new(),
+            conflicts,
+        });
+    }
+    let existing: HashSet<Uuid> = timeline.tracks.iter().map(|t| t.id).collect();
+    let mut created_track_ids = Vec::new();
+    let mut touched: Vec<String> = Vec::new();
+    for (id, transcript_import_id, segments) in targets {
+        let name = st_core::TimelineFile::subs_track_name(
+            timeline
+                .clip(id)
+                .map_err(|e| AppError::from(e.to_string()))?,
+        );
+        let effective = if touched.contains(&name) {
+            Some(st_core::SubsMode::Append)
+        } else {
+            touched.push(name);
+            mode
+        };
+        let track_id = timeline
+            .generate_subs(id, transcript_import_id, &segments, effective)
+            .map_err(|e| AppError::from(e.to_string()))?;
+        if !existing.contains(&track_id) {
+            created_track_ids.push(track_id);
+        }
+    }
+    write_timeline(&dir, &timeline)?;
+    Ok(SubsGenerateDto {
+        timeline,
+        created_track_ids,
+        conflicts: Vec::new(),
+    })
+}
+
 #[derive(Serialize, Clone)]
 pub struct ClipExtractAudioDto {
     pub timeline: st_core::TimelineFile,
     pub import: st_core::ImportRecord,
 }
 
-fn media_source_path(dir: &Path, record: &st_core::ImportRecord) -> PathBuf {
+pub(crate) fn media_source_path(dir: &Path, record: &st_core::ImportRecord) -> PathBuf {
     match &record.snapshot {
         Some(rel) => dir.join(rel),
         None => PathBuf::from(&record.origin),
@@ -857,6 +985,52 @@ pub fn load_import_data(project_dir: String, id: Uuid) -> Result<serde_json::Val
 }
 
 #[cfg(test)]
+pub(crate) fn wp6_project_dir() -> (PathBuf, Uuid, Uuid) {
+    let dir = std::env::temp_dir().join(format!("st-wp6-{}", Uuid::new_v4()));
+    std::fs::create_dir_all(dir.join(st_core::DATA_DIR)).unwrap();
+    let media = Uuid::new_v4();
+    let transcript = Uuid::new_v4();
+    let mut file = st_core::ProjectFile::new("t");
+    file.add_import(st_core::ImportRecord {
+        id: media,
+        kind: st_core::ImportKind::Video,
+        origin: "/o/stream.mkv".into(),
+        snapshot: None,
+        data: st_core::data_rel_path(&media),
+        parent: None,
+    })
+    .unwrap();
+    file.add_import(st_core::ImportRecord {
+        id: transcript,
+        kind: st_core::ImportKind::Transcript,
+        origin: st_core::data_rel_path(&transcript),
+        snapshot: None,
+        data: st_core::data_rel_path(&transcript),
+        parent: Some(media),
+    })
+    .unwrap();
+    st_core::save_json(&st_core::manifest_path(&dir), &file).unwrap();
+    std::fs::write(
+        dir.join(st_core::data_rel_path(&transcript)),
+        r#"{"version":2,"lang":"en","transcribed_secs":0.0,"finished":true,"segments":[{"start":52.0,"end":55.0,"text":"hello"},{"start":60.0,"end":64.0,"text":"world"}]}"#,
+    )
+    .unwrap();
+    (dir, media, transcript)
+}
+
+#[cfg(test)]
+pub(crate) fn wp6_record(media: Uuid) -> st_core::ImportRecord {
+    st_core::ImportRecord {
+        id: media,
+        kind: st_core::ImportKind::Video,
+        origin: "/o/stream.mkv".into(),
+        snapshot: None,
+        data: st_core::data_rel_path(&media),
+        parent: None,
+    }
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
@@ -922,6 +1096,94 @@ mod tests {
         let value = load_import_data(dir.to_string_lossy().into_owned(), id).unwrap();
         assert_eq!(value["version"], 2);
         assert!(load_import_data(dir.to_string_lossy().into_owned(), Uuid::new_v4()).is_err());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn subs_generate_creates_confirms_and_appends() {
+        let (dir, media, transcript) = wp6_project_dir();
+        let d = dir.to_string_lossy().into_owned();
+        let mut timeline = st_core::TimelineFile::new();
+        let clip_id = timeline
+            .create_clip(&wp6_record(media), 150.0, 100.0)
+            .unwrap();
+        timeline
+            .set_window(clip_id, 100.0, 50.0, 150.0, 150.0)
+            .unwrap();
+        st_core::save_json(&st_core::timeline_path(&dir), &timeline).unwrap();
+        let dto = subs_generate(d.clone(), Vec::new(), None).unwrap();
+        assert!(dto.conflicts.is_empty());
+        assert_eq!(dto.created_track_ids.len(), 1);
+        assert_eq!(dto.timeline.tracks.len(), 2);
+        let subs = &dto.timeline.tracks[0];
+        assert_eq!(subs.name, "stream.mkv + subs");
+        assert_eq!(dto.timeline.tracks[1].clips[0].id, clip_id);
+        assert_eq!(subs.clips.len(), 2);
+        assert_eq!(subs.clips[0].text.as_deref(), Some("hello"));
+        assert!((subs.clips[0].start - 102.0).abs() < 1e-6);
+        assert!((subs.clips[0].end - 105.0).abs() < 1e-6);
+        assert_eq!(subs.clips[1].text.as_deref(), Some("world"));
+        assert!((subs.clips[1].start - 110.0).abs() < 1e-6);
+        assert!((subs.clips[1].end - 114.0).abs() < 1e-6);
+        assert_eq!(subs.clips[0].generated_from, Some(transcript));
+        let again = subs_generate(d.clone(), Vec::new(), None).unwrap();
+        assert_eq!(again.conflicts, vec!["stream.mkv + subs".to_string()]);
+        assert!(again.created_track_ids.is_empty());
+        let replaced =
+            subs_generate(d.clone(), Vec::new(), Some(st_core::SubsMode::Replace)).unwrap();
+        assert_eq!(replaced.timeline.tracks[0].clips.len(), 2);
+        assert!(replaced.created_track_ids.is_empty());
+        let appended =
+            subs_generate(d.clone(), Vec::new(), Some(st_core::SubsMode::Append)).unwrap();
+        assert_eq!(appended.timeline.tracks[0].clips.len(), 4);
+        let loaded = read_timeline(&dir).unwrap().unwrap();
+        assert_eq!(loaded, appended.timeline);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn subs_generate_targets_selected_clips_only() {
+        let (dir, media, _) = wp6_project_dir();
+        let d = dir.to_string_lossy().into_owned();
+        let mut timeline = st_core::TimelineFile::new();
+        let clip_id = timeline
+            .create_clip(&wp6_record(media), 150.0, 100.0)
+            .unwrap();
+        timeline
+            .set_window(clip_id, 100.0, 50.0, 150.0, 150.0)
+            .unwrap();
+        let other = timeline
+            .create_clip(&wp6_record(media), 150.0, 200.0)
+            .unwrap();
+        st_core::save_json(&st_core::timeline_path(&dir), &timeline).unwrap();
+        let dto = subs_generate(d.clone(), vec![other], None).unwrap();
+        assert_eq!(dto.timeline.tracks.len(), 2);
+        let subs = &dto.timeline.tracks[0];
+        assert_eq!(subs.name, "stream.mkv + subs");
+        assert!((subs.clips[0].start - 252.0).abs() < 1e-6);
+        assert!((subs.clips[0].end - 255.0).abs() < 1e-6);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn clip_remove_range_ripple_cuts_timeline() {
+        let (dir, media, _) = wp6_project_dir();
+        let d = dir.to_string_lossy().into_owned();
+        let mut timeline = st_core::TimelineFile::new();
+        let clip_id = timeline
+            .create_clip(&wp6_record(media), 30.0, 10.0)
+            .unwrap();
+        st_core::save_json(&st_core::timeline_path(&dir), &timeline).unwrap();
+        let updated = clip_remove_range(d, 20.0, 25.0).unwrap();
+        assert_eq!(updated.tracks[0].clips.len(), 2);
+        let left = &updated.tracks[0].clips[0];
+        assert_eq!(left.id, clip_id);
+        assert!((left.start - 10.0).abs() < 1e-6 && (left.end - 20.0).abs() < 1e-6);
+        let right = &updated.tracks[0].clips[1];
+        assert!((right.start - 20.0).abs() < 1e-6 && (right.end - 35.0).abs() < 1e-6);
+        assert!((right.in_point.unwrap() - 15.0).abs() < 1e-6);
+        assert!((right.out_point.unwrap() - 30.0).abs() < 1e-6);
+        assert_eq!(read_timeline(&dir).unwrap().unwrap(), updated);
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }

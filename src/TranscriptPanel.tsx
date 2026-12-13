@@ -1,13 +1,24 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Button, CheckboxField, EmptyState, Field, Row, Select, TextInput } from "./ui/kit";
+import Modal from "./ui/Modal";
 import { expectArray, reportError } from "./errors";
-import { useEffect, useRef, useState } from "react";
-import { Button, Field, Notice, Row, Select, TextInput } from "./ui/kit";
 import { useTauriEvent } from "./useTauriEvent";
 import { api } from "./api";
 import type { TFn } from "./i18n";
 import { LANGUAGES } from "./languages";
 import WorkProgress from "./WorkProgress";
-import { fmtShort } from "./time";
-import type { SttModelStatus, TranscriptFile, TranscriptSegment } from "./types";
+import { basename, fmtShort } from "./time";
+import type {
+  ImportRecord,
+  SttModelStatus,
+  SubsGenerateDto,
+  SubsMode,
+  TranscriptFile,
+  TranscriptSegment,
+  V2Timeline,
+} from "./types";
+import { findClip, type OpenProject } from "./useProject";
+import type { Selection } from "./selection";
 
 interface Stage {
   stage: string;
@@ -16,10 +27,16 @@ interface Stage {
   percent: number;
 }
 
+interface Target {
+  media: ImportRecord;
+  transcript: ImportRecord | null;
+}
+
 interface Props {
   t: TFn;
-  timelinePath: string;
-  videoPath: string | null;
+  project: OpenProject | null;
+  timeline: V2Timeline | null;
+  selection: Selection;
   currentTime: number;
   defaultLanguage: string;
   sttEngine: string;
@@ -27,14 +44,21 @@ interface Props {
   onModelChange: (id: string) => void;
   onPickPhrase: (start: number, end: number) => void;
   onSegmentsChange: (segments: TranscriptSegment[]) => void;
-  onAddPhrases: (phrases: TranscriptSegment[]) => void;
-  onDeletePhraseCrops: (phrases: TranscriptSegment[]) => void;
+  onTranscribe: (mediaId: string, language: string, resume: boolean) => Promise<void>;
+  onPatchPhrase: (dataId: string, segmentId: number, text: string) => Promise<TranscriptFile>;
+  onDeletePhrase: (
+    dataId: string,
+    segmentId: number,
+    cutVideo: boolean,
+  ) => Promise<{ transcript: TranscriptFile }>;
+  onGenerateSubs: (clipIds: string[], mode: SubsMode | null) => Promise<SubsGenerateDto>;
 }
 
 export default function TranscriptPanel({
   t,
-  timelinePath,
-  videoPath,
+  project,
+  timeline,
+  selection,
   currentTime,
   defaultLanguage,
   sttEngine,
@@ -42,118 +66,128 @@ export default function TranscriptPanel({
   onModelChange,
   onPickPhrase,
   onSegmentsChange,
-  onAddPhrases,
-  onDeletePhraseCrops,
+  onTranscribe,
+  onPatchPhrase,
+  onDeletePhrase,
+  onGenerateSubs,
 }: Props) {
-  const [transcript, setTranscript] = useState<TranscriptFile | null>(null);
+  const [files, setFiles] = useState<Record<string, TranscriptFile | null>>({});
+  const [reloadNonce, setReloadNonce] = useState(0);
   const [query, setQuery] = useState("");
   const [language, setLanguage] = useState(defaultLanguage || "auto");
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState<string | null>(null);
   const [stopping, setStopping] = useState(false);
   const [stage, setStage] = useState<Stage | null>(null);
-  const [error, setError] = useState<string | null>(null);
   const [models, setModels] = useState<SttModelStatus[]>([]);
-  const [selected, setSelected] = useState<Set<number>>(new Set());
-  const [editing, setEditing] = useState<number | null>(null);
+  const [cutVideo, setCutVideo] = useState(false);
+  const [editing, setEditing] = useState<{ dataId: string; segmentId: number } | null>(null);
   const [editText, setEditText] = useState("");
   const editActionRef = useRef<"save" | "cancel" | null>(null);
-  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [confirmRerun, setConfirmRerun] = useState<string | null>(null);
+  const [subsAsk, setSubsAsk] = useState<{ clipIds: string[]; names: string[] } | null>(null);
 
-  const reload = () => {
-    api.loadTranscript(timelinePath).then(setTranscript).catch((err) => {
-      reportError(err);
-      setTranscript(null);
-    });
-  };
+  const targets = useMemo<Target[]>(() => {
+    const imports = project?.file.imports ?? [];
+    const selected = selection.clipIds
+      .map((id) => findClip(timeline, id)?.import)
+      .filter((id): id is string => !!id);
+    const ids =
+      selected.length > 0
+        ? [...new Set(selected)]
+        : imports
+            .filter((i) => i.kind === "video" || i.kind === "audio" || i.kind === "image")
+            .map((i) => i.id);
+    return ids
+      .map((id) => {
+        const media = imports.find((i) => i.id === id) ?? null;
+        if (!media) return null;
+        const transcript = imports.find((i) => i.parent === id && i.kind === "transcript") ?? null;
+        return { media, transcript };
+      })
+      .filter((target): target is Target => target !== null);
+  }, [project, timeline, selection]);
 
   useEffect(() => {
-    onSegmentsChange(transcript?.segments ?? []);
-  }, [transcript, onSegmentsChange]);
+    if (!project) {
+      setFiles({});
+      return;
+    }
+    let alive = true;
+    const load = async () => {
+      const next: Record<string, TranscriptFile | null> = {};
+      for (const target of targets) {
+        if (!target.transcript) continue;
+        next[target.transcript.id] = (await api.loadImportData(
+          project.dir,
+          target.transcript.id,
+        )) as TranscriptFile;
+      }
+      if (alive) setFiles(next);
+    };
+    void load().catch(reportError);
+    return () => {
+      alive = false;
+    };
+  }, [project, targets, reloadNonce]);
 
   useEffect(() => {
-    reload();
-    setStage(null);
-    setBusy(false);
-    setStopping(false);
-    setSelected(new Set());
-    setEditing(null);
-    setConfirmDelete(false);
-  }, [timelinePath]);
+    onSegmentsChange(Object.values(files).flatMap((file) => file?.segments ?? []));
+  }, [files, onSegmentsChange]);
 
   useEffect(() => {
-    api.sttModels().then((v) => setModels(expectArray(v))).catch((err) => {
-      reportError(err);
-      setModels([]);
-    });
+    api.sttModels().then((v) => setModels(expectArray(v))).catch(reportError);
   }, []);
 
   useTauriEvent<Stage>("transcribe-progress", (payload) => {
     setStage(payload);
     if (payload.stage === "transcribe" && payload.done > 0) {
-      reload();
+      setReloadNonce((n) => n + 1);
     }
   });
 
-  const run = (resume: boolean) => {
-    if (!videoPath) return;
-    setBusy(true);
+  const run = (mediaId: string, resume: boolean) => {
+    setBusy(mediaId);
+    setConfirmRerun(null);
     setStopping(false);
-    setError(null);
     setStage({ stage: "load", done: 0, total: 1, percent: 0 });
-    api
-      .transcribe(videoPath, timelinePath, language, resume)
-      .then(() => api.loadTranscript(timelinePath))
-      .then((file) => {
-        setTranscript(file);
-        setBusy(false);
-        setStopping(false);
-        setStage(null);
-      })
-      .catch((e) => {
-        setError(String(e));
-        setBusy(false);
-        setStopping(false);
+    onTranscribe(mediaId, language, resume)
+      .then(() => setReloadNonce((n) => n + 1))
+      .catch(reportError)
+      .finally(() => {
+        setBusy(null);
         setStage(null);
       });
+  };
+
+  const requestRun = (target: Target, resume: boolean) => {
+    if (!resume && target.transcript && confirmRerun !== target.media.id) {
+      setConfirmRerun(target.media.id);
+      return;
+    }
+    run(target.media.id, resume);
   };
 
   const stop = () => {
     setStopping(true);
-    api.transcribeCancel().catch((err) => {
-      reportError(err);
-      setStopping(false);
-    });
+    api.transcribeCancel().then(() => setStopping(false)).catch(reportError);
   };
 
-  const toggle = (start: number) => {
-    setSelected((cur) => {
-      const next = new Set(cur);
-      if (next.has(start)) {
-        next.delete(start);
-      } else {
-        next.add(start);
-      }
-      return next;
-    });
-  };
-
-  const startEdit = (start: number, text: string) => {
+  const startEdit = (dataId: string, segmentId: number, text: string) => {
     editActionRef.current = null;
-    setEditing(start);
+    setEditing({ dataId, segmentId });
     setEditText(text);
   };
 
   const finishEdit = (save: boolean) => {
-    if (editing === null) return;
-    const start = editing;
+    if (!editing) return;
+    const { dataId, segmentId } = editing;
     const text = editText;
     editActionRef.current = save ? "save" : "cancel";
     setEditing(null);
     if (!save) return;
-    api.transcriptEdit(timelinePath, start, text).then(reload).catch((e) => {
-        reportError(e);
-        setError(String(e));
-      });
+    onPatchPhrase(dataId, segmentId, text)
+      .then((file) => setFiles((cur) => ({ ...cur, [dataId]: file })))
+      .catch(reportError);
   };
 
   const onEditBlur = () => {
@@ -163,71 +197,48 @@ export default function TranscriptPanel({
     finishEdit(true);
   };
 
-  const deleteSegment = (start: number) => {
-    api
-      .transcriptDeleteSegment(timelinePath, start)
-      .then(reload)
-      .catch((e) => {
-        reportError(e);
-        setError(String(e));
-      });
-    setSelected((cur) => {
-      const next = new Set(cur);
-      next.delete(start);
-      return next;
-    });
+  const deletePhrase = (dataId: string, segmentId: number) => {
+    onDeletePhrase(dataId, segmentId, cutVideo)
+      .then((dto) => setFiles((cur) => ({ ...cur, [dataId]: dto.transcript })))
+      .catch(reportError);
   };
 
-  const deleteTranscript = () => {
-    api
-      .transcriptDelete(timelinePath)
-      .then(() => {
-        setTranscript(null);
-        setSelected(new Set());
-        setConfirmDelete(false);
+  const requestSubs = () => {
+    const clipIds = selection.clipIds;
+    onGenerateSubs(clipIds, null)
+      .then((dto) => {
+        if (dto.conflicts.length > 0) setSubsAsk({ clipIds, names: dto.conflicts });
       })
-      .catch((e) => {
-        reportError(e);
-        setError(String(e));
-      });
+      .catch(reportError);
+  };
+
+  const chooseSubs = (mode: SubsMode) => {
+    const ask = subsAsk;
+    setSubsAsk(null);
+    if (!ask) return;
+    onGenerateSubs(ask.clipIds, mode).catch(reportError);
   };
 
   const installed = models.filter((m) => m.downloaded);
-  const partial = !!transcript && !transcript.finished && transcript.transcribed_secs > 0;
-  const selectedSegs = (transcript?.segments ?? []).filter((s) => selected.has(s.start));
-
   const q = query.trim().toLowerCase();
-  const segments = (transcript?.segments ?? []).filter((s) => !q || s.text.toLowerCase().includes(q));
   const stageLabel = stage
     ? stage.stage === "transcribe" || stage.stage === "stopped"
       ? `${t(`transcript.stage_${stage.stage}`)} ${stage.done} / ${stage.total}`
       : t(`transcript.stage_${stage.stage}`)
     : null;
+  const subsTargetLabel =
+    selection.clipIds.length > 0
+      ? t("transcript.subs_target_clips", selection.clipIds.length)
+      : t("transcript.subs_target_all");
 
   return (
     <div className="transcript">
       <h3>{t("transcript.title")}</h3>
-      {videoPath ? (
+      {!project ? (
+        <EmptyState>{t("transcript.open_project")}</EmptyState>
+      ) : (
         <>
           <Row>
-            {busy ? (
-              <Button disabled={stopping} onClick={stop}>
-                {stopping ? t("transcript.stopping") : t("transcript.stop")}
-              </Button>
-            ) : partial ? (
-              <>
-                <Button onClick={() => run(false)}>
-                  {t("transcript.start")}
-                </Button>
-                <Button onClick={() => run(true)}>
-                  {t("transcript.proceed")}
-                </Button>
-              </>
-            ) : (
-              <Button onClick={() => run(false)}>
-                {t("transcript.transcribe")}
-              </Button>
-            )}
             <Field variant="inline">
               {t("transcript.language")}
               <Select value={language} onChange={(e) => setLanguage(e.target.value)}>
@@ -254,77 +265,134 @@ export default function TranscriptPanel({
                 <span className="dim">{t("transcript.no_models")}</span>
               ))}
           </Row>
-          {stage && <WorkProgress label={stageLabel ?? ""} value={stage.percent} />}
-        </>
-      ) : (
-        <div className="dim">{t("transcript.open_video")}</div>
-      )}
-      {error && <Notice>{error}</Notice>}
-      {transcript && (
-        <>
           <Row>
-            <TextInput value={query} placeholder={t("transcript.search")} onChange={(e) => setQuery(e.target.value)} />
-            {confirmDelete ? (
-              <Button className="bad" onClick={deleteTranscript}>
-                {t("transcript.delete_confirm")}
-              </Button>
-            ) : (
-              <Button onClick={() => setConfirmDelete(true)}>
-                {t("transcript.delete_transcript")}
-              </Button>
-            )}
+            <CheckboxField
+              label={t("transcript.cut_video")}
+              checked={cutVideo}
+              onChange={setCutVideo}
+            />
           </Row>
-          {selected.size > 0 && (
-            <Row>
-              <span className="dim">{t("transcript.selected", selected.size)}</span>
-              <Button onClick={() => {
-                  onAddPhrases(selectedSegs);
-                  setSelected(new Set());
-                }}>
-                {t("transcript.add_clips")}
-              </Button>
-              <Button onClick={() => {
-                  onDeletePhraseCrops(selectedSegs);
-                  setSelected(new Set());
-                }}>
-                {t("transcript.delete_crop")}
-              </Button>
-            </Row>
-          )}
-          <div className="transcript-list">
-            {segments.map((s, i) => (
-              <div
-                key={`${s.start}-${i}`}
-                className="transcript-row"
-                data-selected={selected.has(s.start) || undefined}
-                data-current={(s.start <= currentTime && currentTime < s.end) || undefined}
-              >
-                <TextInput checked={selected.has(s.start)} onChange={() => toggle(s.start)}  type="checkbox"/>
-                <Button className="transcript-time" onClick={() => onPickPhrase(s.start, s.end)}>
-                  {fmtShort(s.start)}
-                </Button>
-                {editing === s.start ? (
-                  <TextInput data-editing="" value={editText} autoFocus onChange={(e) => setEditText(e.target.value)} onBlur={onEditBlur} onKeyDown={(e) => {
-                      if (e.key === "Enter") finishEdit(true);
-                      if (e.key === "Escape") finishEdit(false);
-                    }} />
+          <Row>
+            <TextInput
+              value={query}
+              placeholder={t("transcript.search")}
+              onChange={(e) => setQuery(e.target.value)}
+            />
+            <Button onClick={requestSubs}>{t("transcript.generate_subs")}</Button>
+            <span className="dim">{subsTargetLabel}</span>
+          </Row>
+          {stage && <WorkProgress label={stageLabel ?? ""} value={stage.percent} />}
+          {targets.length === 0 && <EmptyState>{t("transcript.no_media")}</EmptyState>}
+          {targets.map((target) => {
+            const dataId = target.transcript?.id ?? "";
+            const file = target.transcript ? files[target.transcript.id] : null;
+            const partial = !!file && !file.finished && file.transcribed_secs > 0;
+            const segments = (file?.segments ?? []).filter(
+              (s) => !q || s.text.toLowerCase().includes(q),
+            );
+            return (
+              <div className="transcript-media" key={target.media.id}>
+                <Row>
+                  <span className="transcript-media-name">{basename(target.media.origin)}</span>
+                  {busy === target.media.id ? (
+                    <Button disabled={stopping} onClick={stop}>
+                      {stopping ? t("transcript.stopping") : t("transcript.stop")}
+                    </Button>
+                  ) : partial ? (
+                    <>
+                      <Button
+                        className={confirmRerun === target.media.id ? "bad" : undefined}
+                        onClick={() => requestRun(target, false)}
+                      >
+                        {confirmRerun === target.media.id
+                          ? t("transcript.rerun_confirm")
+                          : t("transcript.start")}
+                      </Button>
+                      <Button onClick={() => requestRun(target, true)}>
+                        {t("transcript.proceed")}
+                      </Button>
+                    </>
+                  ) : (
+                    <Button
+                      className={confirmRerun === target.media.id ? "bad" : undefined}
+                      onClick={() => requestRun(target, false)}
+                    >
+                      {confirmRerun === target.media.id
+                        ? t("transcript.rerun_confirm")
+                        : t("transcript.transcribe")}
+                    </Button>
+                  )}
+                </Row>
+                {!file ? (
+                  <div className="dim">{t("transcript.no_transcript")}</div>
                 ) : (
-                  <Button className="transcript-text" onClick={() => onPickPhrase(s.start, s.end)}>
-                    {s.text}
-                  </Button>
+                  <div className="transcript-list">
+                    {segments.map((s, i) => (
+                      <div
+                        key={`${s.start}-${i}`}
+                        className="transcript-row"
+                        data-current={
+                          s.start <= currentTime && currentTime < s.end ? "" : undefined
+                        }
+                      >
+                        <Button
+                          className="transcript-time"
+                          onClick={() => onPickPhrase(s.start, s.end)}
+                        >
+                          {fmtShort(s.start)}
+                        </Button>
+                        {editing?.dataId === dataId && editing.segmentId === s.start ? (
+                          <TextInput
+                            data-editing=""
+                            value={editText}
+                            autoFocus
+                            onChange={(e) => setEditText(e.target.value)}
+                            onBlur={onEditBlur}
+                            onKeyDown={(e) => {
+                              if (e.key === "Enter") finishEdit(true);
+                              if (e.key === "Escape") finishEdit(false);
+                            }}
+                          />
+                        ) : (
+                          <Button
+                            className="transcript-text"
+                            onClick={() => onPickPhrase(s.start, s.end)}
+                          >
+                            {s.text}
+                          </Button>
+                        )}
+                        <span className="transcript-tools">
+                          <Button
+                            title={t("transcript.edit")}
+                            onClick={() => startEdit(dataId, s.start, s.text)}
+                          >
+                            ✎
+                          </Button>
+                          <Button
+                            title={t("transcript.delete")}
+                            onClick={() => deletePhrase(dataId, s.start)}
+                          >
+                            ✕
+                          </Button>
+                        </span>
+                      </div>
+                    ))}
+                  </div>
                 )}
-                <span className="transcript-tools">
-                  <Button title={t("transcript.edit")} onClick={() => startEdit(s.start, s.text)}>
-                    ✎
-                  </Button>
-                  <Button title={t("transcript.delete")} onClick={() => deleteSegment(s.start)}>
-                    ✕
-                  </Button>
-                </span>
               </div>
-            ))}
-          </div>
+            );
+          })}
         </>
+      )}
+      {subsAsk && (
+        <Modal title={t("transcript.subs_conflict_title")} onClose={() => setSubsAsk(null)}>
+          <div>{t("transcript.subs_conflict", subsAsk.names.join(", "))}</div>
+          <Row>
+            <Button onClick={() => chooseSubs("replace")}>{t("transcript.subs_replace")}</Button>
+            <Button onClick={() => chooseSubs("append")}>{t("transcript.subs_append")}</Button>
+            <Button onClick={() => setSubsAsk(null)}>{t("transcript.cancel")}</Button>
+          </Row>
+        </Modal>
       )}
     </div>
   );

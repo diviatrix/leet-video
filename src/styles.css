@@ -1005,6 +1005,16 @@ button.rec {
   padding-top: var(--sp-3);
 }
 
+.transcript-media {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+}
+
+.transcript-media-name {
+  font-weight: 700;
+}
+
 .hl-row {
   display: flex;
   gap: var(--sp-1);

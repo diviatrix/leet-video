@@ -33,6 +33,9 @@ import type {
   UpdateChannel,
   V2Timeline,
   WatermarkJob,
+  SubsMode,
+  SubsGenerateDto,
+  TranscriptDeleteDto,
 } from "./types";
 export const api = {
   getConfig: () => invoke<Config>("get_config"),
@@ -47,9 +50,25 @@ export const api = {
   aiModels: (settings: AiConfig) => invoke<AiModel[]>("ai_models", { settings }),
   transcribe: (video: string, timeline: string, language: string, resume: boolean) =>
     invoke<string>("transcribe", { video, timeline, language, resume }),
+  transcribeMedia: (projectDir: string, mediaId: string, language: string, resume: boolean) =>
+    invoke<string>("transcribe_media", { projectDir, mediaId, language, resume }),
   transcribeCancel: () => invoke<void>("transcribe_cancel"),
   transcriptEdit: (timeline: string, start: number, text: string) =>
     invoke<void>("transcript_edit", { timeline, start, text }),
+  transcriptPatchPhrase: (projectDir: string, dataId: string, segmentId: number, text: string) =>
+    invoke<TranscriptFile>("transcript_patch_phrase", { projectDir, dataId, segmentId, text }),
+  transcriptDeletePhrase: (
+    projectDir: string,
+    dataId: string,
+    segmentId: number,
+    cutVideo: boolean,
+  ) =>
+    invoke<TranscriptDeleteDto>("transcript_delete_phrase", {
+      projectDir,
+      dataId,
+      segmentId,
+      cutVideo,
+    }),
   transcriptDeleteSegment: (timeline: string, start: number) =>
     invoke<void>("transcript_delete_segment", { timeline, start }),
   transcriptDelete: (timeline: string) => invoke<void>("transcript_delete", { timeline }),
@@ -97,6 +116,10 @@ export const api = {
     invoke<V2Timeline>("clip_delete", { projectDir, clipId }),
   clipSplit: (projectDir: string, clipId: string, at: number, suffix: string) =>
     invoke<V2Timeline>("clip_split", { projectDir, clipId, at, suffix }),
+  clipRemoveRange: (projectDir: string, start: number, end: number) =>
+    invoke<V2Timeline>("clip_remove_range", { projectDir, start, end }),
+  subsGenerate: (projectDir: string, clipIds: string[], mode: SubsMode | null) =>
+    invoke<SubsGenerateDto>("subs_generate", { projectDir, clipIds, mode }),
   clipExtractAudio: (projectDir: string, clipId: string) =>
     invoke<ClipExtractAudioDto>("clip_extract_audio", { projectDir, clipId }),
   libraryList: () => invoke<AssetItem[]>("library_list"),

@@ -190,6 +190,16 @@ export interface TranscriptFile {
   finished: boolean;
   segments: TranscriptSegment[];
 }
+export type SubsMode = "replace" | "append";
+export interface TranscriptDeleteDto {
+  transcript: TranscriptFile;
+  timeline: V2Timeline;
+}
+export interface SubsGenerateDto {
+  timeline: V2Timeline;
+  created_track_ids: string[];
+  conflicts: string[];
+}
 
 export type SourceKind = "recording" | "stream";
 export interface SourceInfo {

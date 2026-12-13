@@ -49,6 +49,7 @@ import type {
   TrackStatus,
   TranscriptSegment,
   UpdateInfo,
+  V2Clip,
   WatermarkJob,
 } from "./types";
 import { basename, fmtHms, stem } from "./time";
@@ -64,15 +65,35 @@ const assetAudioDuration = (projectDir: string, name: string): Promise<number> =
       done(Number.isFinite(el.duration) && el.duration > 0 ? el.duration : 5);
     el.onerror = () => done(5);
   });
-const itemVars = (el: HTMLElement | null, item: TrackItem) => {
+const previewTextVars = (
+  el: HTMLElement | null,
+  x: number,
+  y: number,
+  w: number,
+  opacity: number,
+  size: number,
+  color: string,
+) => {
   if (!el) return;
-  el.style.setProperty("--it-x", `${(item.x * 100).toFixed(3)}%`);
-  el.style.setProperty("--it-y", `${(item.y * 100).toFixed(3)}%`);
-  el.style.setProperty("--it-w", `${(item.w * 100).toFixed(3)}%`);
-  el.style.setProperty("--it-op", String(item.opacity));
-  el.style.setProperty("--it-size", `${(item.size * 100).toFixed(3)}cqh`);
-  el.style.setProperty("--it-color", item.color);
+  el.style.setProperty("--it-x", `${(x * 100).toFixed(3)}%`);
+  el.style.setProperty("--it-y", `${(y * 100).toFixed(3)}%`);
+  el.style.setProperty("--it-w", `${(w * 100).toFixed(3)}%`);
+  el.style.setProperty("--it-op", String(opacity));
+  el.style.setProperty("--it-size", `${(size * 100).toFixed(3)}cqh`);
+  el.style.setProperty("--it-color", color);
 };
+const itemVars = (el: HTMLElement | null, item: TrackItem) =>
+  previewTextVars(el, item.x, item.y, item.w, item.opacity, item.size, item.color);
+const clipTextVars = (el: HTMLElement | null, clip: V2Clip) =>
+  previewTextVars(
+    el,
+    clip.x ?? 0.05,
+    clip.y ?? 0.05,
+    clip.w ?? 0.3,
+    clip.opacity ?? 1,
+    clip.size ?? 0.08,
+    clip.color ?? "#ffffff",
+  );
 export default function App() {
   const videoRef = useRef<HTMLVideoElement>(null);
   const razorRef = useRef<() => void>(() => {});
@@ -163,6 +184,17 @@ export default function App() {
     }
     return out;
   }, [project, currentTime]);
+  const previewTextClips = useMemo(() => {
+    const out: V2Clip[] = [];
+    for (const track of projectApi.timeline?.tracks ?? []) {
+      for (const clip of track.clips ?? []) {
+        if (clip.kind === "text" && currentTime >= clip.start && currentTime < clip.end) {
+          out.push(clip);
+        }
+      }
+    }
+    return out;
+  }, [projectApi.timeline, currentTime]);
   const primaryTrackId = project?.tracks.primary ?? null;
   const clipAtPlayhead = (project?.clips?.clips ?? []).some(
     (c) => currentTime > c.in && currentTime < c.out,
@@ -1138,6 +1170,15 @@ export default function App() {
                 onClose={() => setCropClipId(null)}
               />
             )}
+            {previewTextClips.map((clip) => (
+              <div
+                key={clip.id}
+                className="preview-item-wrap"
+                ref={(el) => clipTextVars(el, clip)}
+              >
+                <div className="preview-item preview-text">{clip.text}</div>
+              </div>
+            ))}
             {previewItems.map(({ item, trackId }) => (
               <div
                 key={item.id}
@@ -1452,9 +1493,15 @@ export default function App() {
                 selection={selection}
                 projectName={projectApi.project?.file.name ?? ""}
                 counts={{
-                  tracks: project?.tracks.tracks.length ?? 0,
-                  clips: clipsFile.clips.length,
-                  markers: markers.length,
+                  tracks: projectApi.timeline?.tracks.length ?? 0,
+                  clips: (projectApi.timeline?.tracks ?? []).reduce(
+                    (n, tr) => n + (tr.clips?.length ?? 0),
+                    0,
+                  ),
+                  markers: Object.values(projectApi.infoMarkers).reduce(
+                    (n, ms) => n + ms.length,
+                    0,
+                  ),
                   imports: projectApi.project?.file.imports.length ?? 0,
                 }}
                 clips={clipsFile.clips}
@@ -1512,51 +1559,29 @@ export default function App() {
               )
             }
             transcript={
-              project ? (
-                <TranscriptPanel
-                  t={t}
-                  timelinePath={project.timeline_path}
-                  videoPath={project.video_path ?? null}
-                  currentTime={currentTime}
-                  defaultLanguage={config.stt.language}
-                  sttEngine={config.stt.engine}
-                  defaultModel={config.stt.model}
-                  onModelChange={(model) => {
-                    const next: Config = { ...config, stt: { ...config.stt, model } };
-                    setConfig(next);
-                    void api.saveConfig(next).catch(reportError);
-                  }}
-                  onPickPhrase={pickPhrase}
-                  onSegmentsChange={setTranscriptSegments}
-                  onAddPhrases={(phrases) => {
-                    const clips = projectRef.current?.clips?.clips ?? [];
-                    const added = phrases.map((p, i) => ({
-                      id: crypto.randomUUID(),
-                      name: `phrase_${clips.length + i + 1}`,
-                      in: p.start,
-                      out: p.end,
-                      crop: null,
-                      flag: null,
-                      audio: { volume: 1, mute: false, replace: null, duck: null },
-                      enabled: true,
-                    }));
-                    persistClips([...clips, ...added]);
-                  }}
-                  onDeletePhraseCrops={(phrases) => {
-                    const clips = projectRef.current?.clips?.clips ?? [];
-                    persistClips(
-                      clips.filter(
-                        (c) =>
-                          !phrases.some(
-                            (p) => Math.abs(c.in - p.start) < 0.5 && Math.abs(c.out - p.end) < 0.5,
-                          ),
-                      ),
-                    );
-                  }}
-                />
-              ) : (
-                <EmptyState>{t("sidebar.open_video")}</EmptyState>
-              )
+              <TranscriptPanel
+                t={t}
+                project={projectApi.project}
+                timeline={projectApi.timeline}
+                selection={selection}
+                currentTime={currentTime}
+                defaultLanguage={config.stt.language}
+                sttEngine={config.stt.engine}
+                defaultModel={config.stt.model}
+                onModelChange={(model) => {
+                  const next: Config = { ...config, stt: { ...config.stt, model } };
+                  setConfig(next);
+                  void api.saveConfig(next).catch(reportError);
+                }}
+                onPickPhrase={pickPhrase}
+                onSegmentsChange={setTranscriptSegments}
+                onTranscribe={(mediaId, language, resume) =>
+                  projectApi.transcribeMedia(mediaId, language, resume).then(() => undefined)
+                }
+                onPatchPhrase={projectApi.patchPhrase}
+                onDeletePhrase={projectApi.deletePhrase}
+                onGenerateSubs={projectApi.subsGenerate}
+              />
             }
             highlights={
               project?.video_path ? (

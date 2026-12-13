@@ -8,6 +8,10 @@ import type {
   ImportRecord,
   Marker,
   ProjectFile,
+  SubsGenerateDto,
+  SubsMode,
+  TranscriptDeleteDto,
+  TranscriptFile,
   V2Clip,
   V2Timeline,
 } from "./types";
@@ -49,6 +53,15 @@ export interface ProjectApi {
   deleteClip: (clipId: string) => Promise<void>;
   splitClip: (clipId: string, at: number, suffix: string) => Promise<void>;
   extractAudio: (clipId: string) => Promise<void>;
+  removeRange: (start: number, end: number) => Promise<void>;
+  transcribeMedia: (mediaId: string, language: string, resume: boolean) => Promise<string>;
+  patchPhrase: (dataId: string, segmentId: number, text: string) => Promise<TranscriptFile>;
+  deletePhrase: (
+    dataId: string,
+    segmentId: number,
+    cutVideo: boolean,
+  ) => Promise<TranscriptDeleteDto>;
+  subsGenerate: (clipIds: string[], mode: SubsMode | null) => Promise<SubsGenerateDto>;
 }
 
 export function useProject(): ProjectApi {
@@ -174,6 +187,49 @@ export function useProject(): ProjectApi {
     },
     [project, reload],
   );
+  const removeRange = useCallback(
+    (start: number, end: number) => {
+      if (!project) return Promise.reject(new Error("no project open"));
+      return api.clipRemoveRange(project.dir, start, end).then((tl) => setTimeline(tl));
+    },
+    [project],
+  );
+  const transcribeMedia = useCallback(
+    (mediaId: string, language: string, resume: boolean) => {
+      if (!project) return Promise.reject(new Error("no project open"));
+      return api.transcribeMedia(project.dir, mediaId, language, resume).then((id) =>
+        reload().then(() => id),
+      );
+    },
+    [project, reload],
+  );
+  const patchPhrase = useCallback(
+    (dataId: string, segmentId: number, text: string) => {
+      if (!project) return Promise.reject(new Error("no project open"));
+      return api.transcriptPatchPhrase(project.dir, dataId, segmentId, text);
+    },
+    [project],
+  );
+  const deletePhrase = useCallback(
+    (dataId: string, segmentId: number, cutVideo: boolean) => {
+      if (!project) return Promise.reject(new Error("no project open"));
+      return api.transcriptDeletePhrase(project.dir, dataId, segmentId, cutVideo).then((dto) => {
+        setTimeline(dto.timeline);
+        return dto;
+      });
+    },
+    [project],
+  );
+  const subsGenerate = useCallback(
+    (clipIds: string[], mode: SubsMode | null) => {
+      if (!project) return Promise.reject(new Error("no project open"));
+      return api.subsGenerate(project.dir, clipIds, mode).then((dto) => {
+        setTimeline(dto.timeline);
+        return dto;
+      });
+    },
+    [project],
+  );
   useEffect(() => {
     if (!project || !timeline) {
       setInfoMarkers({});
@@ -229,5 +285,10 @@ export function useProject(): ProjectApi {
     deleteClip,
     splitClip,
     extractAudio,
+    removeRange,
+    transcribeMedia,
+    patchPhrase,
+    deletePhrase,
+    subsGenerate,
   };
 }
