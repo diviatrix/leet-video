@@ -56,6 +56,7 @@ Arguments and results are JSON.
 | `render_clips` / `render_full_video` / `render_cancel` / `export_project` | Rendering and export (`export_project` writes a project archive without dialogs) |
 | `chat_overlay_open` / `chat_overlay_close` | Chat overlay window |
 | `show_notification`, `obs_control`, `stream_settings`, `audio_devices`, `hotkeys_supported`, `update_check` | System integration |
+| `library_list`, `library_import`, `library_delete` | Media library (global pool; `library_import` writes into project assets when `project_dir` is given) |
 | `window_snapshot` | Screenshot of the app window (PNG base64; Linux builds) |
 | `timeline_snapshot` | Screenshot of the rendered timeline canvas (PNG base64) |
 

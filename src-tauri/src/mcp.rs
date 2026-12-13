@@ -282,13 +282,28 @@ type ToolDef = (
 );
 
 pub fn tools() -> Vec<Value> {
-    let defs: [ToolDef; 40] = [
+    let defs: [ToolDef; 43] = [
         (
             "app_status",
             "App version, tracker (recording/streaming/OBS) and dependency status",
             &[],
         ),
         ("audio_devices", "List of system audio input devices", &[]),
+        (
+            "library_list",
+            "Media library assets (global pool, works without a project)",
+            &[],
+        ),
+        (
+            "library_import",
+            "Import a file into the media library (or into project assets when project_dir is given)",
+            &[("src", "string", true), ("project_dir", "string", false)],
+        ),
+        (
+            "library_delete",
+            "Delete an asset from the media library by name",
+            &[("name", "string", true)],
+        ),
         (
             "hotkeys_supported",
             "Whether global hotkeys are supported on this system",
@@ -559,6 +574,16 @@ fn call_tool_inner(
         "audio_devices" => Ok(tool_result(run(tauri::async_runtime::block_on(
             commands::system::audio_devices(),
         ))?)),
+        "library_list" => Ok(tool_result(run(commands::library::library_list(state))?)),
+        "library_import" => Ok(tool_result(run(commands::library::library_import(
+            state,
+            arg(&args, "src")?,
+            arg(&args, "project_dir")?,
+        ))?)),
+        "library_delete" => Ok(tool_result(run(commands::library::library_delete(
+            state,
+            arg(&args, "name")?,
+        ))?)),
         "hotkeys_supported" => Ok(tool_result(json!(commands::system::hotkeys_supported()))),
         "show_notification" => {
             commands::system::show_notification(
@@ -808,11 +833,11 @@ mod tests {
     #[test]
     fn tools_have_unique_names_and_schemas() {
         let list = tools();
-        assert_eq!(list.len(), 40);
+        assert_eq!(list.len(), 43);
         let mut names: Vec<&str> = list.iter().map(|t| t["name"].as_str().unwrap()).collect();
         names.sort_unstable();
         names.dedup();
-        assert_eq!(names.len(), 40);
+        assert_eq!(names.len(), 43);
         for t in &list {
             assert_eq!(t["inputSchema"]["type"], "object");
         }
