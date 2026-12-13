@@ -155,7 +155,7 @@ Windows — `%APPDATA%\leet-video\config.json`.
 | `data.dir` | string | session data directory; empty (default) = `<Documents>/leet-video` |
 | `data.same_as_records` | bool | keep session JSON next to recordings (default `true`); stream sessions always use `data.dir` |
 | `timeline.style` | string | heatmap drawing style: `bars` (default) \| `curve` \| `filled` |
-| `timeline.audio_source` | string | audio heatmap lane source: `microphone` (default — the recorded mic samples) \| `video` — the video file audio, analyzed into `<stem>/track-cache/<primary track id>.loudness.json` (section 7) |
+| `timeline.audio_source` | string | audio heatmap lane source: `microphone` (default — the recorded mic samples) \| `video` — the video file audio, analyzed into `track-cache/<import id>.loudness.json` (section 7) |
 | `timeline.opacity` | int | heatmap opacity, 0..=100 (default `100`); overlapping types mix colors |
 | `timeline.color_flags` | string | marker/flag color, `#rrggbb` (default `#ef4444`) |
 | `timeline.color_apm` | string | APM heatmap color (default `#38bdf8`) |
@@ -221,7 +221,7 @@ when the config is created, existing configs are never rewritten:
 ### APM
 
 Action recording (actions per minute): user actions are written into the same
-timeline file (`<stem>.json` → `apm[]`, see section 2).
+tracking data file (`apm[]`, see section 2).
 
 | Field | Type | Description |
 |---|---|---|
@@ -256,7 +256,7 @@ Semantics:
 ### Microphone
 
 Microphone activity recording: per-second audio level samples are written into
-the same timeline file (`<stem>.json` → `mic[]`, see section 2).
+the same tracking data file (`mic[]`, see section 2).
 
 | Field | Type | Description |
 |---|---|---|
@@ -300,52 +300,112 @@ fields are serde-defaulted — old configs without a `chat` block load unchanged
 
 ---
 
-## Project — `<stem>/`
+## Project
 
-Every data file of one video lives in a subfolder next to that video:
-`<video dir>/<stem>/`, where `<stem>` is the video file name without
-extension. Opening a video creates the folder and migrates legacy
-side-by-side files (`<stem>.json`, `<stem>.clips.json`,
-`<stem>.transcript.json`, `<stem>.highlights.json`, `<stem>.vdyn` — from the
-video folder or `~/Documents/leet-video/`) into it. Recordings create the
-project on stop (or on start, when the video file name is already known).
+The project is the root of everything; a video is not the anchor - it is an
+import and part of the project. All data processes follow ONE pipeline and
+one reference tree (behavior.md → Data pipeline):
+
+```
+Project (root manifest: project.json)
+  -> Import        source stage: immutable originals, referenced by origin,
+                   never modified (media bytes are huge - referenced, not
+                   copied; an explicit copy-to-project action snapshots them
+                   into sources/)
+    -> Copy        project data stage: the import data file data/<id>.json -
+                   the only place changes live (crops, corrected flags/texts)
+      -> Timeline  entity stage: timeline.json - tracks, clips, trims,
+                   subtitle batches, links (new entities and further edits)
+```
+
+Every entity knows its parent and stage: timeline entities reference
+imports, imports belong to the project. The pipeline is generic - video,
+tracking/analysis JSON, transcribe and AI highlights all enter the same way.
+
+### `project.json`
 
 ```json
 {
   "version": 1,
-  "video_file": "stream.mkv"
+  "name": "My stream",
+  "imports": [
+    {
+      "id": "e6f7a8b9-c0d1-4e2f-b034-5c6d7e8f90a1",
+      "kind": "video",
+      "origin": "/home/user/Videos/stream.mkv",
+      "snapshot": null,
+      "data": "data/e6f7a8b9-c0d1-4e2f-b034-5c6d7e8f90a1.json",
+      "parent": null
+    },
+    {
+      "id": "f7a8b9c0-d1e2-4f3a-c456-7d8e9f0a1b2c",
+      "kind": "tracking",
+      "origin": "/home/user/Documents/leet-video/20261210-203000.json",
+      "snapshot": null,
+      "data": "data/f7a8b9c0-d1e2-4f3a-c456-7d8e9f0a1b2c.json",
+      "parent": "e6f7a8b9-c0d1-4e2f-b034-5c6d7e8f90a1"
+    }
+  ]
 }
 ```
 
 | Field | Type | Description |
 |---|---|---|
 | `version` | int | current: **1** |
-| `video_file` | string | the video file name in the parent folder |
+| `name` | string | project display name |
+| `imports[]` | array | import records (the source stage) |
+| `imports[].id` | uuid | stable id (backend-assigned) |
+| `imports[].kind` | string | `video`, `audio`, `image`, `tracking`, `transcript` or `highlights` |
+| `imports[].origin` | string | path of the external original; never modified |
+| `imports[].snapshot` | string \| null | `sources/<id>.<ext>` after an explicit copy-to-project; `null` = the media is used from `origin` |
+| `imports[].data` | string | the import data file `data/<id>.json` (the copy stage) |
+| `imports[].parent` | uuid \| null | the import this one belongs to: tracking/transcript/highlights of a video, or derived media (audio extracted from a video clip) |
 
-| File | Contents |
+JSON sources (tracking, transcribe, AI highlights) are copied into their
+data file once at import - the original stays untouched and the copy is what
+changes. Media imports (`video`, `audio`, `image`) are referenced by `origin`
+(there is no byte copy by default); their data file holds the source-level
+edits such as the crop.
+
+### Import data files - `data/<id>.json`
+
+The copy stage: the only modifiable source-derived state.
+
+| Import kind | Data file contents |
+|---|---|
+| `video`, `audio`, `image` | source-level edits (the crop, below) |
+| `tracking` | a copy of the tracking/analysis JSON (section 2 format) |
+| `transcript` | a copy of the transcribe JSON (section 4 format) |
+| `highlights` | a copy of the AI highlights JSON (section 6 format) |
+
+Source-level edits (`video`/`image` imports):
+
+| Field | Type | Description |
+|---|---|---|
+| `crop` | object \| null | source region `{x, y, w, h}` placed at the clip `x`/`y` over the frame; `null` = full frame |
+
+### Project folder layout
+
+| Path | Contents |
 |---|---|
 | `project.json` | the manifest (above) |
-| `timeline.json` | section 2 (legacy name `<stem>.json`) |
-| `clips.json` | section 3 (legacy name `<stem>.clips.json`) |
-| `assets/` | section 8 (imported library media) |
-| `transcript.json` | section 4 (legacy name `<stem>.transcript.json`) |
-| `dynamics.vdyn` | section 5 (legacy name `<stem>.vdyn`) |
-| `tracks.json` | section 7 (created on first open) |
-| `track-cache/` | section 7 (per-track analysis caches) |
-| `highlights.json` | section 6 (legacy name `<stem>.highlights.json`) |
+| `sources/` | immutable snapshots: media on an explicit copy-to-project, derived media (audio extracted from a video clip) |
+| `data/<id>.json` | import data files (the copy stage) |
+| `timeline.json` | section 7 (the project timeline: tracks, clips, links) |
+| `clips.json` | section 3 (the Clips export queue - unchanged flow) |
+| `assets/` | section 8 (library media placed into the project) |
+| `track-cache/` | derived per-track analysis caches |
+| `dynamics.vdyn` | section 5 (derived working file) |
 
 ---
 
-## 2. Timeline — `<stem>/timeline.json`
+## 2. Tracking data — `data/<id>.json` (`tracking` imports)
 
-**Location:** the project folder `<stem>/` next to the video file (see
-"Project" above). A stream without recording writes a session file named by
-the stream start timestamp (`YYYYMMDD-HHMMSS.json`) in
-`~/Documents/leet-video/` (Linux: XDG Documents; Windows: My Documents).
-
-Opening a project looks in the project folder; legacy side-by-side files
-(`<stem>.json` in the video folder or `~/Documents/leet-video/`) are migrated
-into the project folder on first open.
+**Location:** the data file of a `tracking` import (see "Project" above): the
+project copy of an external session JSON - a tracker session file
+(`YYYYMMDD-HHMMSS.json` in `~/Documents/leet-video/`, Linux: XDG Documents;
+Windows: My Documents) or another analysis result. The external original is
+never modified; the copy is what the info lane edits write to.
 
 ```json
 {
@@ -428,7 +488,7 @@ other sessions are never lost).
 
 ---
 
-## 3. Clip queue — `<stem>/clips.json`
+## 3. Clip queue — `clips.json`
 
 **Location:** the project folder, next to the timeline.
 
@@ -479,7 +539,7 @@ other sessions are never lost).
   if it cannot be detected — the upper bound is 12 Mbps. Passed to ffmpeg as
   `-b:v`/`-maxrate` (buffer — double the bitrate).
 - `fast_copy`: `-c copy`, boundaries snap to the nearest keyframe.
-- `subtitles.enabled`: speech phrases from `<stem>.transcript.json` are burned
+- `subtitles.enabled`: speech phrases from the transcribe data file (section 4) are burned
   into the rendered clips as captions (ffmpeg `ass` filter). Per clip the
   phrase times are shifted to the clip start and clamped to the clip; only
   phrases overlapping the clip are rendered. Style: Arial, white with a black
@@ -501,7 +561,7 @@ other sessions are never lost).
   `clips.json`, `transcript.json`, `highlights.json`, `tracks.json` with media
   references rewritten to archive-relative names). Derived caches
   (`dynamics.vdyn`, `track-cache/`) are not archived. Import extracts the
-  layout (video + `<stem>/` + media) into a chosen folder and opens the
+  layout (video + the project folder + media) into a chosen folder and opens the
   video.
 
 ---
@@ -520,7 +580,7 @@ editor's stale copy**, samples missing from disk are kept.
 
 ---
 
-## 4. Transcript — `<stem>/transcript.json`
+## 4. Transcript — `data/<id>.json` (`transcript` imports)
 
 Speech recognition result for a session (see behavior.md → "Text Timeline").
 Produced by the Transcribe job from the session video — via the local engines
@@ -554,13 +614,13 @@ recognition; pauses divide phrases, see `stt.pause_secs`), with phrase offsets a
 
 ---
 
-## 5. Video Dynamic working file — `<stem>/dynamics.vdyn`
+## 5. Video Dynamic working file — `dynamics.vdyn`
 
 Visual dynamics analysis of the video (see behavior.md → "Video Dynamic").
 Derived data cache — safe to delete, the file is rebuilt by reprocessing.
 
 **Location:** the project folder next to the video file
-(`<stem>/dynamics.vdyn`). Not written atomically (a partially written file
+(`dynamics.vdyn`). Not written atomically (a partially written file
 fails the size check on read and is rebuilt).
 
 **Contents:** keyframes only — grayscale matrices (wide side 8..=128 px,
@@ -600,10 +660,11 @@ small changes → small `d`, scene cuts → large `d`. The last keyframe produce
 no sample. Samples are sorted by `t`; the heatmap draws each sample over its
 interval.
 
-## 6. Highlights — `<stem>/highlights.json`
+## 6. Highlights — `data/<id>.json` (`highlights` imports)
 
-Working result of highlight detection (behavior.md → Highlights). Written in
-the project folder next to the video, fully rewritten on every generation.
+Result of highlight detection (behavior.md → Highlights) - an AI source. Stored
+as the data file of a `highlights` import (see "Project"), fully rewritten on
+every generation; the original result is never modified.
 
 ```json
 {
@@ -633,14 +694,15 @@ the project folder next to the video, fully rewritten on every generation.
 | `items[].reason` | string | Short human-readable description of what is visible in the segment (AI text or generated signal summary). Only visible content — no invented events; unclear content is described in general terms. |
 | `items[].sources` | string[] | Contributing signals: `dynamics`, `apm`, `speech`, `marker`, `ai`. |
 
-## 7. Timeline — `<stem>/tracks.json`
+## 7. Project timeline — `timeline.json`
 
-Clip-based timeline (behavior.md → Tracks). The file stores tracks of three
-kinds and the clips on them; the opened video is loaded as a **video clip**
-on a new video track (an empty window has no tracks at all - opening a video
-creates the first one). A clip with a data JSON gets a linked **info track**
-that follows every change of the clip. Version 2 is a new format; older
-files are not supported and fail to load.
+Entity stage of the pipeline (behavior.md → Timeline): tracks, clips and
+links - the entities the user creates and their edits. Clips reference
+imports by id (`clip.import`), never paths. An empty project has no tracks at
+all; importing a video creates the first video track with the video clip on
+it. A clip whose import has data files gets a linked **info track** that
+follows every change of the clip. Version 2 is a new format; files of other
+versions are rejected - no migrations.
 
 ```json
 {
@@ -661,13 +723,12 @@ files are not supported and fail to load.
         {
           "id": "b3c4d5e6-f7a8-4b9c-8d0e-1f2a3b4c5d6e",
           "kind": "video",
-          "source": "stream.mkv",
+          "import": "e6f7a8b9-c0d1-4e2f-b034-5c6d7e8f90a1",
           "start": 0.0,
           "end": 812.5,
           "in": 0.0,
           "out": 812.5,
-          "volume": 1.0,
-          "data": "timeline.json"
+          "volume": 1.0
         },
         {
           "id": "c4d5e6f7-a8b9-4c0d-9e1f-2a3b4c5d6e7f",
@@ -680,7 +741,8 @@ files are not supported and fail to load.
           "w": 0.3,
           "opacity": 1.0,
           "size": 0.08,
-          "color": "#ffffff"
+          "color": "#ffffff",
+          "generated_from": "f7a8b9c0-d1e2-4f3a-c456-7d8e9f0a1b2c"
         }
       ]
     },
@@ -691,9 +753,9 @@ files are not supported and fail to load.
       "muted": false,
       "clips": [
         {
-          "id": "e6f7a8b9-c0d1-4e2f-b034-5c6d7e8f90a1",
+          "id": "e6f7a8b9-c0d1-4e2f-b034-5c6d7e8f90a2",
           "kind": "audio",
-          "source": "assets/music.mp3",
+          "import": "0a1b2c3d-4e5f-6a7b-8c9d-0e1f2a3b4c5d",
           "start": 0.0,
           "end": 180.0,
           "in": 30.0,
@@ -710,12 +772,15 @@ Track kinds:
 
 | Kind | Contents | Notes |
 | --- | --- | --- |
-| `video` | `video` clips, `text` clips (subtitles visible on the video), `image` clips | the layer order for the export is the track order, top = front; a video clip may contain audio (see `volume`); splitting video and audio (context menu) keeps the video clip in place and creates an audio track below it with the separated sound |
-| `audio` | `audio` clips | mixed into the export |
-| `info` | nothing (no `clips`) | analytics track: flags, highlights and heat of the data file of the clip named by `bound`; it always follows that clip's moves and trims |
+| `video` | `video` clips, `text` clips (subtitles over the video, their own lanes), `image` clips | the layer order for the export is the track order, top = front; a video clip may contain audio (`volume`); splitting video and audio (context menu) keeps the video clip (`volume: 0`) and creates an audio track below with an audio clip of the derived audio import |
+| `audio` | `audio` clips (including derived imports) | mixed into the preview and the export |
+| `info` | nothing (no `clips`) | flags, heat, highlights and transcribe texts from the data files of the clip's import and its child imports, visualized through the clip time mapping; follows every move/trim of the bound clip; auto-managed, not deletable |
 
-Clip editing (behavior.md → Timeline): every clip on the timeline is movable
-(body drag), trimmable (edge drag) and croppable with the mouse.
+Clip editing (behavior.md → Timeline): every clip is movable (body drag),
+trimmable (edge drag) and croppable (the crop lives in the import data
+file). Razor split at the playhead yields two clips with matching `in`. Time
+mapping: `[start, end]` on the timeline plays `[in, out]` of the source with
+`out - in = end - start`.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -729,23 +794,22 @@ Clip editing (behavior.md → Timeline): every clip on the timeline is movable
 | `tracks[].clips[]` | array | clips on the track (`video`/`audio` tracks only) |
 | `tracks[].clips[].id` | uuid | stable id (assigned by the backend) |
 | `tracks[].clips[].kind` | string | `video`, `audio`, `text` or `image` |
-| `tracks[].clips[].source` | string | media file for `video`/`audio`/`image` clips; absolute or relative to the video folder (usually `assets/<name>`) |
-| `tracks[].clips[].text` | string | text content of `text` clips (subtitles) |
+| `tracks[].clips[].import` | uuid | the imported source the clip plays (`video`/`audio`/`image`); `text` clips have no import |
+| `tracks[].clips[].text` | string | `text` clips: content (a subtitle or a label) |
 | `tracks[].clips[].start` | float | timeline position of the clip start, seconds |
 | `tracks[].clips[].end` | float | timeline position of the clip end, seconds |
-| `tracks[].clips[].in` | float \| null | trim window start inside the source, seconds; media clips keep `out - in = end - start`; `null` for `text`/`image` |
-| `tracks[].clips[].out` | float \| null | trim window end inside the source, seconds; `null` for `text`/`image` |
+| `tracks[].clips[].in` | float \| null | source window start, seconds; media clips keep `out - in = end - start`; `null` for `text` |
+| `tracks[].clips[].out` | float \| null | source window end, seconds; `null` for `text` |
 | `tracks[].clips[].x` | float | `text`/`image`: top-left as a frame fraction 0..=1 |
 | `tracks[].clips[].y` | float | `text`/`image`: top-left as a frame fraction 0..=1 |
 | `tracks[].clips[].w` | float | `text`/`image`: width as a frame fraction |
 | `tracks[].clips[].opacity` | float | `text`/`image`: 0..=1 |
 | `tracks[].clips[].size` | float | `text`: text height as a frame fraction |
 | `tracks[].clips[].color` | string | `text`: `#rrggbb` |
-| `tracks[].clips[].volume` | float | `video`/`audio`: 0..=2; `0` mutes the clip's own audio (set when video and audio are split) |
-| `tracks[].clips[].crop` | object \| null | `video`/`image`: optional source region `{x, y, w, h}` placed at the clip `x`/`y` over the frame; `null` = full frame |
-| `tracks[].clips[].data` | string \| null | the clip's session data JSON (section 3, flags/heat; the highlights file sits next to it); `null` = no data; presence of this field is what creates the linked `info` track |
+| `tracks[].clips[].volume` | float | `video`/`audio`: 0..=2; `0` mutes the clip's own audio (after a video/audio split) |
+| `tracks[].clips[].generated_from` | uuid \| null | provenance: the import the clip was generated from (subtitle clips from a `transcript` import); `null` for manual clips |
 
-### Track analysis caches — `<stem>/track-cache/`
+### Track analysis caches — `track-cache/`
 
 Per-track analysis results (behavior.md → Tracks). Derived data — safe to
 delete. The file name is the `tracks[].id` plus an extension:
@@ -784,7 +848,7 @@ A model counts as downloaded only when **all** files of its catalog entry are
 present. Downloads go through the shared downloader (`.part` + rename,
 retries); the catalog stores file names, sizes and HTTPS URLs per entry.
 
-## 8. Assets — library and `<stem>/assets/`
+## 8. Assets — library and `<project>/assets/`
 
 Imported media files (images, audio, video). No metadata
 file: the folder is the library; a file kind is derived from its extension
@@ -797,8 +861,12 @@ Two folders share the format:
 
 - the **library** — `<data dir>/assets/` (the app data dir), the global pool
   shown in the Library tab; it exists with or without an open project;
-- **project assets** — `<stem>/assets/`, the per-project copies referenced by
-  track items and layers (`assets/<name>`). A library asset is copied here
-  when it is placed on the timeline; a file dropped onto a lane is imported
-  here directly. The whole folder is included in the portable project archive
-  as `<stem>/assets/`.
+- **project assets** — `<project>/assets/`, the per-project copies referenced
+  by clips (`assets/<name>`). A library asset is copied here when it is placed
+  on the timeline; a file dropped onto a lane is imported here directly. The
+  whole folder is included in the portable project archive as
+  `<project>/assets/`.
+
+The Library has an explicit **copy to project** action for referenced media
+imports: the bytes snapshot into `sources/` and the import record switches to
+the in-project snapshot.
