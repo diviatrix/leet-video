@@ -1091,14 +1091,12 @@ export default function App() {
                 ref={(el) => itemVars(el, item)}
                 onPointerDown={(e) => {
                   setSelectedItem({ trackId, itemId: item.id });
+                  const wrap = e.currentTarget as HTMLElement;
                   startBoxDrag(
                     e,
                     { x: item.x, y: item.y, w: item.w },
                     "move",
-                    (b) => {
-                      if (e.currentTarget instanceof HTMLElement)
-                        itemVars(e.currentTarget, { ...item, x: b.x, y: b.y, w: b.w });
-                    },
+                    (b) => itemVars(wrap, { ...item, x: b.x, y: b.y, w: b.w }),
                     (b) => changeOverlayItem(trackId, { ...item, x: b.x, y: b.y, w: b.w }),
                   );
                 }}
@@ -1117,12 +1115,12 @@ export default function App() {
                 <span
                   className="preview-item-resize"
                   onPointerDown={(e) => {
+                    const wrap = e.currentTarget.parentElement;
                     startBoxDrag(
                       e,
                       { x: item.x, y: item.y, w: item.w },
                       "resize",
                       (b) => {
-                        const wrap = e.currentTarget.parentElement;
                         if (wrap) itemVars(wrap, { ...item, w: b.w });
                       },
                       (b) => changeOverlayItem(trackId, { ...item, w: b.w }),
