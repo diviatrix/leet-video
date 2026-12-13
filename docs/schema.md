@@ -27,6 +27,15 @@ increment).
 
 ---
 
+## Terminology
+
+| Term | Meaning |
+|---|---|
+| **Media** | a library unit (the class): an imported source (video/audio/image) with its working file and linked data (tracking/transcript/highlights). Analysis (dynamics, transcribe) runs here, on the library data entity |
+| **Clip** | an editing unit: an instance of media with an `in`/`out` window (or a text). Lives on the timeline (move/trim/crop) and in the quick-export queue (cut segments) - one meaning, two places |
+| **Video** | an export result (a file): the project export renders the timeline into a video, the quick export renders clips into a batch of videos |
+| **Tools** | crop / trim / razor split / split video-audio and the rest are timeline operations on clips, not entities |
+
 ## 1. Configuration — `config.json`
 
 **Location:** the OS config directory (`dirs::config_dir()/leet-video/config.json`):
