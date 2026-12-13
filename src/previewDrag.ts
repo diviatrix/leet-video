@@ -17,7 +17,9 @@ export function startBoxDrag(
   e.stopPropagation();
   const el = e.currentTarget as HTMLElement;
   el.setPointerCapture(e.pointerId);
-  const host = el.offsetParent instanceof HTMLElement ? el.offsetParent : el.parentElement;
+  const moved = (el.closest(".preview-watermark, .preview-item-wrap") as HTMLElement | null) ?? el;
+  const host =
+    moved.offsetParent instanceof HTMLElement ? moved.offsetParent : moved.parentElement;
   const rect = host?.getBoundingClientRect();
   if (!rect || rect.width <= 0 || rect.height <= 0) return;
   const sx = e.clientX;
