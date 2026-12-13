@@ -840,6 +840,7 @@ mapping: `[start, end]` on the timeline plays `[in, out]` of the source with
 | `tracks[].clips[].kind` | string | `video`, `audio`, `text` or `image` |
 | `tracks[].clips[].import` | uuid | the imported source the clip plays (`video`/`audio`/`image`); `text` clips have no import |
 | `tracks[].clips[].text` | string | `text` clips: content (a subtitle or a label) |
+| `tracks[].clips[].name` | string \| null | display name; media clips default to the media source basename; absent = derive from the media |
 | `tracks[].clips[].start` | float | timeline position of the clip start, seconds |
 | `tracks[].clips[].end` | float | timeline position of the clip end, seconds |
 | `tracks[].clips[].in` | float \| null | source window start, seconds; media clips keep `out - in = end - start`; `null` for `text` |
@@ -851,6 +852,7 @@ mapping: `[start, end]` on the timeline plays `[in, out]` of the source with
 | `tracks[].clips[].size` | float | `text`: text height as a frame fraction |
 | `tracks[].clips[].color` | string | `text`: `#rrggbb` |
 | `tracks[].clips[].volume` | float | `video`/`audio`: 0..=2; `0` mutes the clip's own audio (after a video/audio split) |
+| `tracks[].clips[].mute` | bool | `video`/`audio`: mute the clip's own audio without touching `volume`; default `false` |
 | `tracks[].clips[].crop` | object \| null | `video`/`image`: per-instance source region `{x, y, w, h}` placed at the clip `x`/`y` over the frame; `null` = full frame |
 | `tracks[].clips[].generated_from` | uuid \| null | provenance: the import the clip was generated from (subtitle clips from a `transcript` import); `null` for manual clips |
 

@@ -5,6 +5,7 @@ use thiserror::Error;
 use uuid::Uuid;
 
 use super::clips::Crop;
+use super::project::{ImportKind, ImportRecord};
 
 pub const PROJECT_SCHEMA_VERSION: u32 = 2;
 
@@ -233,6 +234,8 @@ pub struct TimelineClip {
     pub import: Option<Uuid>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub text: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
     pub start: f64,
     pub end: f64,
     #[serde(rename = "in", default, skip_serializing_if = "Option::is_none")]
@@ -253,6 +256,8 @@ pub struct TimelineClip {
     pub color: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub volume: Option<f64>,
+    #[serde(default)]
+    pub mute: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub crop: Option<Crop>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -266,6 +271,7 @@ impl TimelineClip {
             kind,
             import: Some(import),
             text: None,
+            name: None,
             start,
             end: start + duration,
             in_point: Some(in_point),
@@ -277,6 +283,7 @@ impl TimelineClip {
             size: None,
             color: None,
             volume: Some(1.0),
+            mute: false,
             crop: None,
             generated_from: None,
         }
@@ -288,6 +295,7 @@ impl TimelineClip {
             kind: ClipKind::Text,
             import: None,
             text: Some(text.into()),
+            name: None,
             start,
             end,
             in_point: None,
@@ -299,6 +307,7 @@ impl TimelineClip {
             size: None,
             color: None,
             volume: None,
+            mute: false,
             crop: None,
             generated_from: None,
         }
@@ -322,7 +331,7 @@ impl TimelineClip {
     }
 
     pub fn validate(&self) -> Result<(), TimelineError> {
-        if self.end <= self.start {
+        if self.end <= self.start || self.end.is_nan() || self.start.is_nan() {
             return Err(TimelineError::ClipRange(self.id));
         }
         if self.kind == ClipKind::Text {
@@ -339,10 +348,11 @@ impl TimelineClip {
             }
             match (self.in_point, self.out_point) {
                 (Some(in_point), Some(out_point)) => {
-                    if out_point <= in_point {
+                    if out_point <= in_point || out_point.is_nan() || in_point.is_nan() {
                         return Err(TimelineError::ClipRange(self.id));
                     }
-                    if (out_point - in_point - self.duration()).abs() > TIME_EPS {
+                    let drift = (out_point - in_point - self.duration()).abs();
+                    if drift.is_nan() || drift > TIME_EPS {
                         return Err(TimelineError::ClipInvariant(self.id));
                     }
                 }
@@ -364,6 +374,20 @@ impl TimelineClip {
         }
         Ok(())
     }
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct ClipPatch {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<Option<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub volume: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mute: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub crop: Option<Option<Crop>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -414,9 +438,186 @@ pub enum TimelineError {
     TrackClipKind(Uuid),
     #[error("track {0}: bound clip mismatch")]
     TrackBound(Uuid),
+    #[error("clip {0} not found in the timeline")]
+    ClipNotFound(Uuid),
+    #[error("clip {0}: source window is outside the media bounds")]
+    ClipSourceBounds(Uuid),
+    #[error("clip {0}: text is only allowed on text clips")]
+    ClipTextOnly(Uuid),
+    #[error("clip {0}: volume and mute are only allowed on media clips")]
+    ClipAudioOnly(Uuid),
+    #[error("clip {0}: crop is only allowed on video and image clips")]
+    ClipCropOnly(Uuid),
+    #[error("import {0}: only a media import can become a clip")]
+    ImportNotMedia(Uuid),
+    #[error("import {0}: media duration must be positive")]
+    ImportDuration(Uuid),
+}
+
+fn media_name(origin: &str) -> String {
+    std::path::Path::new(origin)
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_else(|| origin.to_string())
+}
+
+impl Default for TimelineFile {
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 impl TimelineFile {
+    pub fn new() -> Self {
+        Self {
+            version: PROJECT_SCHEMA_VERSION,
+            tracks: Vec::new(),
+        }
+    }
+
+    fn find_clip_mut(&mut self, id: Uuid) -> Result<&mut TimelineClip, TimelineError> {
+        for track in &mut self.tracks {
+            if let Some(clip) = track.clips.iter_mut().find(|c| c.id == id) {
+                return Ok(clip);
+            }
+        }
+        Err(TimelineError::ClipNotFound(id))
+    }
+
+    pub fn clip(&self, id: Uuid) -> Result<&TimelineClip, TimelineError> {
+        self.tracks
+            .iter()
+            .flat_map(|t| t.clips.iter())
+            .find(|c| c.id == id)
+            .ok_or(TimelineError::ClipNotFound(id))
+    }
+
+    pub fn create_clip(
+        &mut self,
+        import: &ImportRecord,
+        media_duration: f64,
+        start: f64,
+    ) -> Result<Uuid, TimelineError> {
+        let clip_kind = match import.kind {
+            ImportKind::Video => ClipKind::Video,
+            ImportKind::Audio => ClipKind::Audio,
+            ImportKind::Image => ClipKind::Image,
+            _ => return Err(TimelineError::ImportNotMedia(import.id)),
+        };
+        if !media_duration.is_finite() || media_duration <= 0.0 {
+            return Err(TimelineError::ImportDuration(import.id));
+        }
+        let name = media_name(&import.origin);
+        let mut clip = TimelineClip::media(clip_kind, import.id, start, 0.0, media_duration);
+        clip.name = Some(name.clone());
+        clip.validate()?;
+        let id = clip.id;
+        let track_kind = match clip_kind {
+            ClipKind::Audio => TimelineTrackKind::Audio,
+            _ => TimelineTrackKind::Video,
+        };
+        match self.tracks.iter_mut().find(|t| t.kind == track_kind) {
+            Some(track) => track.clips.push(clip),
+            None => self.tracks.push(TimelineTrack {
+                id: Uuid::new_v4(),
+                kind: track_kind,
+                name,
+                muted: false,
+                bound: None,
+                clips: vec![clip],
+            }),
+        }
+        self.validate()?;
+        Ok(id)
+    }
+
+    pub fn move_clip(&mut self, id: Uuid, start: f64) -> Result<(), TimelineError> {
+        let clip = self.find_clip_mut(id)?;
+        let end = start + clip.duration();
+        clip.start = start;
+        clip.end = end;
+        self.validate()?;
+        Ok(())
+    }
+
+    pub fn set_window(
+        &mut self,
+        id: Uuid,
+        start: f64,
+        in_point: f64,
+        out_point: f64,
+        media_duration: f64,
+    ) -> Result<(), TimelineError> {
+        if self.clip(id)?.kind == ClipKind::Text {
+            return Err(TimelineError::ClipText(id));
+        }
+        if in_point.is_nan()
+            || out_point.is_nan()
+            || media_duration.is_nan()
+            || in_point < 0.0
+            || out_point > media_duration
+        {
+            return Err(TimelineError::ClipSourceBounds(id));
+        }
+        if out_point <= in_point {
+            return Err(TimelineError::ClipRange(id));
+        }
+        let clip = self.find_clip_mut(id)?;
+        clip.start = start;
+        clip.end = start + (out_point - in_point);
+        clip.in_point = Some(in_point);
+        clip.out_point = Some(out_point);
+        self.validate()?;
+        Ok(())
+    }
+
+    pub fn patch_clip(&mut self, id: Uuid, patch: ClipPatch) -> Result<(), TimelineError> {
+        let clip = self.find_clip_mut(id)?;
+        if patch.text.is_some() && clip.kind != ClipKind::Text {
+            return Err(TimelineError::ClipTextOnly(id));
+        }
+        if (patch.volume.is_some() || patch.mute.is_some()) && clip.kind == ClipKind::Text {
+            return Err(TimelineError::ClipAudioOnly(id));
+        }
+        if patch.crop.is_some() && !matches!(clip.kind, ClipKind::Video | ClipKind::Image) {
+            return Err(TimelineError::ClipCropOnly(id));
+        }
+        if let Some(name) = patch.name {
+            clip.name = name;
+        }
+        if let Some(text) = patch.text {
+            clip.text = Some(text);
+        }
+        if let Some(volume) = patch.volume {
+            clip.volume = Some(volume);
+        }
+        if let Some(mute) = patch.mute {
+            clip.mute = mute;
+        }
+        if let Some(crop) = patch.crop {
+            clip.crop = crop;
+        }
+        self.validate()?;
+        Ok(())
+    }
+
+    pub fn delete_clip(&mut self, id: Uuid) -> Result<(), TimelineError> {
+        let mut deleted = false;
+        for track in &mut self.tracks {
+            if track.clips.iter().any(|c| c.id == id) {
+                track.clips.retain(|c| c.id != id);
+                deleted = true;
+                break;
+            }
+        }
+        if !deleted {
+            return Err(TimelineError::ClipNotFound(id));
+        }
+        self.tracks.retain(|t| t.bound != Some(id));
+        self.validate()?;
+        Ok(())
+    }
+
     pub fn from_json(json: &str) -> Result<Self, TimelineError> {
         let file: Self = serde_json::from_str(json)?;
         file.validate()?;
@@ -803,6 +1004,383 @@ mod tests {
         assert!(matches!(
             clip.validate(),
             Err(TimelineError::ClipGeometry(id)) if id == clip.id
+        ));
+    }
+
+    fn media_import(id: Uuid, kind: ImportKind, origin: &str) -> ImportRecord {
+        ImportRecord {
+            id,
+            kind,
+            origin: origin.into(),
+            snapshot: None,
+            data: format!("data/{id}.json"),
+            parent: None,
+        }
+    }
+
+    fn audio_track(clips: Vec<TimelineClip>) -> TimelineTrack {
+        TimelineTrack {
+            id: Uuid::new_v4(),
+            kind: TimelineTrackKind::Audio,
+            name: "Audio 1".into(),
+            muted: false,
+            bound: None,
+            clips,
+        }
+    }
+
+    fn info_track(bound: Uuid) -> TimelineTrack {
+        TimelineTrack {
+            id: Uuid::new_v4(),
+            kind: TimelineTrackKind::Info,
+            name: "data".into(),
+            muted: false,
+            bound: Some(bound),
+            clips: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn create_clip_builds_full_media_clip() {
+        let mut file = TimelineFile::new();
+        let import = media_import(uid(1), ImportKind::Video, "/videos/stream.mkv");
+        let id = file.create_clip(&import, 812.5, 10.0).unwrap();
+        let clip = file.clip(id).unwrap();
+        assert_eq!(clip.kind, ClipKind::Video);
+        assert_eq!(clip.import, Some(uid(1)));
+        assert_eq!(clip.name.as_deref(), Some("stream.mkv"));
+        assert_eq!(clip.start, 10.0);
+        assert_close(Some(clip.end), 822.5);
+        assert_close(clip.in_point, 0.0);
+        assert_close(clip.out_point, 812.5);
+        assert!(clip.generated_from.is_none());
+        assert!(clip.crop.is_none());
+        assert_eq!(file.tracks.len(), 1);
+        assert_eq!(file.tracks[0].kind, TimelineTrackKind::Video);
+        assert_eq!(file.tracks[0].name, "stream.mkv");
+        assert_eq!(file.tracks[0].clips.len(), 1);
+        assert!(file.validate().is_ok());
+    }
+
+    #[test]
+    fn create_clip_reuses_first_track_of_kind() {
+        let mut file = timeline(vec![video_track(Vec::new()), video_track(Vec::new())]);
+        let video = media_import(uid(1), ImportKind::Video, "/v/a.mp4");
+        let id = file.create_clip(&video, 10.0, 0.0).unwrap();
+        assert_eq!(file.tracks.len(), 2);
+        assert_eq!(file.tracks[0].clips.len(), 1);
+        assert_eq!(file.tracks[0].clips[0].id, id);
+        assert!(file.tracks[1].clips.is_empty());
+        let audio = media_import(uid(2), ImportKind::Audio, "/v/b.mp3");
+        file.create_clip(&audio, 5.0, 0.0).unwrap();
+        assert_eq!(file.tracks.len(), 3);
+        assert_eq!(file.tracks[2].kind, TimelineTrackKind::Audio);
+        assert_eq!(file.tracks[2].name, "b.mp3");
+        assert_eq!(file.tracks[2].clips.len(), 1);
+        assert!(file.validate().is_ok());
+    }
+
+    #[test]
+    fn create_clip_rejects_non_media_import() {
+        let mut file = TimelineFile::new();
+        let import = media_import(uid(1), ImportKind::Tracking, "/v/a.json");
+        assert!(matches!(
+            file.create_clip(&import, 10.0, 0.0),
+            Err(TimelineError::ImportNotMedia(id)) if id == uid(1)
+        ));
+        assert!(file.tracks.is_empty());
+    }
+
+    #[test]
+    fn create_clip_rejects_non_positive_duration() {
+        let mut file = TimelineFile::new();
+        let import = media_import(uid(1), ImportKind::Video, "/v/a.mp4");
+        for bad in [0.0, -1.0, f64::NAN] {
+            assert!(matches!(
+                file.create_clip(&import, bad, 0.0),
+                Err(TimelineError::ImportDuration(id)) if id == uid(1)
+            ));
+        }
+        assert!(file.tracks.is_empty());
+    }
+
+    #[test]
+    fn move_clip_keeps_duration_and_window() {
+        let clip = TimelineClip::media(ClipKind::Video, uid(1), 10.0, 4.0, 30.0);
+        let id = clip.id;
+        let mut file = timeline(vec![video_track(vec![clip])]);
+        file.move_clip(id, 100.0).unwrap();
+        let clip = file.clip(id).unwrap();
+        assert_eq!(clip.start, 100.0);
+        assert_close(Some(clip.end), 130.0);
+        assert_close(clip.in_point, 4.0);
+        assert_close(clip.out_point, 34.0);
+    }
+
+    #[test]
+    fn move_clip_rejects_unknown_id() {
+        let mut file = timeline(vec![video_track(Vec::new())]);
+        assert!(matches!(
+            file.move_clip(uid(9), 0.0),
+            Err(TimelineError::ClipNotFound(id)) if id == uid(9)
+        ));
+    }
+
+    #[test]
+    fn move_clip_rejects_non_finite_start() {
+        let clip = TimelineClip::media(ClipKind::Video, uid(1), 10.0, 4.0, 30.0);
+        let id = clip.id;
+        let mut file = timeline(vec![video_track(vec![clip])]);
+        assert!(matches!(
+            file.move_clip(id, f64::NAN),
+            Err(TimelineError::ClipRange(found)) if found == id
+        ));
+    }
+
+    #[test]
+    fn set_window_moves_placement_and_window() {
+        let clip = TimelineClip::media(ClipKind::Video, uid(1), 10.0, 4.0, 30.0);
+        let id = clip.id;
+        let mut file = timeline(vec![video_track(vec![clip])]);
+        file.set_window(id, 50.0, 2.0, 22.0, 100.0).unwrap();
+        let clip = file.clip(id).unwrap();
+        assert_eq!(clip.start, 50.0);
+        assert_close(Some(clip.end), 70.0);
+        assert_close(clip.in_point, 2.0);
+        assert_close(clip.out_point, 22.0);
+    }
+
+    #[test]
+    fn set_window_enforces_media_bounds() {
+        let clip = TimelineClip::media(ClipKind::Video, uid(1), 10.0, 4.0, 30.0);
+        let id = clip.id;
+        let mut file = timeline(vec![video_track(vec![clip])]);
+        for (start, in_point, out_point) in [
+            (0.0, -0.5, 5.0),
+            (0.0, 0.0, 100.5),
+            (0.0, f64::NAN, 5.0),
+            (0.0, 0.0, f64::NAN),
+        ] {
+            assert!(matches!(
+                file.set_window(id, start, in_point, out_point, 100.0),
+                Err(TimelineError::ClipSourceBounds(found)) if found == id
+            ));
+        }
+    }
+
+    #[test]
+    fn set_window_enforces_time_invariant() {
+        let clip = TimelineClip::media(ClipKind::Video, uid(1), 10.0, 4.0, 30.0);
+        let id = clip.id;
+        let mut file = timeline(vec![video_track(vec![clip])]);
+        assert!(matches!(
+            file.set_window(id, 0.0, 10.0, 10.0, 100.0),
+            Err(TimelineError::ClipRange(found)) if found == id
+        ));
+        assert!(matches!(
+            file.set_window(id, 0.0, 20.0, 10.0, 100.0),
+            Err(TimelineError::ClipRange(found)) if found == id
+        ));
+        assert!(matches!(
+            file.set_window(id, f64::NAN, 0.0, 10.0, 100.0),
+            Err(TimelineError::ClipRange(found)) if found == id
+        ));
+    }
+
+    #[test]
+    fn set_window_rejects_unknown_id() {
+        let mut file = timeline(vec![video_track(Vec::new())]);
+        assert!(matches!(
+            file.set_window(uid(9), 0.0, 0.0, 5.0, 100.0),
+            Err(TimelineError::ClipNotFound(id)) if id == uid(9)
+        ));
+    }
+
+    #[test]
+    fn set_window_rejected_on_text_clip() {
+        let clip = TimelineClip::text("hi", 0.0, 5.0);
+        let id = clip.id;
+        let mut file = timeline(vec![video_track(vec![clip])]);
+        assert!(matches!(
+            file.set_window(id, 0.0, 0.0, 5.0, 100.0),
+            Err(TimelineError::ClipText(found)) if found == id
+        ));
+    }
+
+    #[test]
+    fn patch_updates_only_given_fields() {
+        let clip = TimelineClip::media(ClipKind::Video, uid(1), 10.0, 4.0, 30.0);
+        let id = clip.id;
+        let mut file = timeline(vec![video_track(vec![clip])]);
+        let crop = Crop {
+            x: 10,
+            y: 20,
+            w: 100,
+            h: 50,
+        };
+        let patch = ClipPatch {
+            name: Some(Some("intro".into())),
+            text: None,
+            volume: Some(0.5),
+            mute: Some(true),
+            crop: Some(Some(crop)),
+        };
+        file.patch_clip(id, patch).unwrap();
+        let clip = file.clip(id).unwrap();
+        assert_eq!(clip.name.as_deref(), Some("intro"));
+        assert_eq!(clip.volume, Some(0.5));
+        assert!(clip.mute);
+        assert_eq!(clip.crop, Some(crop));
+        assert_eq!(clip.start, 10.0);
+        assert_close(Some(clip.end), 40.0);
+        assert_close(clip.in_point, 4.0);
+        assert_close(clip.out_point, 34.0);
+        file.patch_clip(id, ClipPatch::default()).unwrap();
+        let clip = file.clip(id).unwrap();
+        assert_eq!(clip.name.as_deref(), Some("intro"));
+        assert_eq!(clip.crop, Some(crop));
+        let clear = ClipPatch {
+            name: Some(None),
+            text: None,
+            volume: None,
+            mute: None,
+            crop: Some(None),
+        };
+        file.patch_clip(id, clear).unwrap();
+        let clip = file.clip(id).unwrap();
+        assert!(clip.name.is_none());
+        assert!(clip.crop.is_none());
+    }
+
+    #[test]
+    fn patch_replaces_text_clip_content() {
+        let clip = TimelineClip::text("hi", 0.0, 5.0);
+        let id = clip.id;
+        let mut file = timeline(vec![video_track(vec![clip])]);
+        let patch = ClipPatch {
+            name: Some(Some("label".into())),
+            text: Some("hello".into()),
+            volume: None,
+            mute: None,
+            crop: None,
+        };
+        file.patch_clip(id, patch).unwrap();
+        let clip = file.clip(id).unwrap();
+        assert_eq!(clip.text.as_deref(), Some("hello"));
+        assert_eq!(clip.name.as_deref(), Some("label"));
+    }
+
+    #[test]
+    fn patch_enforces_clip_kind_rules() {
+        let clip = TimelineClip::media(ClipKind::Audio, uid(1), 0.0, 0.0, 30.0);
+        let id = clip.id;
+        let mut file = timeline(vec![audio_track(vec![clip])]);
+        let text_patch = ClipPatch {
+            name: None,
+            text: Some("hi".into()),
+            volume: None,
+            mute: None,
+            crop: None,
+        };
+        assert!(matches!(
+            file.patch_clip(id, text_patch),
+            Err(TimelineError::ClipTextOnly(found)) if found == id
+        ));
+        let crop_patch = ClipPatch {
+            name: None,
+            text: None,
+            volume: None,
+            mute: None,
+            crop: Some(Some(Crop {
+                x: 0,
+                y: 0,
+                w: 10,
+                h: 10,
+            })),
+        };
+        assert!(matches!(
+            file.patch_clip(id, crop_patch),
+            Err(TimelineError::ClipCropOnly(found)) if found == id
+        ));
+        let text = TimelineClip::text("hi", 0.0, 5.0);
+        let text_id = text.id;
+        let mut file = timeline(vec![video_track(vec![text])]);
+        let volume_patch = ClipPatch {
+            name: None,
+            text: None,
+            volume: Some(0.5),
+            mute: None,
+            crop: None,
+        };
+        assert!(matches!(
+            file.patch_clip(text_id, volume_patch),
+            Err(TimelineError::ClipAudioOnly(found)) if found == text_id
+        ));
+        let mute_patch = ClipPatch {
+            name: None,
+            text: None,
+            volume: None,
+            mute: Some(true),
+            crop: None,
+        };
+        assert!(matches!(
+            file.patch_clip(text_id, mute_patch),
+            Err(TimelineError::ClipAudioOnly(found)) if found == text_id
+        ));
+    }
+
+    #[test]
+    fn patch_enforces_volume_range() {
+        let clip = TimelineClip::media(ClipKind::Video, uid(1), 0.0, 0.0, 30.0);
+        let id = clip.id;
+        let mut file = timeline(vec![video_track(vec![clip])]);
+        let patch = ClipPatch {
+            name: None,
+            text: None,
+            volume: Some(3.0),
+            mute: None,
+            crop: None,
+        };
+        assert!(matches!(
+            file.patch_clip(id, patch),
+            Err(TimelineError::ClipVolume(found)) if found == id
+        ));
+    }
+
+    #[test]
+    fn patch_rejects_unknown_id() {
+        let mut file = timeline(vec![video_track(Vec::new())]);
+        assert!(matches!(
+            file.patch_clip(uid(9), ClipPatch::default()),
+            Err(TimelineError::ClipNotFound(id)) if id == uid(9)
+        ));
+    }
+
+    #[test]
+    fn delete_clip_removes_clip_and_bound_info_track() {
+        let clip = TimelineClip::media(ClipKind::Video, uid(1), 0.0, 0.0, 30.0);
+        let keep = TimelineClip::media(ClipKind::Video, uid(1), 30.0, 0.0, 10.0);
+        let id = clip.id;
+        let keep_id = keep.id;
+        let mut file = timeline(vec![
+            video_track(vec![clip, keep]),
+            info_track(id),
+            info_track(keep_id),
+        ]);
+        file.delete_clip(id).unwrap();
+        assert!(matches!(file.clip(id), Err(TimelineError::ClipNotFound(_))));
+        assert!(file.clip(keep_id).is_ok());
+        assert_eq!(file.tracks.len(), 2);
+        assert_eq!(file.tracks[1].bound, Some(keep_id));
+        assert!(file.validate().is_ok());
+    }
+
+    #[test]
+    fn delete_clip_rejects_unknown_id() {
+        let mut file = timeline(vec![video_track(Vec::new())]);
+        assert!(matches!(
+            file.delete_clip(uid(9)),
+            Err(TimelineError::ClipNotFound(id)) if id == uid(9)
         ));
     }
 }

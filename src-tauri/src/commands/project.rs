@@ -562,10 +562,8 @@ pub fn discover_data(project_dir: String, media_id: Uuid) -> Result<Vec<DataProp
     Ok(proposals)
 }
 
-#[tauri::command]
-pub fn timeline_load(project_dir: String) -> Result<Option<st_core::TimelineFile>, AppError> {
-    let dir = PathBuf::from(&project_dir);
-    let path = st_core::timeline_path(&dir);
+fn read_timeline(dir: &Path) -> Result<Option<st_core::TimelineFile>, AppError> {
+    let path = st_core::timeline_path(dir);
     if !path.exists() {
         return Ok(None);
     }
@@ -575,13 +573,121 @@ pub fn timeline_load(project_dir: String) -> Result<Option<st_core::TimelineFile
     Ok(Some(timeline))
 }
 
-#[tauri::command]
-pub fn timeline_save(project_dir: String, timeline: st_core::TimelineFile) -> Result<(), AppError> {
+fn write_timeline(dir: &Path, timeline: &st_core::TimelineFile) -> Result<(), AppError> {
     timeline
         .validate()
         .map_err(|e| AppError::from(format!("timeline.json: {e}")))?;
+    st_core::save_json(&st_core::timeline_path(dir), timeline).map_err(err)
+}
+
+fn edit_timeline<F>(dir: &Path, edit: F) -> Result<st_core::TimelineFile, AppError>
+where
+    F: FnOnce(&mut st_core::TimelineFile) -> Result<(), st_core::TimelineError>,
+{
+    let mut timeline = read_timeline(dir)?.unwrap_or_default();
+    edit(&mut timeline).map_err(|e| AppError::from(e.to_string()))?;
+    write_timeline(dir, &timeline)?;
+    Ok(timeline)
+}
+
+#[tauri::command]
+pub fn timeline_load(project_dir: String) -> Result<Option<st_core::TimelineFile>, AppError> {
+    read_timeline(&PathBuf::from(&project_dir))
+}
+
+#[tauri::command]
+pub fn timeline_save(project_dir: String, timeline: st_core::TimelineFile) -> Result<(), AppError> {
+    write_timeline(&PathBuf::from(&project_dir), &timeline)
+}
+
+fn read_media_file(
+    dir: &Path,
+    record: &st_core::ImportRecord,
+) -> Result<st_core::MediaFile, AppError> {
+    let meta_path = dir.join(&record.data);
+    let meta_json = std::fs::read_to_string(&meta_path).map_err(|e| {
+        AppError::from(format!(
+            "import {}: media working file {}: {e}",
+            record.id,
+            meta_path.display()
+        ))
+    })?;
+    st_core::MediaFile::from_json(&meta_json).map_err(|e| {
+        AppError::from(format!(
+            "import {}: media working file {}: {e}",
+            record.id,
+            meta_path.display()
+        ))
+    })
+}
+
+#[tauri::command]
+pub fn clip_create(
+    project_dir: String,
+    import_id: Uuid,
+    start: f64,
+) -> Result<st_core::TimelineFile, AppError> {
     let dir = PathBuf::from(&project_dir);
-    st_core::save_json(&st_core::timeline_path(&dir), &timeline).map_err(err)
+    let file = load_project_file(&dir)?;
+    let record = media_import(&file, import_id)?;
+    let meta = read_media_file(&dir, record)?;
+    edit_timeline(&dir, |timeline| {
+        timeline
+            .create_clip(record, meta.duration, start)
+            .map(|_| ())
+    })
+}
+
+#[tauri::command]
+pub fn clip_move(
+    project_dir: String,
+    clip_id: Uuid,
+    start: f64,
+) -> Result<st_core::TimelineFile, AppError> {
+    edit_timeline(&PathBuf::from(&project_dir), |timeline| {
+        timeline.move_clip(clip_id, start)
+    })
+}
+
+#[tauri::command]
+pub fn clip_set_window(
+    project_dir: String,
+    clip_id: Uuid,
+    start: f64,
+    r#in: f64,
+    r#out: f64,
+) -> Result<st_core::TimelineFile, AppError> {
+    let dir = PathBuf::from(&project_dir);
+    let timeline = read_timeline(&dir)?.unwrap_or_default();
+    let import_id = timeline
+        .clip(clip_id)
+        .map_err(|e| AppError::from(e.to_string()))?
+        .import
+        .ok_or_else(|| AppError::from(st_core::TimelineError::ClipText(clip_id).to_string()))?;
+    let file = load_project_file(&dir)?;
+    let record = media_import(&file, import_id)?;
+    let meta = read_media_file(&dir, record)?;
+    edit_timeline(&dir, |timeline| {
+        timeline.set_window(clip_id, start, r#in, r#out, meta.duration)
+    })
+}
+
+#[tauri::command]
+pub fn clip_patch(
+    project_dir: String,
+    clip_id: Uuid,
+    patch: st_core::ClipPatch,
+) -> Result<st_core::TimelineFile, AppError> {
+    edit_timeline(&PathBuf::from(&project_dir), |timeline| {
+        timeline.patch_clip(clip_id, patch)
+    })
+}
+
+#[tauri::command]
+pub fn clip_delete(project_dir: String, clip_id: Uuid) -> Result<st_core::TimelineFile, AppError> {
+    edit_timeline(&PathBuf::from(&project_dir), |timeline| {
+        timeline.delete_clip(clip_id)
+    })
 }
 
 #[tauri::command]
