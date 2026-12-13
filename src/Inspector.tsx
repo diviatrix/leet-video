@@ -2,18 +2,27 @@ import { useEffect, useMemo, useState } from "react";
 import {
   CheckboxField,
   EmptyState,
+  Field,
   ItemRow,
-  NumberField,
   Section,
   SliderField,
   TextField,
+  TextInput,
 } from "./ui/kit";
 import { api } from "./api";
 import { reportError } from "./errors";
 import type { TFn } from "./i18n";
 import { selectionTarget, type Selection } from "./selection";
-import type { Clip, ImportKind, ImportRecord, Track } from "./types";
-import type { OpenProject } from "./useProject";
+import { fmtHms, parseHms, basename } from "./time";
+import type {
+  Clip,
+  ClipPatch,
+  ImportKind,
+  Track,
+  V2Clip,
+  V2Timeline,
+} from "./types";
+import { linkedDataImports, type OpenProject } from "./useProject";
 
 interface Props {
   t: TFn;
@@ -22,13 +31,11 @@ interface Props {
   counts: { tracks: number; clips: number; markers: number; imports: number };
   clips: Clip[];
   tracks: Track[];
+  timeline: V2Timeline | null;
   project: OpenProject | null;
+  onPatchClip: (clipId: string, patch: ClipPatch) => void;
+  onSetWindow: (clipId: string, start: number, inT: number, outT: number) => void;
 }
-
-const DATA_KINDS: ImportKind[] = ["tracking", "transcript", "highlights"];
-
-const linkedData = (imports: ImportRecord[], mediaId: string): ImportRecord[] =>
-  imports.filter((i) => i.parent === mediaId && DATA_KINDS.includes(i.kind));
 
 const entries = (data: unknown, key: string): number => {
   const value = (data as Record<string, unknown> | null | undefined)?.[key];
@@ -48,20 +55,37 @@ export default function Inspector({
   counts,
   clips,
   tracks,
+  timeline,
   project,
+  onPatchClip,
+  onSetWindow,
 }: Props) {
   const target = selectionTarget(selection);
-  const clip = useMemo(
+  const v2clip = useMemo(() => {
+    const id = selection.clipIds[0];
+    if (!id || !timeline) return null;
+    for (const track of timeline.tracks ?? []) {
+      const found = (track.clips ?? []).find((c) => c.id === id);
+      if (found) return found;
+    }
+    return null;
+  }, [timeline, selection.clipIds]);
+  const v1clip = useMemo(
     () => clips.find((c) => c.id === selection.clipIds[0]) ?? null,
     [clips, selection.clipIds],
   );
-  const track = useMemo(
-    () => tracks.find((tr) => tr.id === selection.trackIds[0]) ?? null,
-    [tracks, selection.trackIds],
-  );
+  const clip = v2clip ?? v1clip;
+  const track = useMemo(() => {
+    const id = selection.trackIds[0];
+    return (
+      (timeline?.tracks ?? []).find((tr) => tr.id === id) ??
+      tracks.find((tr) => tr.id === id) ??
+      null
+    );
+  }, [timeline, tracks, selection.trackIds]);
   const mediaId = clip?.import ?? null;
   const linked = useMemo(
-    () => (project && mediaId ? linkedData(project.file.imports, mediaId) : []),
+    () => (project && mediaId ? linkedDataImports(project.file.imports, mediaId) : []),
     [project, mediaId],
   );
   const [dataFiles, setDataFiles] = useState<Record<string, unknown>>({});
@@ -81,6 +105,38 @@ export default function Inspector({
       : target === "clips"
         ? t("inspector.target_clips", selection.clipIds.length)
         : t("inspector.target_tracks", selection.trackIds.length);
+  const originName = (id: string | null | undefined): string => {
+    const record = project?.file.imports.find((i) => i.id === id);
+    return record ? basename(record.origin) : "";
+  };
+  const displayName = v2clip
+    ? (v2clip.name ?? originName(v2clip.import))
+    : (v1clip?.name ?? "");
+  const inT = (v2clip?.in ?? v1clip?.in ?? 0) as number;
+  const outT = (v2clip?.out ?? v1clip?.out ?? 0) as number;
+  const volume = v2clip ? (v2clip.volume ?? 1) : (v1clip?.audio.volume ?? 1);
+  const text = clip?.text ?? "";
+  const windowLive = !!v2clip && v2clip.kind !== "text" && v2clip.in != null && v2clip.out != null;
+  const commitWindow = (which: "in" | "out", raw: string) => {
+    const c = v2clip;
+    if (!c || c.in == null || c.out == null) return;
+    const parsed = parseHms(raw);
+    if (parsed === null) return;
+    if (which === "in" && parsed < c.out) onSetWindow(c.id, c.start, parsed, c.out);
+    if (which === "out" && parsed > c.in) onSetWindow(c.id, c.start, c.in, parsed);
+  };
+  const timeField = (c: V2Clip | Clip | null, which: "in" | "out") => {
+    const value = which === "in" ? inT : outT;
+    const id = c?.id ?? "none";
+    return (
+      <TextInput
+        key={`${id}-${which}-${value}`}
+        defaultValue={fmtHms(value)}
+        disabled={!windowLive}
+        onBlur={(e) => commitWindow(which, e.target.value)}
+      />
+    );
+  };
   return (
     <div className="inspector">
       <div className="inspector-head">
@@ -89,7 +145,7 @@ export default function Inspector({
       </div>
       {target === "timeline" && (
         <Section title={t("inspector.timeline")}>
-          <TextField label={t("inspector.name")} value={projectName} disabled onChange={() => {}} />
+          <TextField label={t("inspector.name")} value={projectName} disabled />
           <span className="dim">
             {t(
               "inspector.counts",
@@ -103,37 +159,39 @@ export default function Inspector({
       )}
       {track && (
         <Section title={t("inspector.track")}>
-          <TextField label={t("inspector.name")} value={track.name} disabled onChange={() => {}} />
-          <CheckboxField
-            label={t("inspector.mute")}
-            checked={track.muted}
-            disabled
-            onChange={() => {}}
-          />
+          <TextField label={t("inspector.name")} value={track.name} disabled />
+          <CheckboxField label={t("inspector.mute")} checked={track.muted} disabled />
         </Section>
       )}
       <Section title={t("inspector.clip")}>
         {!clip && <EmptyState>{t("inspector.select_clip")}</EmptyState>}
-        <TextField label={t("inspector.name")} value={clip?.name ?? ""} disabled onChange={() => {}} />
+        {v2clip ? (
+          <Field label={t("inspector.name")}>
+            <TextInput
+              key={`${v2clip.id}-name-${v2clip.name ?? ""}`}
+              defaultValue={displayName}
+              onBlur={(e) =>
+                onPatchClip(v2clip.id, { name: e.target.value.trim() || null })
+              }
+            />
+          </Field>
+        ) : (
+          <TextField label={t("inspector.name")} value={displayName} disabled />
+        )}
         <div className="row">
-          <NumberField label={t("inspector.in")} value={clip?.in ?? 0} disabled onChange={() => {}} />
-          <NumberField label={t("inspector.out")} value={clip?.out ?? 0} disabled onChange={() => {}} />
+          <Field label={t("inspector.in")}>{timeField(clip, "in")}</Field>
+          <Field label={t("inspector.out")}>{timeField(clip, "out")}</Field>
         </div>
         <SliderField
           label={t("inspector.volume")}
-          value={clip?.audio.volume ?? 1}
+          value={volume}
           min={0}
-          max={1}
+          max={2}
           step={0.05}
-          disabled
-          onChange={() => {}}
+          disabled={!v2clip || v2clip.kind === "text"}
+          onChange={(v) => v2clip && onPatchClip(v2clip.id, { volume: v })}
         />
-        <TextField
-          label={t("inspector.text")}
-          value={clip?.text ?? ""}
-          disabled
-          onChange={() => {}}
-        />
+        <TextField label={t("inspector.text")} value={text} disabled />
         <Section title={t("inspector.data")}>
           {!clip || !mediaId ? (
             <EmptyState>{t("inspector.data_unlinked")}</EmptyState>

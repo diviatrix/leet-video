@@ -6,6 +6,7 @@ import type {
   AudioDevice,
   ClipsFile,
   Clip,
+  ClipPatch,
   Config,
   DataProposal,
   DepsStatus,
@@ -29,6 +30,7 @@ import type {
   StreamSettingsInfo,
   UpdateInfo,
   UpdateChannel,
+  V2Timeline,
   WatermarkJob,
 } from "./types";
 export const api = {
@@ -80,6 +82,16 @@ export const api = {
     invoke<ImportRecord>("copy_to_project", { projectDir, importId }),
   loadImportData: (projectDir: string, id: string) =>
     invoke<unknown>("load_import_data", { projectDir, id }),
+  timelineLoad: (projectDir: string) =>
+    invoke<V2Timeline | null>("timeline_load", { projectDir }),
+  clipCreate: (projectDir: string, importId: string, start: number) =>
+    invoke<V2Timeline>("clip_create", { projectDir, importId, start }),
+  clipMove: (projectDir: string, clipId: string, start: number) =>
+    invoke<V2Timeline>("clip_move", { projectDir, clipId, start }),
+  clipSetWindow: (projectDir: string, clipId: string, start: number, inT: number, out: number) =>
+    invoke<V2Timeline>("clip_set_window", { projectDir, clipId, start, in: inT, out }),
+  clipPatch: (projectDir: string, clipId: string, patch: ClipPatch) =>
+    invoke<V2Timeline>("clip_patch", { projectDir, clipId, patch }),
   libraryList: () => invoke<AssetItem[]>("library_list"),
   libraryImport: (src: string, projectDir?: string) =>
     invoke<AssetItem>("library_import", { src, projectDir }),

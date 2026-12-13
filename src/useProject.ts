@@ -1,14 +1,30 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { api } from "./api";
-import type { DataProposal, ProjectFile } from "./types";
+import { expectArray, reportError } from "./errors";
+import type {
+  ClipPatch,
+  DataProposal,
+  ImportKind,
+  ImportRecord,
+  Marker,
+  ProjectFile,
+  V2Timeline,
+} from "./types";
 
 export interface OpenProject {
   dir: string;
   file: ProjectFile;
 }
 
+export const DATA_KINDS: ImportKind[] = ["tracking", "transcript", "highlights"];
+
+export const linkedDataImports = (imports: ImportRecord[], mediaId: string): ImportRecord[] =>
+  imports.filter((i) => i.parent === mediaId && DATA_KINDS.includes(i.kind));
+
 export interface ProjectApi {
   project: OpenProject | null;
+  timeline: V2Timeline | null;
+  infoMarkers: Record<string, Marker[]>;
   create: (path: string, name: string) => Promise<void>;
   open: (path: string) => Promise<void>;
   importMedia: (source: string) => Promise<void>;
@@ -16,20 +32,42 @@ export interface ProjectApi {
   discoverData: (mediaId: string) => Promise<DataProposal[]>;
   copyToProject: (importId: string) => Promise<void>;
   loadImportData: (id: string) => Promise<unknown>;
+  createClip: (importId: string, start: number) => Promise<void>;
+  moveClip: (clipId: string, start: number) => Promise<void>;
+  setClipWindow: (clipId: string, start: number, inT: number, outT: number) => Promise<void>;
+  patchClip: (clipId: string, patch: ClipPatch) => Promise<void>;
 }
 
 export function useProject(): ProjectApi {
   const [project, setProject] = useState<OpenProject | null>(null);
-  const open = useCallback((path: string) => {
-    return api.projectOpen(path).then((file) => {
-      setProject({ dir: path, file });
-    });
+  const [timeline, setTimeline] = useState<V2Timeline | null>(null);
+  const [infoMarkers, setInfoMarkers] = useState<Record<string, Marker[]>>({});
+  const loadTimeline = useCallback((dir: string) => {
+    setTimeline(null);
+    setInfoMarkers({});
+    return api
+      .timelineLoad(dir)
+      .then((tl) => setTimeline(tl))
+      .catch(reportError);
   }, []);
-  const create = useCallback((path: string, name: string) => {
-    return api.projectCreate(path, name).then((file) => {
-      setProject({ dir: path, file });
-    });
-  }, []);
+  const open = useCallback(
+    (path: string) => {
+      return api.projectOpen(path).then((file) => {
+        setProject({ dir: path, file });
+        return loadTimeline(path);
+      });
+    },
+    [loadTimeline],
+  );
+  const create = useCallback(
+    (path: string, name: string) => {
+      return api.projectCreate(path, name).then((file) => {
+        setProject({ dir: path, file });
+        return loadTimeline(path);
+      });
+    },
+    [loadTimeline],
+  );
   const reload = useCallback(() => {
     if (!project) return Promise.resolve();
     return api.projectOpen(project.dir).then((file) => {
@@ -71,8 +109,75 @@ export function useProject(): ProjectApi {
     },
     [project],
   );
+  const createClip = useCallback(
+    (importId: string, start: number) => {
+      if (!project) return Promise.reject(new Error("no project open"));
+      return api.clipCreate(project.dir, importId, start).then((tl) => setTimeline(tl));
+    },
+    [project],
+  );
+  const moveClip = useCallback(
+    (clipId: string, start: number) => {
+      if (!project) return Promise.reject(new Error("no project open"));
+      return api.clipMove(project.dir, clipId, start).then((tl) => setTimeline(tl));
+    },
+    [project],
+  );
+  const setClipWindow = useCallback(
+    (clipId: string, start: number, inT: number, outT: number) => {
+      if (!project) return Promise.reject(new Error("no project open"));
+      return api.clipSetWindow(project.dir, clipId, start, inT, outT).then((tl) => setTimeline(tl));
+    },
+    [project],
+  );
+  const patchClip = useCallback(
+    (clipId: string, patch: ClipPatch) => {
+      if (!project) return Promise.reject(new Error("no project open"));
+      return api.clipPatch(project.dir, clipId, patch).then((tl) => setTimeline(tl));
+    },
+    [project],
+  );
+  useEffect(() => {
+    if (!project || !timeline) {
+      setInfoMarkers({});
+      return;
+    }
+    const imports = project.file.imports;
+    const ids = [
+      ...new Set(
+        (timeline.tracks ?? [])
+          .flatMap((track) => (track.clips ?? []).map((clip) => clip.import))
+          .filter((id): id is string => !!id),
+      ),
+    ];
+    let alive = true;
+    const loaded: Record<string, Marker[]> = {};
+    Promise.all(
+      ids.map((mediaId) =>
+        Promise.all(
+          imports
+            .filter((i) => i.parent === mediaId && i.kind === "tracking")
+            .map((kid) => api.loadImportData(project.dir, kid.id)),
+        ).then((datas) => {
+          const marks = datas.flatMap((data) =>
+            expectArray<Marker>((data as { markers?: unknown }).markers),
+          );
+          if (marks.length > 0) loaded[mediaId] = marks;
+        }),
+      ),
+    )
+      .then(() => {
+        if (alive) setInfoMarkers(loaded);
+      })
+      .catch(reportError);
+    return () => {
+      alive = false;
+    };
+  }, [project, timeline]);
   return {
     project,
+    timeline,
+    infoMarkers,
     create,
     open,
     importMedia,
@@ -80,5 +185,9 @@ export function useProject(): ProjectApi {
     discoverData,
     copyToProject,
     loadImportData,
+    createClip,
+    moveClip,
+    setClipWindow,
+    patchClip,
   };
 }

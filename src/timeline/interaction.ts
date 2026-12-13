@@ -1,4 +1,5 @@
-import type { Clip, Marker, Track, TrackItem } from "../types";
+import type { Clip, Marker, Track, TrackItem, V2Clip } from "../types";
+import type { V2Lane } from "./lanes";
 import { bandRowTop, laneAt, timelineLayout, type TimelineLayout } from "./geometry";
 
 export type Drag =
@@ -7,6 +8,18 @@ export type Drag =
   | { mode: "clip"; id: string; grabT: number; in: number; out: number; delta: number }
   | { mode: "edge"; which: "in" | "out"; t: number }
   | { mode: "hl"; index: number; grabT: number; start: number; end: number; delta: number }
+  | { mode: "v2clip"; id: string; grabT: number; start: number; end: number; delta: number }
+  | {
+      mode: "v2edge";
+      id: string;
+      which: "start" | "end";
+      t: number;
+      t0: number;
+      start: number;
+      end: number;
+      in: number;
+      out: number;
+    }
   | { mode: "scrub" }
   | null;
 
@@ -19,12 +32,44 @@ export interface HitState {
   clips: Clip[];
   highlights: { start: number; end: number }[];
   tracks: Track[];
+  v2lanes: V2Lane[] | null;
   showFlags: boolean;
   showClips: boolean;
   showHighlights: boolean;
   inPoint: number | null;
   outPoint: number | null;
 }
+
+export const hitV2Clip = (x: number, y: number, s: HitState, lay: TimelineLayout): V2Clip | null => {
+  if (!s.v2lanes) return null;
+  const lane = laneAt(lay, y);
+  if (lane < 0 || lane >= s.v2lanes.length) return null;
+  const clips = s.v2lanes[lane].clips;
+  for (let i = clips.length - 1; i >= 0; i--) {
+    const clip = clips[i];
+    const x1 = (clip.start - s.viewStart) * s.pxPerSec;
+    const x2 = (clip.end - s.viewStart) * s.pxPerSec;
+    if (x >= x1 && x <= x2) return clip;
+  }
+  return null;
+};
+
+export const hitV2Edge = (
+  x: number,
+  y: number,
+  s: HitState,
+  lay: TimelineLayout,
+): { clip: V2Clip; which: "start" | "end" } | null => {
+  if (!s.v2lanes) return null;
+  const lane = laneAt(lay, y);
+  if (lane < 0 || lane >= s.v2lanes.length) return null;
+  for (const clip of s.v2lanes[lane].clips) {
+    const near = (t: number) => Math.abs((t - s.viewStart) * s.pxPerSec - x) < 6;
+    if (near(clip.start)) return { clip, which: "start" };
+    if (near(clip.end)) return { clip, which: "end" };
+  }
+  return null;
+};
 
 export const hitMarker = (x: number, s: HitState): Marker | null => {
   if (!s.showFlags) return null;

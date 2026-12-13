@@ -152,7 +152,7 @@ export function TextField({
 }: {
   label: string;
   value: string;
-  onChange: (v: string) => void;
+  onChange?: (v: string) => void;
   type?: string;
   hint?: string;
   disabled?: boolean;
@@ -164,7 +164,7 @@ export function TextField({
         type={type}
         value={value}
         disabled={disabled}
-        onChange={(e) => onChange(e.target.value)}
+        onChange={(e) => onChange?.(e.target.value)}
       />
       {hint !== undefined && <span className="dim">{hint}</span>}
     </Field>
@@ -182,7 +182,7 @@ export function NumberField({
 }: {
   label: string;
   value: number;
-  onChange: (v: number) => void;
+  onChange?: (v: number) => void;
   min?: number;
   max?: number;
   step?: number;
@@ -197,7 +197,7 @@ export function NumberField({
         max={max}
         step={step}
         disabled={disabled}
-        onChange={(e) => onChange(Number(e.target.value) || 0)}
+        onChange={(e) => onChange?.(Number(e.target.value) || 0)}
       />
     </Field>
   );
@@ -238,7 +238,7 @@ export function SliderField({
 }: {
   label: string;
   value: number;
-  onChange: (v: number) => void;
+  onChange?: (v: number) => void;
   min: number;
   max: number;
   step?: number;
@@ -253,7 +253,7 @@ export function SliderField({
         step={step}
         disabled={disabled}
         value={value}
-        onChange={(e) => onChange(Number(e.target.value))}
+        onChange={(e) => onChange?.(Number(e.target.value))}
       />
     </Field>
   );
@@ -269,7 +269,7 @@ export function CheckboxField({
 }: {
   label?: ReactNode;
   checked: boolean;
-  onChange: (v: boolean) => void;
+  onChange?: (v: boolean) => void;
   disabled?: boolean;
   children?: ReactNode;
   className?: string;
@@ -280,7 +280,7 @@ export function CheckboxField({
         type="checkbox"
         checked={checked}
         disabled={disabled}
-        onChange={(e) => onChange(e.target.checked)}
+        onChange={(e) => onChange?.(e.target.checked)}
       />
       {label !== undefined && <Label>{label}</Label>}
       {children}

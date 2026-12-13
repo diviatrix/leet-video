@@ -21,6 +21,7 @@ import Settings from "./Settings";
 import StreamDialog from "./StreamDialog";
 import { usePaneSize } from "./layout/usePaneSize";
 import ResizeGrip from "./layout/ResizeGrip";
+import { timelineExtent } from "./timeline/lanes";
 import { useTogglePrefs } from "./useTogglePrefs";
 import { useTrackerStatus } from "./useTrackerStatus";
 import FfmpegPrompt from "./FfmpegPrompt";
@@ -1252,7 +1253,9 @@ export default function App() {
           <Timeline
             t={t}
             height={timelineHeight}
-            duration={duration}
+            duration={Math.max(duration, projectApi.timeline ? timelineExtent(projectApi.timeline) : 0)}
+            v2={projectApi.timeline}
+            infoMarkers={projectApi.infoMarkers}
             currentTime={currentTime}
             viewStart={viewStart}
             pxPerSec={pxPerSec}
@@ -1284,6 +1287,15 @@ export default function App() {
             onSeek={seek}
             onMarkerMove={moveMarker}
             onClipMove={moveClip}
+            onV2ClipMove={(clipId, start) =>
+              void projectApi.moveClip(clipId, start).catch(reportError)
+            }
+            onV2ClipSetWindow={(clipId, start, inT, outT) =>
+              void projectApi.setClipWindow(clipId, start, inT, outT).catch(reportError)
+            }
+            onImportDrop={(importId, at) =>
+              void projectApi.createClip(importId, at).catch(reportError)
+            }
             onEdgeMove={(which, tt) => {
               if (which === "in") setInPoint(outPoint !== null && tt > outPoint ? outPoint : tt);
               else setOutPoint(inPoint !== null && tt < inPoint ? inPoint : tt);
@@ -1395,10 +1407,17 @@ export default function App() {
                 }}
                 clips={clipsFile.clips}
                 tracks={project?.tracks.tracks ?? []}
+                timeline={projectApi.timeline}
                 project={projectApi.project}
+                onPatchClip={(clipId, patch) =>
+                  void projectApi.patchClip(clipId, patch).catch(reportError)
+                }
+                onSetWindow={(clipId, start, inT, outT) =>
+                  void projectApi.setClipWindow(clipId, start, inT, outT).catch(reportError)
+                }
               />
             }
-            project={<ProjectPanel t={t} project={projectApi} />}
+            project={<ProjectPanel t={t} project={projectApi} currentTime={currentTime} />}
             watermark={
               <WatermarkPanel
                 t={t}

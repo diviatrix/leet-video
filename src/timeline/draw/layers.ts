@@ -1,5 +1,6 @@
-import type { Clip, FlagDef, Marker, Track, TranscriptSegment } from "../../types";
+import type { Clip, FlagDef, Marker, Track, TranscriptSegment, V2Clip, V2ClipKind } from "../../types";
 import { fmtShort } from "../../time";
+import type { V2Lane } from "../lanes";
 import {
   bandRowTop,
   DYN_FLOOR,
@@ -45,6 +46,7 @@ export interface Scene {
   colors: HeatColors;
   heat: HeatCache;
   laneHeat: LaneHeatItem[];
+  v2lanes: V2Lane[] | null;
   drag: Drag;
 }
 
@@ -179,6 +181,7 @@ export const drawHeat = (ctx: CanvasRenderingContext2D, lay: TimelineLayout, s: 
   if (s.showDynamic) series(heat.dyn, heat.peakDyn, colors.dyn, DYN_FLOOR, base, height);
   if (s.showMic) series(heat.mic, heat.peakMic, colors.mic, 0, base, height);
   if (s.showApm) series(heat.apm, heat.peakApm, colors.apm, 0, base, height);
+  if (s.v2lanes) return;
   s.tracks.slice(1).forEach((track, i) => {
     const lane = laneHeat[i];
     if (!lane || track.muted) return;
@@ -198,7 +201,89 @@ export const drawHeat = (ctx: CanvasRenderingContext2D, lay: TimelineLayout, s: 
 
 const itemColors = (kind: string): [string, string] => T.item[kind] ?? T.item.overlay;
 
+const v2Colors = (kind: V2ClipKind): [string, string] =>
+  kind === "video"
+    ? T.item.video
+    : kind === "audio"
+      ? T.item.audio
+      : kind === "text"
+        ? T.item.text
+        : T.item.overlay;
+
+const v2ClipLabel = (clip: V2Clip): string => {
+  if (clip.kind === "text") return clip.text ?? "";
+  const name = clip.name ?? "";
+  if (clip.kind === "video") {
+    return `${name}  ${fmtShort(clip.in ?? 0)}\u2013${fmtShort(clip.out ?? 0)}`;
+  }
+  return name;
+};
+
+export const drawV2Clips = (ctx: CanvasRenderingContext2D, lay: TimelineLayout, s: Scene) => {
+  const { w, u, viewStart, pxPerSec, v2lanes, drag } = s;
+  if (!v2lanes) return;
+  v2lanes.forEach((lane, li) => {
+    const top = laneTop(lay, li);
+    const bottom = laneBottom(lay, li);
+    const pad = Math.max(2 * u, Math.min(5 * u, (bottom - top) * 0.16));
+    for (const clip of lane.clips) {
+      let c1 = clip.start;
+      let c2 = clip.end;
+      if (drag && drag.mode === "v2clip" && drag.id === clip.id) {
+        c1 += drag.delta;
+        c2 += drag.delta;
+      }
+      if (drag && drag.mode === "v2edge" && drag.id === clip.id) {
+        if (drag.which === "start") c1 = drag.t;
+        else c2 = drag.t;
+      }
+      const x1 = timeToX(c1, viewStart, pxPerSec);
+      const x2 = timeToX(c2, viewStart, pxPerSec);
+      if (x2 < 0 || x1 > w) continue;
+      const bw = Math.max(2 * u, x2 - x1);
+      const [fill, border] = v2Colors(clip.kind);
+      const sel = s.selectedClipId === clip.id;
+      ctx.fillStyle = fill;
+      roundRect(ctx, x1, top + pad, bw, bottom - top - pad * 2, 4 * u);
+      ctx.fill();
+      ctx.strokeStyle = sel ? T.selected : border;
+      ctx.lineWidth = sel ? 2 * u : u;
+      ctx.stroke();
+      if (bw > 42 * u) {
+        ctx.fillStyle = T.text;
+        ctx.font = `${(11 * u).toFixed(2)}px sans-serif`;
+        ctx.fillText(v2ClipLabel(clip), x1 + 5 * u, top + pad + 13 * u, bw - 10 * u);
+      }
+    }
+  });
+};
+
+export const drawV2Marks = (ctx: CanvasRenderingContext2D, lay: TimelineLayout, s: Scene) => {
+  const { w, u, viewStart, pxPerSec, v2lanes, flags, drag } = s;
+  if (!v2lanes) return;
+  v2lanes.forEach((lane, li) => {
+    if (lane.kind !== "info") return;
+    const top = laneTop(lay, li);
+    const bottom = laneBottom(lay, li);
+    const shift = drag && drag.mode === "v2clip" && drag.id === lane.bound ? drag.delta : 0;
+    ctx.font = `${(12 * u).toFixed(2)}px sans-serif`;
+    for (const mark of lane.marks) {
+      const x = timeToX(mark.t + shift, viewStart, pxPerSec);
+      if (x < -20 * u || x > w + 20 * u) continue;
+      ctx.strokeStyle = "rgba(252,165,165,0.75)";
+      ctx.lineWidth = u;
+      ctx.beginPath();
+      ctx.moveTo(x, top + 2 * u);
+      ctx.lineTo(x, bottom - 2 * u);
+      ctx.stroke();
+      ctx.fillStyle = "#fca5a5";
+      ctx.fillText(flags.get(mark.flag)?.emoji ?? "\u2753", x - 6 * u, top + 13 * u);
+    }
+  });
+};
+
 export const drawItems = (ctx: CanvasRenderingContext2D, lay: TimelineLayout, s: Scene) => {
+  if (s.v2lanes) return;
   const { w, u, viewStart, pxPerSec, tracks, selectedItemId } = s;
   tracks.forEach((track, lane) => {
     const top = laneTop(lay, lane);

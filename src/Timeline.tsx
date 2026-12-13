@@ -14,8 +14,10 @@ import type {
   TrackKind,
   TrackSample,
   TranscriptSegment,
+  V2Timeline,
 } from "./types";
 import { clampView, rootUnit, timelineLayout, xToTime, type TimelineLayout } from "./timeline/geometry";
+import { buildV2Lanes, type V2Lane } from "./timeline/lanes";
 import {
   buildHeat,
   buildLaneHeat,
@@ -33,6 +35,8 @@ import {
   hitHighlight,
   hitItem,
   hitMarker,
+  hitV2Clip,
+  hitV2Edge,
   laneIndexAt,
   type Drag,
   type HitState,
@@ -57,6 +61,8 @@ interface Props {
   transcript: TranscriptSegment[];
   tracks: Track[];
   trackSamples: Record<string, TrackSample[]>;
+  v2: V2Timeline | null;
+  infoMarkers: Record<string, Marker[]>;
   showFlags: boolean;
   showApm: boolean;
   showMic: boolean;
@@ -75,6 +81,8 @@ interface Props {
   onSeek: (t: number) => void;
   onMarkerMove: (id: string, t: number) => void;
   onClipMove: (id: string, inT: number, outT: number) => void;
+  onV2ClipMove: (clipId: string, start: number) => void;
+  onV2ClipSetWindow: (clipId: string, start: number, inT: number, outT: number) => void;
   onSelectClip: (id: string | null) => void;
   onSelectTrack: (id: string | null) => void;
   onEdgeMove: (which: "in" | "out", t: number) => void;
@@ -88,6 +96,7 @@ interface Props {
   onSelectItem: (trackId: string, itemId: string | null) => void;
   onAssetDrop: (trackId: string, kind: "image" | "audio" | "video", path: string, t: number) => void;
   onFilesDrop: (paths: string[], trackId: string, at: number) => void;
+  onImportDrop: (importId: string, t: number) => void;
   onTrackReorder: (fromIndex: number, toIndex: number) => void;
   onAddTrack: (kind: TrackKind) => void;
   onDeleteTrack: (id: string) => void;
@@ -109,9 +118,14 @@ export default function Timeline(props: Props) {
 
   const clamp = (vs: number, pps: number, width: number) =>
     clampView(vs, pps, width, propsRef.current.duration);
+  const lanesOf = (): V2Lane[] | null => {
+    const p = propsRef.current;
+    return p.v2 ? buildV2Lanes(p.v2, p.infoMarkers) : null;
+  };
+  const laneCountOf = (): number => lanesOf()?.length ?? propsRef.current.tracks.length;
   const layoutOf = (): TimelineLayout => {
     const wrap = wrapRef.current!;
-    return timelineLayout(wrap.clientHeight, rootUnit(), propsRef.current.tracks.length);
+    return timelineLayout(wrap.clientHeight, rootUnit(), laneCountOf());
   };
   const hitState = (): HitState => {
     const p = propsRef.current;
@@ -124,6 +138,7 @@ export default function Timeline(props: Props) {
       clips: p.clips,
       highlights: p.highlights,
       tracks: p.tracks,
+      v2lanes: lanesOf(),
       showFlags: p.showFlags,
       showClips: p.showClips,
       showHighlights: p.showHighlights,
@@ -214,9 +229,10 @@ export default function Timeline(props: Props) {
       colors: p.colors,
       heat,
       laneHeat,
+      v2lanes: lanesOf(),
       drag: dragRef.current,
     });
-    const lay = timelineLayout(h, u, p.tracks.length);
+    const lay = timelineLayout(h, u, laneCountOf());
     const root = document.documentElement;
     root.style.setProperty("--tl-ruler-h", `${lay.rulerH}px`);
     root.style.setProperty("--tl-lane-h", `${lay.laneH}px`);
@@ -325,6 +341,38 @@ export default function Timeline(props: Props) {
       draw();
       return;
     }
+    const v2edge = hitV2Edge(x, y, hs, lay);
+    if (v2edge && !e.shiftKey && e.button === 0 && !p.markersLocked) {
+      dragRef.current = {
+        mode: "v2edge",
+        id: v2edge.clip.id,
+        which: v2edge.which,
+        t,
+        t0: t,
+        start: v2edge.clip.start,
+        end: v2edge.clip.end,
+        in: v2edge.clip.in ?? 0,
+        out: v2edge.clip.out ?? 0,
+      };
+      draw();
+      return;
+    }
+    const v2clip = hitV2Clip(x, y, hs, lay);
+    if (v2clip && !e.shiftKey && e.button === 0) {
+      p.onSelectClip(v2clip.id);
+      if (!p.markersLocked) {
+        dragRef.current = {
+          mode: "v2clip",
+          id: v2clip.id,
+          grabT: xToTime(x, p.viewStart, p.pxPerSec),
+          start: v2clip.start,
+          end: v2clip.end,
+          delta: 0,
+        };
+      }
+      draw();
+      return;
+    }
     const hlIndex = hitHighlight(x, y, hs, lay);
     if (hlIndex !== null && !e.shiftKey && e.button === 0 && !p.markersLocked) {
       const hl = p.highlights[hlIndex];
@@ -379,6 +427,8 @@ export default function Timeline(props: Props) {
     const p = propsRef.current;
     const hs = hitState();
     const movable =
+      hitV2Clip(x, y, hs, layoutOf()) ||
+      hitV2Edge(x, y, hs, layoutOf()) ||
       hitClip(x, y, hs, layoutOf()) ||
       hitMarker(x, hs) ||
       hitHighlight(x, y, hs, layoutOf()) !== null ||
@@ -396,7 +446,12 @@ export default function Timeline(props: Props) {
     }
     if (canvas)
       canvas.dataset.cursor =
-        drag.mode === "clip" || drag.mode === "marker" || drag.mode === "hl" || drag.mode === "edge"
+        drag.mode === "clip" ||
+        drag.mode === "marker" ||
+        drag.mode === "hl" ||
+        drag.mode === "edge" ||
+        drag.mode === "v2clip" ||
+        drag.mode === "v2edge"
           ? "grabbing"
           : "crosshair";
     const p = propsRef.current;
@@ -410,6 +465,16 @@ export default function Timeline(props: Props) {
       delta = Math.max(delta, -drag.in);
       delta = Math.min(delta, Math.max(0, p.duration - drag.out));
       drag.delta = delta;
+      draw();
+    } else if (drag.mode === "v2clip") {
+      const t = xToTime(x, p.viewStart, p.pxPerSec);
+      drag.delta = Math.max(t - drag.grabT, -drag.start);
+      draw();
+    } else if (drag.mode === "v2edge") {
+      const raw = xToTime(x, p.viewStart, p.pxPerSec);
+      const lo = drag.which === "start" ? Math.max(0, drag.start - drag.in) : drag.start + 0.1;
+      const hi = drag.which === "start" ? Math.max(lo, drag.end - 0.1) : Number.POSITIVE_INFINITY;
+      drag.t = Math.min(Math.max(raw, lo), hi);
       draw();
     } else if (drag.mode === "edge") {
       drag.t = Math.min(Math.max(0, xToTime(x, p.viewStart, p.pxPerSec)), p.duration);
@@ -441,6 +506,17 @@ export default function Timeline(props: Props) {
     }
     if (drag && drag.mode === "clip" && drag.delta !== 0) {
       propsRef.current.onClipMove(drag.id, drag.in + drag.delta, drag.out + drag.delta);
+    }
+    if (drag && drag.mode === "v2clip" && drag.delta !== 0) {
+      propsRef.current.onV2ClipMove(drag.id, drag.start + drag.delta);
+    }
+    if (drag && drag.mode === "v2edge" && drag.t !== drag.t0) {
+      if (drag.which === "start" && drag.t !== drag.start) {
+        propsRef.current.onV2ClipSetWindow(drag.id, drag.t, drag.in + (drag.t - drag.start), drag.out);
+      }
+      if (drag.which === "end" && drag.t !== drag.end) {
+        propsRef.current.onV2ClipSetWindow(drag.id, drag.start, drag.in, drag.in + (drag.t - drag.start));
+      }
     }
     draw();
     updateCursor(mouseX(e), mouseY(e));
@@ -475,18 +551,22 @@ export default function Timeline(props: Props) {
   };
   const onDoubleClick = (e: React.MouseEvent) => {
     const p = propsRef.current;
+    if (p.v2) return;
     const x = mouseX(e);
     const y = mouseY(e);
     const t = Math.min(Math.max(0, xToTime(x, p.viewStart, p.pxPerSec)), p.duration);
     const wrap = wrapRef.current;
     if (!wrap) return;
-    const lane = laneIndexAt(y, wrap.clientHeight, rootUnit(), p.tracks.length);
+    const lane = laneIndexAt(y, wrap.clientHeight, rootUnit(), laneCountOf());
     if (lane < 0 || lane >= p.tracks.length) return;
     if (p.tracks[lane].kind !== "video") return;
     p.onAddTextItem(p.tracks[lane].id, t);
   };
   const onDragOver = (e: React.DragEvent) => {
-    if (e.dataTransfer.types.includes("application/x-leet-asset")) {
+    if (
+      e.dataTransfer.types.includes("application/x-leet-asset") ||
+      e.dataTransfer.types.includes("application/x-leet-import")
+    ) {
       e.preventDefault();
       e.dataTransfer.dropEffect = "copy";
     }
@@ -495,22 +575,28 @@ export default function Timeline(props: Props) {
     const p = propsRef.current;
     const wrap = wrapRef.current!;
     const want = kind === "audio" ? "audio" : "video";
-    const lane = laneIndexAt(y, wrap.clientHeight, rootUnit(), p.tracks.length);
+    const lane = laneIndexAt(y, wrap.clientHeight, rootUnit(), laneCountOf());
     if (lane >= 0 && lane < p.tracks.length) {
       return p.tracks[lane].kind === want ? p.tracks[lane] : null;
     }
     return p.tracks.find((tr) => tr.kind === want) ?? null;
   };
   const onDrop = (e: React.DragEvent) => {
+    const p = propsRef.current;
+    const x = e.clientX - e.currentTarget.getBoundingClientRect().left;
+    const y = e.clientY - e.currentTarget.getBoundingClientRect().top;
+    const t = Math.min(Math.max(0, xToTime(x, p.viewStart, p.pxPerSec)), p.duration);
+    const importId = e.dataTransfer.getData("application/x-leet-import");
+    if (importId) {
+      e.preventDefault();
+      p.onImportDrop(importId, t);
+      return;
+    }
     const raw = e.dataTransfer.getData("application/x-leet-asset");
     if (!raw) return;
     e.preventDefault();
     const payload: { name: string; kind: string; path: string } = JSON.parse(raw);
     if (payload.kind !== "image" && payload.kind !== "audio" && payload.kind !== "video") return;
-    const p = propsRef.current;
-    const x = e.clientX - e.currentTarget.getBoundingClientRect().left;
-    const y = e.clientY - e.currentTarget.getBoundingClientRect().top;
-    const t = Math.min(Math.max(0, xToTime(x, p.viewStart, p.pxPerSec)), p.duration);
     const track = trackForDrop(y, payload.kind);
     if (!track) return;
     p.onAssetDrop(track.id, payload.kind, payload.path, t);
@@ -521,7 +607,7 @@ export default function Timeline(props: Props) {
     if (!wrap || paths.length === 0) return;
     const rect = wrap.getBoundingClientRect();
     const t = Math.min(Math.max(0, xToTime(cx - rect.left, p.viewStart, p.pxPerSec)), p.duration);
-    const lane = laneIndexAt(cy - rect.top, wrap.clientHeight, rootUnit(), p.tracks.length);
+    const lane = laneIndexAt(cy - rect.top, wrap.clientHeight, rootUnit(), laneCountOf());
     const track = lane >= 0 && lane < p.tracks.length ? p.tracks[lane] : p.tracks[0];
     if (!track) return;
     p.onFilesDrop(paths, track.id, t);
@@ -535,12 +621,12 @@ export default function Timeline(props: Props) {
       <div className="timeline-row">
         <TrackHeaders
           t={props.t}
-          tracks={props.tracks}
+          rows={lanesOf() ?? props.tracks}
           selectedTrackId={props.selectedTrackId}
           onSelectTrack={props.onSelectTrack}
-          onAddTrack={props.onAddTrack}
-          onDeleteTrack={props.onDeleteTrack}
-          onTrackReorder={props.onTrackReorder}
+          onAddTrack={props.v2 ? undefined : props.onAddTrack}
+          onDeleteTrack={props.v2 ? undefined : props.onDeleteTrack}
+          onTrackReorder={props.v2 ? undefined : props.onTrackReorder}
         />
         <div className="timeline-wrap" ref={wrapRef}>
           <canvas

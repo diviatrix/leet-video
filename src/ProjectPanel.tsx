@@ -19,11 +19,12 @@ import type { ProjectApi } from "./useProject";
 interface Props {
   t: TFn;
   project: ProjectApi;
+  currentTime: number;
 }
 
 const MEDIA_KINDS: ImportKind[] = ["video", "audio", "image"];
 
-export default function ProjectPanel({ t, project }: Props) {
+export default function ProjectPanel({ t, project, currentTime }: Props) {
   const [name, setName] = useState("");
   const [proposals, setProposals] = useState<Record<string, DataProposal[]>>({});
   const open = project.project;
@@ -68,12 +69,20 @@ export default function ProjectPanel({ t, project }: Props) {
   const copyToProject = (importId: string) => {
     void project.copyToProject(importId).catch(reportError);
   };
+  const placeOnTimeline = (importId: string) => {
+    void project.createClip(importId, currentTime).catch(reportError);
+  };
   const renderNode = (record: ImportRecord) => {
     const kids = (open?.file.imports ?? []).filter((i) => i.parent === record.id);
     const media = MEDIA_KINDS.includes(record.kind);
     return (
       <div key={record.id} className="tree-node">
-        <ItemRow>
+        <ItemRow
+          draggable={media}
+          onDragStart={(e) => {
+            if (media) e.dataTransfer.setData("application/x-leet-import", record.id);
+          }}
+        >
           <span className="kind-label">{t(`project.kind_${record.kind}`)}</span>
           <span className="tree-name" title={record.origin}>
             {basename(record.origin)}
@@ -91,6 +100,11 @@ export default function ProjectPanel({ t, project }: Props) {
           {media && (
             <IconButton title={t("project.find_data")} onClick={() => findData(record.id)}>
               ?
+            </IconButton>
+          )}
+          {media && (
+            <IconButton title={t("project.place_on_timeline")} onClick={() => placeOnTimeline(record.id)}>
+              ⇥
             </IconButton>
           )}
           {media && !record.snapshot && (

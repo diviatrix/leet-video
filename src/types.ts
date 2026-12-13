@@ -253,6 +253,48 @@ export interface ClipsFile {
   version: number;
   clips: Clip[];
 }
+export type V2TrackKind = "video" | "audio" | "info";
+export type V2ClipKind = "video" | "audio" | "text" | "image";
+export interface V2Clip {
+  id: string;
+  kind: V2ClipKind;
+  import?: string | null;
+  text?: string | null;
+  name?: string | null;
+  start: number;
+  end: number;
+  in?: number | null;
+  out?: number | null;
+  x?: number | null;
+  y?: number | null;
+  w?: number | null;
+  opacity?: number | null;
+  size?: number | null;
+  color?: string | null;
+  volume?: number | null;
+  mute: boolean;
+  crop?: Crop | null;
+  generated_from?: string | null;
+}
+export interface V2Track {
+  id: string;
+  kind: V2TrackKind;
+  name: string;
+  muted: boolean;
+  bound?: string | null;
+  clips?: V2Clip[];
+}
+export interface V2Timeline {
+  version: number;
+  tracks: V2Track[];
+}
+export interface ClipPatch {
+  name?: string | null;
+  text?: string;
+  volume?: number;
+  mute?: boolean;
+  crop?: Crop | null;
+}
 export type TrackKind = "video" | "audio";
 export type ItemKind = "image" | "text" | "audio";
 export interface TrackItem {
