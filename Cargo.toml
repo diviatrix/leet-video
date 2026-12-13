@@ -14,7 +14,7 @@ members = [
     "src-tauri",
 ]
 [workspace.package]
-version = "0.4.9"
+version = "0.4.10"
 edition = "2021"
 license = "LicenseRef-LeetVideo-Noncommercial-1.0"
 [workspace.dependencies]

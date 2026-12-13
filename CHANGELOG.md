@@ -4,6 +4,14 @@ All notable changes per version. Every entry lists the tasks it includes. The
 Release workflow publishes the section of the released version as the GitHub
 release message (`scripts/release-notes.sh`).
 
+## 0.4.10 - 2026-12-14
+
+- Design: the data schema for the clip-based timeline rework - the unified
+  pipeline (project root -> import -> working copy -> timeline entities),
+  class/instance model, media/clip/video terminology, selection-as-target,
+  the video+data link mechanism and the transcribe/auto-subtitles stages
+  (#94)
+
 ## 0.4.9 - 2026-12-12
 
 - UI design system: the whole interface is assembled from universal reusable
