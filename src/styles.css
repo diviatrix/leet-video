@@ -1122,6 +1122,7 @@ button.rec {
 
 .sidebar-tabs-bar {
   padding: var(--sp-2) var(--sp-4) 0;
+  flex: 0 0 auto;
 }
 
 .sidebar-tabs-body {
@@ -1139,6 +1140,7 @@ button.rec {
 
 .sidebar-inspector {
   flex: 0 1 auto;
+  max-height: 55%;
   min-height: 0;
   overflow: auto;
   padding: var(--sp-3) var(--sp-4);
