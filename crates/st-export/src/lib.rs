@@ -10,13 +10,21 @@ mod ass;
 mod filters;
 mod probe;
 mod render;
+mod sequence;
 pub use ass::{ass_filter, build_ass};
 pub use filters::{
     audio_volume_expr, build_ffmpeg_args, duck_windows, esc_drawtext, push_overlay_items,
     target_bitrate_kbps,
 };
-pub use probe::{probe_duration, probe_duration_secs, probe_has_audio, probe_video_bitrate_kbps};
-pub use render::{render_queue, RenderProgress, RenderReport};
+pub use probe::{
+    probe_duration, probe_duration_secs, probe_has_audio, probe_video_bitrate_kbps,
+    probe_video_size,
+};
+pub use render::{render_queue, render_sequence, RenderProgress, RenderReport};
+pub use sequence::{
+    build_sequence_args, SequenceAudio, SequenceInput, SequenceJob, SequenceLayer,
+    SequenceLayerKind,
+};
 #[derive(Debug, Error)]
 pub enum ExportError {
     #[error("ffmpeg not found: add it to PATH or set ST_FFMPEG")]
@@ -39,6 +47,8 @@ pub enum ExportError {
         in_point: f64,
         out: f64,
     },
+    #[error("the timeline is empty: nothing to render")]
+    EmptySequence,
     #[error("ffmpeg exited with code {code}: {stderr}")]
     FfmpegFailed { code: i32, stderr: String },
     #[error("render cancelled")]
@@ -162,7 +172,10 @@ pub fn find_ffprobe() -> Result<PathBuf> {
 mod tests {
     use super::*;
     use crate::filters::{FALLBACK_BITRATE_KBPS, MIN_BITRATE_KBPS};
-    use st_core::{Codec, Crop, ExportConfig, SubtitleConfig, SubtitlePosition, TranscriptSegment};
+    use st_core::{
+        subtitle_lines, Codec, Crop, ExportConfig, SubtitleConfig, SubtitlePosition,
+        TranscriptSegment,
+    };
     fn job(clip: Clip, cfg: ExportConfig) -> RenderJob {
         RenderJob {
             input: PathBuf::from("/videos/stream.mkv"),
@@ -316,7 +329,10 @@ mod tests {
                 text: "   ".into(),
             },
         ];
-        let ass = build_ass(&segs, 120.0, 127.5, &SubtitleConfig::default());
+        let ass = build_ass(
+            &subtitle_lines(&segs, 120.0, 127.5),
+            &SubtitleConfig::default(),
+        );
         let dialogues: Vec<&str> = ass.lines().filter(|l| l.starts_with("Dialogue:")).collect();
         assert_eq!(dialogues.len(), 2);
         assert!(!ass.contains("before clip"));
@@ -337,11 +353,11 @@ mod tests {
             size: 10,
             ..Default::default()
         };
-        let ass = build_ass(&segs, 0.0, 2.0, &style);
+        let ass = build_ass(&subtitle_lines(&segs, 0.0, 2.0), &style);
         assert!(ass.contains("Style: Default,Arial,72,&H00FFFFFF"));
         assert!(ass.contains(",8,20,20,22,1"));
         assert!(ass.contains(r"\{tag\} a\\b\Nnext"));
-        let bottom = build_ass(&segs, 0.0, 2.0, &SubtitleConfig::default());
+        let bottom = build_ass(&subtitle_lines(&segs, 0.0, 2.0), &SubtitleConfig::default());
         assert!(bottom.contains(",2,20,20,22,1"));
     }
     #[test]
@@ -613,7 +629,7 @@ mod tests {
         let args = build_ffmpeg_args(&job, None, None).unwrap();
         let s = args.join(" ");
         assert_eq!(s.matches("assets/logo.png").count(), 1);
-        assert!(s.contains("[1:v][0:v]scale2ref=w=main_w*0.3000:h=ow/a[oi0]"));
+        assert!(s.contains("[1:v][0:v]scale=w=rw*0.3000:h=ow/a[oi0]"));
         assert!(s.contains(
             "[0:v][oi0]overlay=x=main_w*0.1000:y=main_h*0.2000:alpha=0.5000:enable='between(t,1.000,3.000)'[o0]"
         ));

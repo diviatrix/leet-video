@@ -120,3 +120,38 @@ pub async fn probe_duration_secs(input: &Path) -> Option<f64> {
         .ok()
         .filter(|d| *d > 0.0)
 }
+
+pub async fn probe_video_size(media: &Path) -> Option<(u32, u32, String)> {
+    let ffprobe = find_ffprobe().ok()?;
+    let output = tool_command(&ffprobe)
+        .args([
+            "-v",
+            "error",
+            "-select_streams",
+            "v:0",
+            "-show_entries",
+            "stream=width,height,avg_frame_rate",
+            "-of",
+            "default=nw=1:nk=1",
+        ])
+        .arg(media)
+        .stdin(Stdio::null())
+        .output()
+        .await
+        .ok()?;
+    if !output.status.success() {
+        return None;
+    }
+    let text = String::from_utf8_lossy(&output.stdout);
+    let mut lines = text.trim().lines().map(str::trim);
+    let width = lines.next()?.parse::<u32>().ok()?;
+    let height = lines.next()?.parse::<u32>().ok()?;
+    let rate = lines
+        .next()
+        .map(str::to_string)
+        .filter(|r| !r.is_empty() && r != "0/0");
+    if width == 0 || height == 0 {
+        return None;
+    }
+    Some((width, height, rate.unwrap_or_else(|| "30".to_string())))
+}

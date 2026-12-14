@@ -856,6 +856,12 @@ mapping: `[start, end]` on the timeline plays `[in, out]` of the source with
 | `tracks[].clips[].crop` | object \| null | `video`/`image`: per-instance source region `{x, y, w, h}` (`w`/`h` positive) placed at the clip `x`/`y` over the frame; `null` = full frame |
 | `tracks[].clips[].generated_from` | uuid \| null | provenance: the import the clip was generated from (subtitle clips from a `transcript` import); `null` for manual clips |
 
+The project export renders the timeline into one video (`project_render`):
+video/image clips composited top-down per track order (top = front) with
+per-instance `crop`, text clips burned over their windows, audio mixed from
+audio clips and video clip audio (`volume`/`mute`) over the clip source
+windows; muted and `info` tracks are excluded, gaps render black.
+
 ### Track analysis caches — `track-cache/`
 
 Per-track analysis results (behavior.md → Tracks). Derived data — safe to

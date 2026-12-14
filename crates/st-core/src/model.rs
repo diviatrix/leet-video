@@ -4,6 +4,7 @@ mod config;
 mod data;
 mod highlights;
 mod project;
+mod subs;
 mod timeline;
 mod tracks;
 pub use chat::*;
@@ -12,6 +13,7 @@ pub use config::*;
 pub use data::*;
 pub use highlights::*;
 pub use project::*;
+pub use subs::*;
 pub use timeline::*;
 pub use tracks::*;
 

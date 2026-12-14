@@ -1,6 +1,6 @@
 #![allow(clippy::too_many_arguments)]
 use crate::{RenderJob, Result};
-use st_core::{SubtitleConfig, SubtitlePosition, TranscriptSegment};
+use st_core::{SubtitleConfig, SubtitleLine, SubtitlePosition};
 use std::path::{Path, PathBuf};
 
 const ASS_PLAY_RES_Y: f64 = 720.0;
@@ -26,12 +26,7 @@ fn ass_escape(text: &str) -> String {
         .collect::<Vec<_>>()
         .join("\\N")
 }
-pub fn build_ass(
-    segments: &[TranscriptSegment],
-    in_point: f64,
-    out_point: f64,
-    style: &SubtitleConfig,
-) -> String {
+pub fn build_ass(lines: &[SubtitleLine], style: &SubtitleConfig) -> String {
     let fontsize = (ASS_PLAY_RES_Y * f64::from(style.clamped_size()) / 100.0).round();
     let margin_v = (ASS_PLAY_RES_Y * 0.03).round();
     let align = match style.position {
@@ -45,22 +40,14 @@ pub fn build_ass(
         "Style: Default,Arial,{fontsize:.0},&H00FFFFFF,&H00FFFFFF,&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,2,0,{align},20,20,{margin_v:.0},1\n\n",
     ));
     out.push_str("[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n");
-    let duration = out_point - in_point;
-    for seg in segments {
-        if seg.end <= in_point || seg.start >= out_point {
-            continue;
-        }
-        let text = seg.text.trim();
-        if text.is_empty() {
-            continue;
-        }
-        let start = (seg.start - in_point).max(0.0);
-        let end = (seg.end - in_point).min(duration).max(start + 0.05);
+    for line in lines {
+        let start = line.start;
+        let end = line.end.max(start + 0.05);
         out.push_str(&format!(
             "Dialogue: 0,{},{},Default,,0,0,0,,{}\n",
             ass_time(start),
             ass_time(end),
-            ass_escape(text)
+            ass_escape(&line.text)
         ));
     }
     out
@@ -73,12 +60,8 @@ pub fn ass_filter(path: &Path) -> String {
     format!("ass='{escaped}'")
 }
 pub(crate) fn write_ass_file(job: &RenderJob) -> Result<PathBuf> {
-    let content = build_ass(
-        &job.subtitles,
-        job.clip.in_point,
-        job.clip.out_point,
-        &job.settings.subtitles,
-    );
+    let lines = st_core::subtitle_lines(&job.subtitles, job.clip.in_point, job.clip.out_point);
+    let content = build_ass(&lines, &job.settings.subtitles);
     let path = std::env::temp_dir().join(format!(
         "leet-video-subs-{}-{}.ass",
         std::process::id(),

@@ -1,6 +1,9 @@
 use crate::ass::write_ass_file;
 use crate::probe::probe_video_bitrate_kbps;
-use crate::{build_ffmpeg_args, find_ffmpeg, tool_command, ExportError, RenderJob, Result};
+use crate::{
+    build_ffmpeg_args, build_sequence_args, find_ffmpeg, tool_command, ExportError, RenderJob,
+    Result, SequenceJob,
+};
 use st_core::timefmt::parse_hms;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
@@ -83,6 +86,41 @@ pub async fn render_queue(
             }
             Err(e) => report.errors.push((job.clip.name.clone(), e.to_string())),
         }
+    }
+    Ok(report)
+}
+pub async fn render_sequence(
+    job: SequenceJob,
+    cancel: Arc<AtomicBool>,
+    on_progress: &(dyn Fn(RenderProgress) + Send + Sync),
+) -> Result<RenderReport> {
+    let ffmpeg = find_ffmpeg()?;
+    let source_kbps = match job.source() {
+        Some(path) => probe_video_bitrate_kbps(path).await,
+        None => None,
+    };
+    let args = build_sequence_args(&job, source_kbps)?;
+    let duration = job.duration;
+    let name = job
+        .output
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let mut report = RenderReport::default();
+    let rendered = render_one(&ffmpeg, &args, duration, &cancel, &|seconds_done| {
+        on_progress(RenderProgress {
+            clip_index: 0,
+            clip_count: 1,
+            clip_name: name.clone(),
+            seconds_done,
+            duration,
+        })
+    })
+    .await;
+    match rendered {
+        Ok(()) => report.outputs.push(job.output.clone()),
+        Err(ExportError::Cancelled) => report.cancelled = true,
+        Err(e) => report.errors.push((name, e.to_string())),
     }
     Ok(report)
 }

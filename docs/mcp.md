@@ -65,7 +65,7 @@ backend commands the UI uses. Arguments and results are JSON.
 | `transcribe_media` | Transcribe media audio into its linked `transcript` data import (one per media; a re-run replaces the working copy) |
 | `transcript_patch_phrase` | Correct a phrase text in a transcript working copy; timecodes never change |
 | `transcript_delete_phrase` | Delete a phrase; `cut_video` also ripple-cuts its range out of the covering timeline clips |
-| `render_clips` / `render_full_video` / `render_cancel` / `export_project` | Rendering and export (`export_project` writes a project archive without dialogs) |
+| `render_clips` / `render_full_video` / `project_render` / `render_cancel` / `export_project` | Rendering and export (`project_render` composes the project timeline into one video; `export_project` writes a project archive without dialogs) |
 | `chat_overlay_open` / `chat_overlay_close` | Chat overlay window |
 | `show_notification`, `obs_control`, `stream_settings`, `audio_devices`, `hotkeys_supported`, `update_check` | System integration |
 | `library_list`, `library_import`, `library_delete` | Media library (global pool; `library_import` writes into project assets when `project_dir` is given) |

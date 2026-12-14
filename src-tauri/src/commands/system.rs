@@ -22,6 +22,18 @@ pub async fn pick_file(kind: String) -> Result<Option<String>, AppError> {
 }
 
 #[tauri::command]
+pub async fn pick_save_file(name: String, ext: String) -> Result<Option<String>, AppError> {
+    let ext = ext.trim_start_matches('.').to_string();
+    Ok(rfd::AsyncFileDialog::new()
+        .set_title("Export")
+        .set_file_name(&name)
+        .add_filter("Video", &[ext.as_str()])
+        .save_file()
+        .await
+        .map(|f| f.path().to_string_lossy().into_owned()))
+}
+
+#[tauri::command]
 pub async fn pick_folder() -> Result<Option<String>, AppError> {
     Ok(rfd::AsyncFileDialog::new()
         .set_title("Choose folder")

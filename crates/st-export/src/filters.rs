@@ -1,5 +1,5 @@
 use crate::ass::ass_filter;
-use crate::{ExportError, RenderJob, Result};
+use crate::{ExportError, RenderJob, Result, WatermarkJob};
 use st_core::{Codec, Container};
 use std::path::Path;
 
@@ -38,7 +38,7 @@ pub fn audio_volume_expr(audio: &st_core::ClipAudio, windows: &[(f64, f64)]) -> 
         _ => format!("{:.4}", audio.volume),
     }
 }
-fn clamp_window(start: f64, end: f64, duration: f64) -> Option<(f64, f64)> {
+pub(crate) fn clamp_window(start: f64, end: f64, duration: f64) -> Option<(f64, f64)> {
     let s = start.max(0.0);
     let e = end.min(duration);
     (e > s).then_some((s, e))
@@ -52,6 +52,108 @@ pub fn esc_drawtext(text: &str) -> String {
         out.push(c);
     }
     out
+}
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct OverlayText<'a> {
+    pub text: &'a str,
+    pub x: f64,
+    pub y: f64,
+    pub size: f64,
+    pub opacity: f64,
+    pub color: &'a str,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct OverlayImage<'a> {
+    pub source: &'a str,
+    pub w: f64,
+    pub x: f64,
+    pub y: f64,
+    pub opacity: f64,
+}
+
+pub(crate) fn push_text_overlay(
+    filters: &mut Vec<String>,
+    cur: &mut String,
+    label: usize,
+    op: &OverlayText<'_>,
+    enable: &str,
+) {
+    let out = format!("[t{label}]");
+    filters.push(format!(
+        "{cur}drawtext=text='{}':expansion=none:fontcolor={}:fontsize=h*{:.4}:x=w*{:.4}:y=h*{:.4}:alpha={:.4}:enable='{enable}'{out}",
+        esc_drawtext(op.text),
+        op.color.replace('#', "0x"),
+        op.size,
+        op.x,
+        op.y,
+        op.opacity,
+    ));
+    *cur = out;
+}
+
+pub(crate) fn push_image_overlay(
+    filters: &mut Vec<String>,
+    cur: &mut String,
+    label: usize,
+    op: &OverlayImage<'_>,
+    enable: &str,
+) {
+    filters.push(format!(
+        "{source}{cur}scale=w=rw*{w:.4}:h=ow/a[oi{label}]",
+        source = op.source,
+        w = op.w,
+    ));
+    let out = format!("[o{label}]");
+    push_overlay(
+        filters,
+        cur,
+        &format!("[oi{label}]"),
+        &format!(
+            "x=main_w*{x:.4}:y=main_h*{y:.4}:alpha={opacity:.4}:enable='{enable}'",
+            x = op.x,
+            y = op.y,
+            opacity = op.opacity,
+        ),
+        &out,
+    );
+    *cur = out;
+}
+
+pub(crate) fn push_watermark_overlay(
+    filters: &mut Vec<String>,
+    cur: &mut String,
+    input: usize,
+    wm: &WatermarkJob,
+    out: &str,
+) {
+    filters.push(format!(
+        "[{input}:v]scale={}:-1,format=rgba,colorchannelmixer=aa={}[wmin]",
+        wm.w, wm.opacity
+    ));
+    push_overlay(filters, cur, "[wmin]", &format!("{}:{}", wm.x, wm.y), out);
+    *cur = out.to_string();
+}
+pub(crate) fn push_audio_clip(
+    filters: &mut Vec<String>,
+    input: usize,
+    start: f64,
+    end: f64,
+    delay: f64,
+    volume: f64,
+    out: &str,
+) {
+    filters.push(format!(
+        "[{input}:a]atrim={start:.3}:{end:.3},asetpts=PTS-STARTPTS,volume={volume:.3},adelay={ms:.0}:all=1{out}",
+        ms = delay * 1000.0,
+    ));
+}
+pub(crate) fn push_amix(filters: &mut Vec<String>, labels: &[String], out: &str) {
+    let count = labels.len();
+    filters.push(format!(
+        "{}amix=inputs={count}:duration=first:normalize=0{out}",
+        labels.concat()
+    ));
 }
 pub fn push_overlay_items(
     filters: &mut Vec<String>,
@@ -74,44 +176,45 @@ pub fn push_overlay_items(
             st_core::ItemKind::Image => {
                 let idx = *img_input;
                 *img_input += 1;
-                filters.push(format!(
-                    "[{idx}:v]{cur}scale2ref=w=main_w*{:.4}:h=ow/a[oi{n}]",
-                    item.w
-                ));
-                let out = format!("[o{n}]");
-                push_overlay(
+                let source = format!("[{idx}:v]");
+                push_image_overlay(
                     filters,
-                    cur.as_str(),
-                    &format!("[oi{n}]"),
-                    &format!(
-                        "x=main_w*{:.4}:y=main_h*{:.4}:alpha={:.4}:enable='{enable}'",
-                        item.x, item.y, item.opacity
-                    ),
-                    &out,
+                    cur,
+                    n,
+                    &OverlayImage {
+                        source: &source,
+                        w: item.w,
+                        x: item.x,
+                        y: item.y,
+                        opacity: item.opacity,
+                    },
+                    &enable,
                 );
-                *cur = out;
             }
             st_core::ItemKind::Text => {
-                let out = format!("[t{n}]");
-                filters.push(format!(
-                    "{cur}drawtext=text='{}':expansion=none:fontcolor={}:fontsize=h*{:.4}:x=w*{:.4}:y=h*{:.4}:alpha={:.4}:enable='{enable}'{out}",
-                    esc_drawtext(&item.text),
-                    item.color.replace('#', "0x"),
-                    item.size,
-                    item.x,
-                    item.y,
-                    item.opacity,
-                ));
-                *cur = out;
+                push_text_overlay(
+                    filters,
+                    cur,
+                    n,
+                    &OverlayText {
+                        text: &item.text,
+                        x: item.x,
+                        y: item.y,
+                        size: item.size,
+                        opacity: item.opacity,
+                        color: &item.color,
+                    },
+                    &enable,
+                );
             }
             st_core::ItemKind::Audio => {}
         }
     }
 }
-fn push_overlay(filters: &mut Vec<String>, cur: &str, src: &str, pos: &str, out: &str) {
+pub(crate) fn push_overlay(filters: &mut Vec<String>, cur: &str, src: &str, pos: &str, out: &str) {
     filters.push(format!("{cur}{src}overlay={pos}{out}"));
 }
-fn codec_args(codec: Codec, container: Container, bitrate_kbps: u32) -> Vec<String> {
+pub(crate) fn codec_args(codec: Codec, container: Container, bitrate_kbps: u32) -> Vec<String> {
     let mut args = match codec {
         Codec::H264 => vec!["-c:v".into(), "libx264".into()],
         Codec::H265 => vec!["-c:v".into(), "libx265".into()],
@@ -305,19 +408,7 @@ pub fn build_ffmpeg_args(
             }
             if let Some(wm) = &job.watermark {
                 let input = 1 + job.audio_layers.len() + job.video_layers.len();
-                filters.push(format!(
-                    "[{input}:v]scale={}:-1,format=rgba,colorchannelmixer=aa={}[wmin]",
-                    wm.w, wm.opacity
-                ));
-                let out = "[vwm]".to_string();
-                push_overlay(
-                    &mut filters,
-                    &cur,
-                    "[wmin]",
-                    &format!("{}:{}", wm.x, wm.y),
-                    &out,
-                );
-                cur = out;
+                push_watermark_overlay(&mut filters, &mut cur, input, wm, "[vwm]");
             }
             if let Some(path) = ass {
                 filters.push(format!("{cur}{}[vsub]", ass_filter(path)));
@@ -361,11 +452,15 @@ pub fn build_ffmpeg_args(
             }
             let mut sfx_labels = Vec::new();
             for (n, (idx, src_off, delay, len, vol)) in sfx.iter().enumerate() {
-                filters.push(format!(
-                    "[{idx}:a]atrim={src_off:.3}:{end:.3},asetpts=PTS-STARTPTS,volume={vol:.3},adelay={ms:.0}:all=1[sfx{n}]",
-                    end = src_off + len,
-                    ms = delay * 1000.0,
-                ));
+                push_audio_clip(
+                    &mut filters,
+                    *idx,
+                    *src_off,
+                    src_off + len,
+                    *delay,
+                    f64::from(*vol),
+                    &format!("[sfx{n}]"),
+                );
                 sfx_labels.push(format!("[sfx{n}]"));
             }
             if job.audio_layers.is_empty() && sfx.is_empty() {
@@ -376,11 +471,7 @@ pub fn build_ffmpeg_args(
                     labels.push(format!("[{}:a]", i + 1));
                 }
                 labels.extend(sfx_labels);
-                let count = labels.len();
-                filters.push(format!(
-                    "{}amix=inputs={count}:duration=first:normalize=0[a]",
-                    labels.concat()
-                ));
+                push_amix(&mut filters, &labels, "[a]");
                 "[a]".to_string()
             }
         };

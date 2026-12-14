@@ -6,7 +6,7 @@ import { useTauriEvent } from "./useTauriEvent";
 import SidebarTabs from "./SidebarTabs";
 import Inspector from "./Inspector";
 import ProjectPanel from "./ProjectPanel";
-import { findClip, useProject } from "./useProject";
+import { findClip, mediaSourcePath, useProject } from "./useProject";
 import { EMPTY_SELECTION, selectClips, selectTracks, type Selection } from "./selection";
 import WatermarkPanel from "./WatermarkPanel";
 import Menu from "./ui/Menu";
@@ -115,7 +115,9 @@ export default function App() {
   const cropImport = cropClip?.import
     ? (projectApi.project?.file.imports.find((i) => i.id === cropClip.import) ?? null)
     : null;
-  const cropMediaPath = cropImport ? (cropImport.snapshot ?? cropImport.origin) : null;
+  const cropMediaPath = cropImport
+    ? mediaSourcePath(cropImport, projectApi.project?.dir ?? "")
+    : null;
   const addOverlayItem = useCallback(
     (
       trackId: string,
@@ -186,7 +188,7 @@ export default function App() {
   }, [project, currentTime]);
   const previewTextClips = useMemo(() => {
     const out: V2Clip[] = [];
-    for (const track of projectApi.timeline?.tracks ?? []) {
+    for (const track of [...(projectApi.timeline?.tracks ?? [])].reverse()) {
       for (const clip of track.clips ?? []) {
         if (clip.kind === "text" && currentTime >= clip.start && currentTime < clip.end) {
           out.push(clip);
@@ -246,6 +248,114 @@ export default function App() {
       else v.pause();
     }
   }, [previewLayers, currentTime]);
+  const v2Clips = useMemo(() => {
+    const out: { clip: V2Clip; src: string }[] = [];
+    const imports = projectApi.project?.file.imports ?? [];
+    const projectDir = projectApi.project?.dir ?? "";
+    for (const track of [...(projectApi.timeline?.tracks ?? [])].reverse()) {
+      if (track.kind !== "video" || track.muted) continue;
+      for (const clip of [...(track.clips ?? [])].sort((a, b) => a.start - b.start)) {
+        if (clip.kind !== "video" && clip.kind !== "image") continue;
+        if (currentTime < clip.start || currentTime >= clip.end) continue;
+        const record = clip.import ? (imports.find((i) => i.id === clip.import) ?? null) : null;
+        if (!record) continue;
+        out.push({ clip, src: convertFileSrc(mediaSourcePath(record, projectDir)) });
+      }
+    }
+    return out;
+  }, [projectApi.project, projectApi.timeline, currentTime]);
+  const v2Mode = (projectApi.timeline?.tracks ?? []).some((track) =>
+    (track.clips ?? []).some((clip) => clip.kind === "video" || clip.kind === "image"),
+  );
+  const v2ModeRef = useRef(v2Mode);
+  v2ModeRef.current = v2Mode;
+  const v2Playback = useMemo(() => {
+    for (let i = v2Clips.length - 1; i >= 0; i -= 1) {
+      if (v2Clips[i].clip.kind === "video") return v2Clips[i];
+    }
+    return null;
+  }, [v2Clips]);
+  const v2PlaybackRef = useRef(v2Playback);
+  v2PlaybackRef.current = v2Playback;
+  const v2PlaybackKey = v2Playback
+    ? `${v2Playback.clip.id}:${v2Playback.clip.start}:${v2Playback.clip.in ?? 0}`
+    : "";
+  const [masterSrc, setMasterSrc] = useState<string | null>(null);
+  const masterMapRef = useRef<{ start: number; in: number } | null>(null);
+  useEffect(() => {
+    const entry = v2PlaybackRef.current;
+    if (!entry) return;
+    masterMapRef.current = { start: entry.clip.start, in: entry.clip.in ?? 0 };
+    setMasterSrc((cur) => (cur === entry.src ? cur : entry.src));
+  }, [v2PlaybackKey]);
+  useEffect(() => {
+    const el = videoRef.current;
+    if (!el) return;
+    const clip = v2PlaybackRef.current?.clip ?? null;
+    if (!v2ModeRef.current) {
+      el.volume = 1;
+      el.muted = false;
+      return;
+    }
+    el.volume = clip?.volume ?? 1;
+    el.muted = !clip || !!clip.mute;
+  }, [v2PlaybackKey, v2Mode]);
+  const v2Els = useRef<Record<string, HTMLVideoElement | HTMLImageElement | null>>({});
+  const v2ClipVars = (el: HTMLVideoElement | HTMLImageElement | null, clip: V2Clip) => {
+    const wrap = el?.parentElement;
+    if (!el || !wrap) return;
+    const main = videoRef.current;
+    const sw = main?.videoWidth || 1920;
+    const sh = main?.videoHeight || 1080;
+    const lw = (el as HTMLVideoElement).videoWidth || (el as HTMLImageElement).naturalWidth || sw;
+    const lh = (el as HTMLVideoElement).videoHeight || (el as HTMLImageElement).naturalHeight || sh;
+    const crop = clip.crop ?? null;
+    const regionW = crop && crop.w > 0 ? crop.w : lw;
+    const regionH = crop && crop.h > 0 ? crop.h : lh;
+    if (crop && crop.w > 0 && crop.h > 0) {
+      el.style.setProperty("--ly-ox", `${((-crop.x / crop.w) * 100).toFixed(3)}%`);
+      el.style.setProperty("--ly-oy", `${((-crop.y / crop.h) * 100).toFixed(3)}%`);
+    } else {
+      el.style.setProperty("--ly-ox", "0%");
+      el.style.setProperty("--ly-oy", "0%");
+    }
+    el.style.setProperty("--ly-iw", `${((lw / regionW) * 100).toFixed(3)}%`);
+    el.style.setProperty("--ly-ih", `${((lh / regionH) * 100).toFixed(3)}%`);
+    if (clip.kind === "image") {
+      const w = clip.w ?? 1;
+      wrap.style.setProperty("--ly-x", `${((clip.x ?? 0) * 100).toFixed(3)}%`);
+      wrap.style.setProperty("--ly-y", `${((clip.y ?? 0) * 100).toFixed(3)}%`);
+      wrap.style.setProperty("--ly-w", `${(w * 100).toFixed(3)}%`);
+      wrap.style.setProperty(
+        "--ly-h",
+        `${(((w * sw * regionH) / regionW / sh) * 100).toFixed(3)}%`,
+      );
+      wrap.style.setProperty("--it-op", String(clip.opacity ?? 1));
+    } else if (crop && crop.w > 0 && crop.h > 0) {
+      wrap.style.setProperty("--ly-x", `${((clip.x ?? 0) * 100).toFixed(3)}%`);
+      wrap.style.setProperty("--ly-y", `${((clip.y ?? 0) * 100).toFixed(3)}%`);
+      wrap.style.setProperty("--ly-w", `${((regionW / sw) * 100).toFixed(3)}%`);
+      wrap.style.setProperty("--ly-h", `${((regionH / sh) * 100).toFixed(3)}%`);
+    } else {
+      wrap.style.setProperty("--ly-x", "0%");
+      wrap.style.setProperty("--ly-y", "0%");
+      wrap.style.setProperty("--ly-w", "100%");
+      wrap.style.setProperty("--ly-h", "100%");
+    }
+  };
+  useEffect(() => {
+    const main = videoRef.current;
+    if (!main) return;
+    for (const { clip } of v2Clips) {
+      if (clip.kind !== "video") continue;
+      const v = v2Els.current[clip.id] as HTMLVideoElement | null;
+      if (!v) continue;
+      const target = (clip.in ?? 0) + (currentTime - clip.start);
+      if (Math.abs(v.currentTime - target) > 0.3) v.currentTime = Math.max(0.001, target);
+      if (!main.paused && !main.ended) void v.play().catch(reportError);
+      else v.pause();
+    }
+  }, [v2Clips, currentTime]);
   const [inPoint, setInPoint] = useState<number | null>(null);
   const [outPoint, setOutPoint] = useState<number | null>(null);
   const [currentFlag, setCurrentFlag] = useState<string>("");
@@ -839,6 +949,50 @@ export default function App() {
         setRenderProgress(null);
       });
   }, [t]);
+  const exportProjectVideo = useCallback(async () => {
+    const dir = projectApi.project?.dir;
+    if (!dir) {
+      setNotice(t("notice.project_required"));
+      return;
+    }
+    const deps = await api.depsStatus().catch((err) => {
+      reportError(err);
+      return null;
+    });
+    if (deps && !deps.ffmpeg) {
+      setSettingsTab("deps");
+      setSettingsOpen(true);
+      setNotice(t("help.ffmpeg_missing"));
+      return;
+    }
+    const ext = config?.export.container === "mkv" ? "mkv" : "mp4";
+    const out = await api
+      .pickSaveFile(`${projectApi.project?.file.name || "project"}.${ext}`, ext)
+      .catch((err) => {
+        reportError(err);
+        return null;
+      });
+    if (!out) return;
+    setRendering(true);
+    setRenderReport(null);
+    setRenderProgress(null);
+    await api
+      .projectRender(dir, out)
+      .then((report) => {
+        setRenderReport(report);
+        if (report.errors.length > 0) {
+          setNotice(t("notice.render_errors", report.errors.map(([n]) => n).join(", ")));
+        }
+      })
+      .catch((e) => {
+        setNotice(String(e));
+        reportError(e);
+      })
+      .finally(() => {
+        setRendering(false);
+        setRenderProgress(null);
+      });
+  }, [config?.export.container, projectApi.project, t]);
   const exportProjectArchive = useCallback(async () => {
     const p = projectRef.current;
     if (!p?.video_path) return;
@@ -906,7 +1060,9 @@ export default function App() {
   }, [config?.timeline.audio_source, project, trackStatuses, primaryTrackId]);
   const seek = useCallback((t: number) => {
     const video = videoRef.current;
-    if (video) video.currentTime = t;
+    if (!video) return;
+    const map = v2ModeRef.current ? masterMapRef.current : null;
+    video.currentTime = t - (map?.start ?? 0) + (map?.in ?? 0);
     setCurrentTime(t);
   }, []);
   const logMedia = useCallback((event: string) => {
@@ -1082,10 +1238,11 @@ export default function App() {
           <div className="video-wrap" data-playing={videoPlaying || undefined}>
           <video
             ref={videoRef}
-            src={videoSrc ?? undefined}
+            className={v2Mode ? "video-main video-main-hidden" : "video-main"}
+            src={(v2Mode ? masterSrc : videoSrc) ?? undefined}
             preload="auto"
             onLoadedMetadata={(e) => {
-              setDuration(e.currentTarget.duration || 600);
+              if (!v2ModeRef.current) setDuration(e.currentTarget.duration || 600);
               logMedia("loadedmetadata");
             }}
             onPlay={() => {
@@ -1102,7 +1259,9 @@ export default function App() {
             onStalled={() => logMedia("stalled")}
             onWaiting={() => logMedia("waiting")}
             onTimeUpdate={(e) => {
-              setCurrentTime(e.currentTarget.currentTime);
+              const map = v2ModeRef.current ? masterMapRef.current : null;
+              const at = e.currentTarget.currentTime;
+              setCurrentTime(map ? map.start + at - map.in : at);
             }}
             onError={() => {
               logMedia("error");
@@ -1157,6 +1316,38 @@ export default function App() {
                     layerVars(el, tr);
                   }}
                 />
+              </div>
+            ))}
+            {v2Clips.map(({ clip, src }) => (
+              <div key={clip.id} className="preview-layer-clip">
+                {clip.kind === "video" ? (
+                  <video
+                    className="preview-layer"
+                    muted
+                    loop
+                    src={src}
+                    ref={(el) => {
+                      v2Els.current[clip.id] = el;
+                      v2ClipVars(el, clip);
+                    }}
+                    onLoadedMetadata={(e) => {
+                      const target = (clip.in ?? 0) + (currentTime - clip.start);
+                      e.currentTarget.currentTime = Math.max(0.001, target);
+                      v2ClipVars(e.currentTarget, clip);
+                    }}
+                  />
+                ) : (
+                  <img
+                    className="preview-layer"
+                    alt=""
+                    src={src}
+                    ref={(el) => {
+                      v2Els.current[clip.id] = el;
+                      v2ClipVars(el, clip);
+                    }}
+                    onLoad={(e) => v2ClipVars(e.currentTarget, clip)}
+                  />
+                )}
               </div>
             ))}
             {cropClip && cropMediaPath && (
@@ -1615,6 +1806,7 @@ export default function App() {
                 onRender={startRender}
                 onRenderFull={() => void startRenderFull()}
                 onExportProject={() => void exportProjectArchive()}
+                onExportProjectVideo={() => void exportProjectVideo()}
                 onCancel={() => void api.cancelRender()}
               />
             }

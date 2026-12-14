@@ -282,7 +282,7 @@ type ToolDef = (
 );
 
 pub fn tools() -> Vec<Value> {
-    let defs: [ToolDef; 62] = [
+    let defs: [ToolDef; 63] = [
         (
             "app_status",
             "App version, tracker (recording/streaming/OBS) and dependency status",
@@ -629,6 +629,14 @@ pub fn tools() -> Vec<Value> {
             &[
                 ("video_path", "string", true),
                 ("watermark", "object", false),
+            ],
+        ),
+        (
+            "project_render",
+            "Render the project timeline into one video",
+            &[
+                ("project_dir", "string", true),
+                ("out_path", "string", true),
             ],
         ),
         ("render_cancel", "Cancel rendering", &[]),
@@ -1007,6 +1015,14 @@ fn call_tool_inner(
                 arg(&args, "watermark")?,
             ),
         ))?)),
+        "project_render" => Ok(tool_result(run(tauri::async_runtime::block_on(
+            commands::render::project_render(
+                app.clone(),
+                state,
+                arg(&args, "project_dir")?,
+                arg(&args, "out_path")?,
+            ),
+        ))?)),
         "render_cancel" => {
             commands::render::cancel_render(state);
             Ok(tool_result(json!({"ok": true})))
@@ -1105,11 +1121,11 @@ mod tests {
     #[test]
     fn tools_have_unique_names_and_schemas() {
         let list = tools();
-        assert_eq!(list.len(), 62);
+        assert_eq!(list.len(), 63);
         let mut names: Vec<&str> = list.iter().map(|t| t["name"].as_str().unwrap()).collect();
         names.sort_unstable();
         names.dedup();
-        assert_eq!(names.len(), 62);
+        assert_eq!(names.len(), 63);
         for t in &list {
             assert_eq!(t["inputSchema"]["type"], "object");
         }

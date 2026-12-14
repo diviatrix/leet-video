@@ -14,6 +14,7 @@ interface Props {
   onRender: () => void;
   onRenderFull: () => void;
   onExportProject: () => void;
+  onExportProjectVideo: () => void;
   onCancel: () => void;
 }
 export default function ClipQueue(props: Props) {
@@ -58,6 +59,9 @@ export default function ClipQueue(props: Props) {
           {t("clips.render_full")}
         </Button>
         <Button onClick={props.onExportProject}>{t("clips.export_project")}</Button>
+        <Button onClick={props.onExportProjectVideo} disabled={props.rendering}>
+          {t("clips.export_project_video")}
+        </Button>
         {props.rendering && <Button onClick={props.onCancel}>{t("clips.cancel")}</Button>}
       </PanelHead>
       <PanelBody>

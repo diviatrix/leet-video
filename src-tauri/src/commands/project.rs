@@ -603,7 +603,7 @@ pub fn timeline_save(project_dir: String, timeline: st_core::TimelineFile) -> Re
     write_timeline(&PathBuf::from(&project_dir), &timeline)
 }
 
-fn read_media_file(
+pub(crate) fn read_media_file(
     dir: &Path,
     record: &st_core::ImportRecord,
 ) -> Result<st_core::MediaFile, AppError> {

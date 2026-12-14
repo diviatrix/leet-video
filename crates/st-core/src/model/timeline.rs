@@ -844,13 +844,9 @@ impl TimelineFile {
             .ok_or(TimelineError::ClipSourceWindow(clip_id))?;
         let name = Self::subs_track_name(&clip);
         let mut clips: Vec<TimelineClip> = Vec::new();
-        for seg in segments {
-            let start = (clip.start + (seg.start - in_point)).clamp(clip.start, clip.end);
-            let end = (clip.start + (seg.end - in_point)).clamp(clip.start, clip.end);
-            if end - start <= TIME_EPS {
-                continue;
-            }
-            let mut text = TimelineClip::text(seg.text.clone(), start, end);
+        for line in super::subs::subtitle_lines(segments, in_point, in_point + clip.duration()) {
+            let mut text =
+                TimelineClip::text(line.text, clip.start + line.start, clip.start + line.end);
             text.generated_from = Some(transcript_import);
             clips.push(text);
         }

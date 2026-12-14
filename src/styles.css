@@ -216,13 +216,17 @@ button.notice {
   min-width: 0;
   min-height: 0;
 }
-.left video {
+.video-main {
   flex: 1 1 0;
   min-height: 0;
   width: 100%;
   background: var(--c-black);
   object-fit: contain;
   cursor: pointer;
+}
+
+.video-main-hidden {
+  opacity: 0;
 }
 .transport {
   display: flex;
@@ -1306,6 +1310,7 @@ button.rec {
   flex: 1 1 0;
   min-height: 0;
   display: flex;
+  background: var(--c-black);
 }
 
 .video-play-overlay {
@@ -1387,6 +1392,7 @@ button.rec {
   height: var(--ly-h);
   overflow: hidden;
   pointer-events: none;
+  opacity: var(--it-op, 1);
 }
 
 .preview-layer {

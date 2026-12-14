@@ -136,6 +136,10 @@ export const api = {
     invoke<RenderReport>("render_clips", { videoPath, clips, watermark: watermark ?? null }),
   renderFullVideo: (videoPath: string, watermark?: WatermarkJob | null) =>
     invoke<RenderReport>("render_full_video", { videoPath, watermark: watermark ?? null }),
+  projectRender: (projectDir: string, outPath: string) =>
+    invoke<RenderReport>("project_render", { projectDir, outPath }),
+  pickSaveFile: (name: string, ext: string) =>
+    invoke<string | null>("pick_save_file", { name, ext }),
   exportProject: (projectDir: string, videoPath: string) =>
     invoke<string | null>("export_project", { projectDir, videoPath }),
   projectSave: (projectDir: string, videoPath: string) =>

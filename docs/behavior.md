@@ -548,14 +548,28 @@ with overlays and texts.
 - **"Export whole video"** (queue panel) → the whole timeline is rendered
   into `<stem>_full.<container>` with the same layer compositing, subtitles
   and quality settings as the clip queue.
+- **"Export project video"** (queue panel) → the project timeline (v2,
+  timeline.json) is composed into one video: video/image clips are
+  composited top-down per track order (top = front) with the per-clip crop
+  respected (a cropped region is placed at the clip x/y at its natural size;
+  a full-frame video clip covers the frame; an image clip is scaled to its
+  `w` frame fraction at x/y), text clips (subtitles included) are burned over
+  their windows, and audio is mixed from audio clips and video clip audio
+  (`volume`/`mute`) respecting the clip source windows. Muted tracks and
+  info tracks are excluded; gaps render black. The output path is chosen
+  with a save dialog; the run reports progress and a report like the queue
+  renders. Text clips are always burned - there is no separate transcript
+  burn switch for the project export.
 - **"Export project" / "Import project"**: the project packs into
   `<stem>-project.tar.gz` (the video, layer media and the project data,
   schema.md → "Portable project"); import extracts it into a chosen folder
   and opens the video.
 - **Auto-subtitles** (Settings → Video): with "burn subtitles from transcript"
-  on, the spoken phrases from `<stem>/transcript.json` are burned into the
-  rendered clips as captions — per clip, with the phrase times shifted to the
-  clip start. Caption size (2–20% of the frame height) and position
+  on, the spoken phrases of the media's transcript (the linked transcript
+  import data file, `<stem>/transcript.json` as the fallback) are generated
+  with the same subtitle generator as the timeline subtitle batches and
+  burned into the rendered clips as captions — per clip, with the phrase
+  times shifted to the clip start. Caption size (2–20% of the frame height) and position
   (bottom/top) are set in the **Overlays** tab of the right sidebar. fast_copy cannot burn subtitles —
   the toggle is disabled while it is on; clips without a transcript render
   without captions.

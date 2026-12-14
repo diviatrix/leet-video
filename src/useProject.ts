@@ -26,6 +26,9 @@ export const DATA_KINDS: ImportKind[] = ["tracking", "transcript", "highlights"]
 export const linkedDataImports = (imports: ImportRecord[], mediaId: string): ImportRecord[] =>
   imports.filter((i) => i.parent === mediaId && DATA_KINDS.includes(i.kind));
 
+export const mediaSourcePath = (record: ImportRecord, projectDir: string): string =>
+  record.snapshot ? `${projectDir}/${record.snapshot}` : record.origin;
+
 export const findClip = (timeline: V2Timeline | null, id: string | null): V2Clip | null => {
   if (!timeline || !id) return null;
   for (const track of timeline.tracks ?? []) {
