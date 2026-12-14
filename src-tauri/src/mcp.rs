@@ -1049,7 +1049,8 @@ fn call_tool_inner(
         "window_snapshot" => window_snapshot(app).map(|b64| image_result(&b64)),
         "timeline_snapshot" => timeline_snapshot(app).map(|b64| image_result(&b64)),
         "window_eval" => window_eval(app, arg::<String>(&args, "js")?)
-            .map(|text| tool_result(Value::String(text))),
+            .and_then(|text| serde_json::from_str(&text).map_err(|e| e.to_string()))
+            .map(tool_result),
         _ => Err(format!("unknown tool: {name}")),
     }
 }
