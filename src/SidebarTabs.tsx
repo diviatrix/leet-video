@@ -15,7 +15,6 @@ interface Props {
   highlights: ReactNode;
   analysis: ReactNode;
   exporter: ReactNode;
-  watermark: ReactNode;
 }
 
 const TABS: TabId[] = ["inspector", "project", "generation", "export"];
@@ -30,13 +29,12 @@ export default function SidebarTabs({
   highlights,
   analysis,
   exporter,
-  watermark,
 }: Props) {
   const [tab, setTab] = useState<TabId>("project");
   const [gen, setGen] = useState<GenId>("transcript");
-  const selectionKey = `${selection.clipIds.join(",")}|${selection.trackIds.join(",")}`;
+  const selectionKey = `${selection.clipIds.join(",")}|${selection.trackIds.join(",")}|${selection.object?.key ?? ""}`;
   useEffect(() => {
-    if (selection.clipIds.length > 0 || selection.trackIds.length > 0) {
+    if (selection.clipIds.length > 0 || selection.trackIds.length > 0 || selection.object) {
       setTab("inspector");
     }
   }, [selectionKey]);
@@ -69,7 +67,6 @@ export default function SidebarTabs({
         {tab === "export" && (
           <div className="sidebar-export">
             {exporter}
-            {watermark}
           </div>
         )}
       </div>

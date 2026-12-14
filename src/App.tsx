@@ -7,8 +7,22 @@ import SidebarTabs from "./SidebarTabs";
 import Inspector from "./Inspector";
 import ProjectPanel from "./ProjectPanel";
 import { findClip, mediaSourcePath, useProject } from "./useProject";
-import { EMPTY_SELECTION, selectClips, selectTracks, type Selection } from "./selection";
-import WatermarkPanel from "./WatermarkPanel";
+import {
+  EMPTY_SELECTION,
+  selectClips,
+  selectObject,
+  selectTracks,
+  type Selection,
+} from "./selection";
+import {
+  ClipObject,
+  ImportObject,
+  MarkerObject,
+  QueueClipObject,
+  TimelineObject,
+  TrackObject,
+  WatermarkObject,
+} from "./inspect/objects";
 import Menu from "./ui/Menu";
 import ErrorPopup from "./ErrorPopup";
 import PreviewWatermark from "./PreviewWatermark";
@@ -32,6 +46,7 @@ import { makeT } from "./i18n";
 import { IconIn, IconOut, IconScissors, IconTrimEnd, IconTrimStart } from "./icons";
 import type {
   Clip,
+  ClipPatch,
   ClipsFile,
   Config,
   DynSample,
@@ -50,6 +65,7 @@ import type {
   TranscriptSegment,
   UpdateInfo,
   V2Clip,
+  WatermarkConfig,
   WatermarkJob,
 } from "./types";
 import { basename, fmtHms, stem } from "./time";
@@ -464,6 +480,28 @@ export default function App() {
   projectRef.current = project;
   const configRef = useRef<Config | null>(null);
   configRef.current = config;
+  const projectApiRef = useRef(projectApi);
+  projectApiRef.current = projectApi;
+  const patchClipIntent = useCallback((clipId: string, patch: ClipPatch) => {
+    void projectApiRef.current.patchClip(clipId, patch).catch(reportError);
+  }, []);
+  const setClipWindowIntent = useCallback(
+    (clipId: string, start: number, inT: number, outT: number) => {
+      void projectApiRef.current.setClipWindow(clipId, start, inT, outT).catch(reportError);
+    },
+    [],
+  );
+  const cropClipIntent = useCallback((clipId: string) => setCropClipId(clipId), []);
+  const patchWatermarkIntent = useCallback((patch: Partial<WatermarkConfig>) => {
+    const cur = configRef.current;
+    if (!cur) return;
+    const next = {
+      ...cur,
+      export: { ...cur.export, watermark: { ...cur.export.watermark, ...patch } },
+    };
+    setConfig(next);
+    void api.saveConfig(next).catch(reportError);
+  }, []);
   const stateRef = useRef({ currentTime, project, settingsOpen, inPoint, outPoint });
   stateRef.current = { currentTime, project, settingsOpen, inPoint, outPoint };
   const toggleInPoint = useCallback(() => {
@@ -641,6 +679,7 @@ export default function App() {
       setTrackStatuses(statusMap);
       setTrackProgress(null);
       setSelectedMarkerId(null);
+      setSelection(selectObject(timelineObject()));
       setInPoint(null);
       setOutPoint(null);
       setRenderReport(null);
@@ -683,6 +722,7 @@ export default function App() {
     setVideoSrc(null);
     setProject(null);
     setSelectedMarkerId(null);
+    setSelection(selectObject(timelineObject()));
     setInPoint(null);
     setOutPoint(null);
     setRenderReport(null);
@@ -813,6 +853,72 @@ export default function App() {
       reportError(e);
     });
   }, []);
+  const timelineObject = () =>
+    new TimelineObject(
+      () => ({
+        t: tRef.current,
+        name: projectApiRef.current.project?.file.name ?? "",
+        counts: {
+          tracks: projectApiRef.current.timeline?.tracks.length ?? 0,
+          clips: (projectApiRef.current.timeline?.tracks ?? []).reduce(
+            (n, tr) => n + (tr.clips?.length ?? 0),
+            0,
+          ),
+          markers: Object.values(projectApiRef.current.infoMarkers).reduce(
+            (n, ms) => n + ms.length,
+            0,
+          ),
+          imports: projectApiRef.current.project?.file.imports.length ?? 0,
+        },
+        watermark: configRef.current?.export.watermark ?? null,
+      }),
+      {
+        onChange: patchWatermarkIntent,
+        onEdit: () => setSelection(selectObject(watermarkObject())),
+      },
+    );
+  const clipObject = (id: string) =>
+    new ClipObject(
+      id,
+      () => ({
+        t: tRef.current,
+        v2: findClip(projectApiRef.current.timeline, id),
+        v1: projectRef.current?.clips?.clips.find((c) => c.id === id) ?? null,
+        project: projectApiRef.current.project,
+      }),
+      { patch: patchClipIntent, setWindow: setClipWindowIntent, crop: cropClipIntent },
+    );
+  const trackObject = (id: string) =>
+    new TrackObject(id, () => ({
+      t: tRef.current,
+      track:
+        (projectApiRef.current.timeline?.tracks ?? []).find((tr) => tr.id === id) ??
+        (projectRef.current?.tracks.tracks ?? []).find((tr) => tr.id === id) ??
+        null,
+    }));
+  const watermarkObject = () =>
+    new WatermarkObject(
+      () => ({ t: tRef.current, value: configRef.current?.export.watermark ?? null }),
+      { onChange: patchWatermarkIntent },
+    );
+  const importObject = (id: string) =>
+    new ImportObject(id, () => ({
+      t: tRef.current,
+      record: projectApiRef.current.project?.file.imports.find((i) => i.id === id) ?? null,
+      project: projectApiRef.current.project,
+    }));
+  const markerObject = (id: string) =>
+    new MarkerObject(id, () => ({
+      t: tRef.current,
+      marker: projectRef.current?.timeline?.markers.find((m) => m.id === id) ?? null,
+      flags: configRef.current?.flags ?? [],
+    }));
+  const queueClipObject = (id: string) =>
+    new QueueClipObject(
+      id,
+      () => ({ t: tRef.current, clips: projectRef.current?.clips?.clips ?? [] }),
+      { onChange: (clips) => void persistClips(clips) },
+    );
   const moveClip = useCallback(
     (id: string, inT: number, outT: number) => {
       const clips = projectRef.current?.clips?.clips ?? [];
@@ -1293,17 +1399,8 @@ export default function App() {
             {config?.export.watermark.enabled && config.export.watermark.image ? (
               <PreviewWatermark
                 wm={config.export.watermark}
-                onChange={(patch) => {
-                  const next = {
-                    ...config,
-                    export: {
-                      ...config.export,
-                      watermark: { ...config.export.watermark, ...patch },
-                    },
-                  };
-                  setConfig(next);
-                  void api.saveConfig(next).catch(reportError);
-                }}
+                onSelect={() => setSelection(selectObject(watermarkObject()))}
+                onChange={patchWatermarkIntent}
               />
             ) : null}
             {previewLayers.map((tr) => (
@@ -1672,11 +1769,22 @@ export default function App() {
             onAddTextItem={(trackId, at) =>
               addOverlayItem(trackId, "text", "", t("overlay.default_text"), at)
             }
-            onSelectMarker={setSelectedMarkerId}
+            onSelectMarker={(id) => {
+              setSelectedMarkerId(id);
+              setSelection(selectObject(id ? markerObject(id) : timelineObject()));
+            }}
             selectedClipId={selection.clipIds[0] ?? null}
             selectedTrackId={selection.trackIds[0] ?? null}
-            onSelectClip={(id) => setSelection(selectClips(id ? [id] : []))}
-            onSelectTrack={(id) => setSelection(selectTracks(id ? [id] : []))}
+            onSelectClip={(id) =>
+              setSelection(
+                id ? { ...selectClips([id]), object: clipObject(id) } : selectObject(timelineObject()),
+              )
+            }
+            onSelectTrack={(id) =>
+              setSelection(
+                id ? { ...selectTracks([id]), object: trackObject(id) } : selectObject(timelineObject()),
+              )
+            }
           />
         </div>
         <div className="right">
@@ -1688,52 +1796,13 @@ export default function App() {
           <SidebarTabs
             t={t}
             selection={selection}
-            inspector={
-              <Inspector
+            inspector={<Inspector t={t} object={selection.object} />}
+            project={
+              <ProjectPanel
                 t={t}
-                selection={selection}
-                projectName={projectApi.project?.file.name ?? ""}
-                counts={{
-                  tracks: projectApi.timeline?.tracks.length ?? 0,
-                  clips: (projectApi.timeline?.tracks ?? []).reduce(
-                    (n, tr) => n + (tr.clips?.length ?? 0),
-                    0,
-                  ),
-                  markers: Object.values(projectApi.infoMarkers).reduce(
-                    (n, ms) => n + ms.length,
-                    0,
-                  ),
-                  imports: projectApi.project?.file.imports.length ?? 0,
-                }}
-                clips={clipsFile.clips}
-                tracks={project?.tracks.tracks ?? []}
-                timeline={projectApi.timeline}
-                project={projectApi.project}
-                onPatchClip={(clipId, patch) =>
-                  void projectApi.patchClip(clipId, patch).catch(reportError)
-                }
-                onSetWindow={(clipId, start, inT, outT) =>
-                  void projectApi.setClipWindow(clipId, start, inT, outT).catch(reportError)
-                }
-                onCropClip={(clipId) => setCropClipId(clipId)}
-              />
-            }
-            project={<ProjectPanel t={t} project={projectApi} currentTime={currentTime} />}
-            watermark={
-              <WatermarkPanel
-                t={t}
-                value={config.export.watermark}
-                onChange={(patch) => {
-                  const next = {
-                    ...config,
-                    export: {
-                      ...config.export,
-                      watermark: { ...config.export.watermark, ...patch },
-                    },
-                  };
-                  setConfig(next);
-                  void api.saveConfig(next).catch(reportError);
-                }}
+                project={projectApi}
+                currentTime={currentTime}
+                onRowSelect={(record) => setSelection(selectObject(importObject(record.id)))}
               />
             }
             analysis={
@@ -1813,6 +1882,7 @@ export default function App() {
                 progress={renderProgress}
                 report={renderReport}
                 onChange={persistClips}
+                onSelect={(clip) => setSelection(selectObject(queueClipObject(clip.id)))}
                 onRender={startRender}
                 onRenderFull={() => void startRenderFull()}
                 onExportProject={() => void exportProjectArchive()}

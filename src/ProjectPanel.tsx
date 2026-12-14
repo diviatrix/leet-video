@@ -3,6 +3,7 @@ import {
   Button,
   EmptyState,
   IconButton,
+  isControlClick,
   ItemRow,
   Panel,
   PanelBody,
@@ -20,11 +21,12 @@ interface Props {
   t: TFn;
   project: ProjectApi;
   currentTime: number;
+  onRowSelect: (record: ImportRecord) => void;
 }
 
 const MEDIA_KINDS: ImportKind[] = ["video", "audio", "image"];
 
-export default function ProjectPanel({ t, project, currentTime }: Props) {
+export default function ProjectPanel({ t, project, currentTime, onRowSelect }: Props) {
   const [name, setName] = useState("");
   const [proposals, setProposals] = useState<Record<string, DataProposal[]>>({});
   const open = project.project;
@@ -79,6 +81,9 @@ export default function ProjectPanel({ t, project, currentTime }: Props) {
       <div key={record.id} className="tree-node">
         <ItemRow
           draggable={media}
+          onClick={(e) => {
+            if (!isControlClick(e)) onRowSelect(record);
+          }}
           onDragStart={(e) => {
             if (media) e.dataTransfer.setData("application/x-leet-import", record.id);
           }}

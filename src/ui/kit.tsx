@@ -2,11 +2,20 @@ import type {
   ButtonHTMLAttributes,
   HTMLAttributes,
   InputHTMLAttributes,
+  MouseEvent,
   ReactNode,
   Ref,
   SelectHTMLAttributes,
   TextareaHTMLAttributes,
 } from "react";
+
+export function isControlClick(e: MouseEvent): boolean {
+  return (
+    e.target instanceof Element &&
+    e.target.closest("input, button, select, textarea, label, a") !== null
+  );
+}
+
 export function Row({ children, className }: { children: ReactNode; className?: string }) {
   return <div className={className ? `row ${className}` : "row"}>{children}</div>;
 }

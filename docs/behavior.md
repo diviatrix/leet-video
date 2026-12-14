@@ -521,9 +521,10 @@ with overlays and texts.
   the playhead is highlighted. The right panel
   width (markers/queue) is adjusted by dragging its left edge and is
   remembered.
-- **Watermark** (Settings → Video): a logo/picture overlaid on every rendered
-  clip. The image is chosen in Settings; position, width and transparency are
-  adjusted in the **Overlays** tab of the right sidebar (values are relative
+- **Watermark**: a logo/picture overlaid on every rendered clip. It is edited
+  in the **Inspector** (click the watermark on the preview or the watermark
+  entry in the timeline inspector): the image is chosen there and position,
+  width and transparency are adjusted with sliders (values are relative
   to the frame) or directly on the preview: the watermark is always visible
   over the video (including while seeking) and can be dragged and resized
   there. Track video layers are drawn above the watermark,

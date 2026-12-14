@@ -1,5 +1,5 @@
 import { api } from "./api";
-import { Button, EmptyState, IconButton, ItemRow, Notice, Panel, PanelBody, PanelHead, TextInput } from "./ui/kit";
+import { Button, EmptyState, IconButton, isControlClick, ItemRow, Notice, Panel, PanelBody, PanelHead, TextInput } from "./ui/kit";
 import type { TFn } from "./i18n";
 import type { Clip, ClipAudio, RenderProgress, RenderReport } from "./types";
 import { fmtHms, parseHms } from "./time";
@@ -11,6 +11,7 @@ interface Props {
   progress: RenderProgress | null;
   report: RenderReport | null;
   onChange: (clips: Clip[]) => void;
+  onSelect: (clip: Clip) => void;
   onRender: () => void;
   onRenderFull: () => void;
   onExportProject: () => void;
@@ -72,6 +73,9 @@ export default function ClipQueue(props: Props) {
             className="clip-row"
             disabled={!clip.enabled}
             data-current={(props.currentTime >= clip.in && props.currentTime < clip.out) || undefined}
+            onClick={(e) => {
+              if (!isControlClick(e)) props.onSelect(clip);
+            }}
           >
             <TextInput checked={clip.enabled} title={t("clips.included")} onChange={(e) => patch(clip.id, { enabled: e.target.checked })}  type="checkbox"/>
             <TextInput value={clip.name} onChange={(e) => patch(clip.id, { name: e.target.value })} />

@@ -5,6 +5,7 @@ import type { WatermarkConfig } from "./types";
 
 interface Props {
   wm: WatermarkConfig;
+  onSelect: () => void;
   onChange: (patch: Partial<WatermarkConfig>) => void;
 }
 
@@ -16,9 +17,10 @@ const vars = (el: HTMLElement | null, wm: WatermarkConfig) => {
   el.style.setProperty("--wm-op", String(wm.opacity));
 };
 
-export default function PreviewWatermark({ wm, onChange }: Props) {
+export default function PreviewWatermark({ wm, onSelect, onChange }: Props) {
   const rootRef = useRef<HTMLDivElement>(null);
   const drag = (e: React.PointerEvent, mode: "move" | "resize") => {
+    onSelect();
     const el = rootRef.current;
     startBoxDrag(
       e,
