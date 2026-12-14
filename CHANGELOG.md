@@ -4,6 +4,44 @@ All notable changes per version. Every entry lists the tasks it includes. The
 Release workflow publishes the section of the released version as the GitHub
 release message (`scripts/release-notes.sh`).
 
+## 0.5.0 - 2026-12-14
+
+- Clip-based timeline rework (#94): the project is the root of the data model
+  (video = import, not the anchor) - one pipeline Import -> working copy ->
+  timeline entities, class/instance model (library media is the class, timeline
+  clips are instances), strict reference tree, no migrations - files of other
+  versions are rejected with a clear error
+- Data schema: `project.json` imports (by reference, explicit copy-to-project
+  into `sources/`), `data/<id>.json` working files (the only place source data
+  changes), `timeline.json` v2 (video/audio/info tracks, clips with per-instance
+  crop and the `[start,end] <-> [in,out]` invariant)
+- App shell: a persistent Inspector that follows the selection (clip / track /
+  whole timeline, inactive-without-target states) plus the Project / Generation
+  / Export tabs - the selection defines the target of every tool
+- v2 timeline: clips on video/audio/info lanes, info lane visualizes linked
+  tracking data mapped through the clip window; move/trim round-trips go
+  through intention commands with backend-assigned ids
+- Clip tools (#94 slice 2): razor split (toolbar / context menu / hotkey),
+  split video/audio (derived audio import in `sources/`, source clip volume 0),
+  per-instance crop with a drag overlay, clip context menu (split, split
+  video/audio, crop, duplicate, delete)
+- Transcribe and auto-subtitles as two separate stages (#94 slice 3): the
+  transcript is an editable source - text fixes never change timecodes and a
+  phrase can be deleted with or without ripple-cutting its video range; the
+  "generate subtitle clips" button creates `<clip name> + subs` tracks with a
+  replace/append prompt, and the subtitle clips live independently of the
+  source clip afterwards
+- Exports (#94 slice 4): the project export renders the timeline arrangement
+  into a video (top-down layer composition, per-instance crop, burned text
+  clips incl. subtitles, mixed audio with per-clip volume/mute); the quick
+  clips queue stays independent and burns auto-subs from the same shared
+  generator; the main preview plays v2 clips (crop, text over video)
+- Linking mechanism: video + data are linked by parent imports; auto-discovery
+  proposes data beside the original (never silently attaches), manual attach
+  detects the kind by content, generation jobs come pre-linked
+- MCP server grows to 63 tools (project/import/data/clip surface) used for
+  runtime automation and verification; docs/mcp.md updated
+
 ## 0.4.10 - 2026-12-14
 
 - Design: the data schema for the clip-based timeline rework - the unified
