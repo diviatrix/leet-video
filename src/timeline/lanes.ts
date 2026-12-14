@@ -3,6 +3,8 @@ import type { Marker, V2Clip, V2Timeline, V2TrackKind } from "../types";
 export interface InfoMark {
   t: number;
   flag: string;
+  id: string;
+  note: string;
 }
 
 export interface V2Lane {
@@ -29,6 +31,8 @@ const clipMarks = (clip: V2Clip, markers: Marker[]): InfoMark[] => {
   return markers.map((m) => ({
     t: Math.min(Math.max(clip.start + (m.t - from), clip.start), clip.end),
     flag: m.flag,
+    id: m.id,
+    note: m.note,
   }));
 };
 

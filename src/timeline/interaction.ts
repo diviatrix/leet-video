@@ -1,5 +1,5 @@
 import type { Clip, Marker, Track, TrackItem, V2Clip } from "../types";
-import type { V2Lane } from "./lanes";
+import type { InfoMark, V2Lane } from "./lanes";
 import { bandRowTop, laneAt, timelineLayout, type TimelineLayout } from "./geometry";
 
 export type Drag =
@@ -79,6 +79,27 @@ export const hitMarker = (x: number, s: HitState): Marker | null => {
     const dist = Math.abs((marker.t - s.viewStart) * s.pxPerSec - x);
     if (dist < bestDist) {
       best = marker;
+      bestDist = dist;
+    }
+  }
+  return best;
+};
+
+export const hitInfoMark = (
+  x: number,
+  y: number,
+  s: HitState,
+  lay: TimelineLayout,
+): InfoMark | null => {
+  if (!s.v2lanes) return null;
+  const lane = laneAt(lay, y);
+  if (lane < 0 || lane >= s.v2lanes.length) return null;
+  let best: InfoMark | null = null;
+  let bestDist = 10;
+  for (const m of s.v2lanes[lane].marks) {
+    const dist = Math.abs((m.t - s.viewStart) * s.pxPerSec - x);
+    if (dist < bestDist) {
+      best = m;
       bestDist = dist;
     }
   }

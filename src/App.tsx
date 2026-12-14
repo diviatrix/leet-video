@@ -910,7 +910,12 @@ export default function App() {
   const markerObject = (id: string) =>
     new MarkerObject(id, () => ({
       t: tRef.current,
-      marker: projectRef.current?.timeline?.markers.find((m) => m.id === id) ?? null,
+      marker:
+        Object.values(projectApiRef.current?.infoMarkers ?? {})
+          .flat()
+          .find((m) => m.id === id) ??
+        projectRef.current?.timeline?.markers.find((m) => m.id === id) ??
+        null,
       flags: configRef.current?.flags ?? [],
     }));
   const queueClipObject = (id: string) =>

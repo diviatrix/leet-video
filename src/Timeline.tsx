@@ -35,6 +35,7 @@ import {
   hitEdge,
   hitHighlight,
   hitItem,
+  hitInfoMark,
   hitMarker,
   hitV2Clip,
   hitV2Edge,
@@ -378,6 +379,12 @@ export default function Timeline(props: Props) {
           delta: 0,
         };
       }
+      draw();
+      return;
+    }
+    const infoMark = hitInfoMark(x, y, hs, lay);
+    if (infoMark && e.button === 0 && !e.shiftKey) {
+      p.onSelectMarker(infoMark.id);
       draw();
       return;
     }
