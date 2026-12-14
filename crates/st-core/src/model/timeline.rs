@@ -1753,7 +1753,7 @@ mod tests {
         let clip = TimelineClip::media(ClipKind::Video, uid(1), 10.0, 4.0, 30.0);
         let id = clip.id;
         let mut file = timeline(vec![video_track(vec![clip])]);
-        for at in [10.0, 40.0, 41.0, 10.05, 35.95, f64::NAN] {
+        for at in [10.0, 40.0, 41.0, 10.05, 39.95, f64::NAN] {
             assert!(matches!(
                 file.split_clip(id, at, "(part 2)"),
                 Err(TimelineError::ClipSplit(found)) if found == id
