@@ -488,6 +488,8 @@ pub fn import_data(
     let mut file = load_project_file(&dir)?;
     media_import(&file, media_id)?;
     let id = Uuid::new_v4();
+    let path = path.filter(|s| !s.is_empty());
+    let json = json.filter(|s| !s.is_empty());
     let (origin, content) = match (path, json) {
         (Some(source), None) => {
             let content = std::fs::read_to_string(&source)
@@ -738,8 +740,18 @@ fn transcript_import(
 pub fn subs_generate(
     project_dir: String,
     clip_ids: Vec<Uuid>,
-    mode: Option<st_core::SubsMode>,
+    mode: Option<String>,
 ) -> Result<SubsGenerateDto, AppError> {
+    let mode = match mode.as_deref() {
+        None | Some("") | Some("null") => None,
+        Some("replace") => Some(st_core::SubsMode::Replace),
+        Some("append") => Some(st_core::SubsMode::Append),
+        Some(other) => {
+            return Err(AppError::from(format!(
+                "unknown subs mode: {other} (expected replace or append)"
+            )))
+        }
+    };
     let dir = PathBuf::from(&project_dir);
     let file = load_project_file(&dir)?;
     let mut timeline = read_timeline(&dir)?.unwrap_or_default();
@@ -819,7 +831,7 @@ pub fn subs_generate(
         let track_id = timeline
             .generate_subs(id, transcript_import_id, &segments, effective)
             .map_err(|e| AppError::from(e.to_string()))?;
-        if !existing.contains(&track_id) {
+        if !existing.contains(&track_id) && !created_track_ids.contains(&track_id) {
             created_track_ids.push(track_id);
         }
     }
@@ -1111,7 +1123,7 @@ mod tests {
             .set_window(clip_id, 100.0, 50.0, 150.0, 150.0)
             .unwrap();
         st_core::save_json(&st_core::timeline_path(&dir), &timeline).unwrap();
-        let dto = subs_generate(d.clone(), Vec::new(), None).unwrap();
+        let dto = subs_generate(d.clone(), Vec::new(), Some(String::new())).unwrap();
         assert!(dto.conflicts.is_empty());
         assert_eq!(dto.created_track_ids.len(), 1);
         assert_eq!(dto.timeline.tracks.len(), 2);
@@ -1129,12 +1141,10 @@ mod tests {
         let again = subs_generate(d.clone(), Vec::new(), None).unwrap();
         assert_eq!(again.conflicts, vec!["stream.mkv + subs".to_string()]);
         assert!(again.created_track_ids.is_empty());
-        let replaced =
-            subs_generate(d.clone(), Vec::new(), Some(st_core::SubsMode::Replace)).unwrap();
+        let replaced = subs_generate(d.clone(), Vec::new(), Some("replace".to_string())).unwrap();
         assert_eq!(replaced.timeline.tracks[0].clips.len(), 2);
         assert!(replaced.created_track_ids.is_empty());
-        let appended =
-            subs_generate(d.clone(), Vec::new(), Some(st_core::SubsMode::Append)).unwrap();
+        let appended = subs_generate(d.clone(), Vec::new(), Some("append".to_string())).unwrap();
         assert_eq!(appended.timeline.tracks[0].clips.len(), 4);
         let loaded = read_timeline(&dir).unwrap().unwrap();
         assert_eq!(loaded, appended.timeline);
