@@ -282,7 +282,7 @@ type ToolDef = (
 );
 
 pub fn tools() -> Vec<Value> {
-    let defs: [ToolDef; 63] = [
+    let defs: [ToolDef; 64] = [
         (
             "app_status",
             "App version, tracker (recording/streaming/OBS) and dependency status",
@@ -661,6 +661,11 @@ pub fn tools() -> Vec<Value> {
             "timeline_snapshot",
             "Screenshot of the timeline canvas as rendered (PNG, base64)",
             &[],
+        ),
+        (
+            "window_eval",
+            "Evaluate JavaScript in the app webview and return the JSON-encoded result",
+            &[("js", "string", true)],
         ),
     ];
     defs.iter()
@@ -1043,6 +1048,8 @@ fn call_tool_inner(
         ))?)),
         "window_snapshot" => window_snapshot(app).map(|b64| image_result(&b64)),
         "timeline_snapshot" => timeline_snapshot(app).map(|b64| image_result(&b64)),
+        "window_eval" => window_eval(app, arg::<String>(&args, "js")?)
+            .map(|text| tool_result(Value::String(text))),
         _ => Err(format!("unknown tool: {name}")),
     }
 }
@@ -1090,6 +1097,44 @@ fn window_snapshot(_app: &AppHandle) -> Result<String, String> {
     Err("window_snapshot is available on Linux builds only".to_string())
 }
 
+#[cfg(target_os = "linux")]
+fn window_eval(app: &AppHandle, js: String) -> Result<String, String> {
+    use webkit2gtk::WebViewExt;
+
+    let window = app
+        .get_webview_window("main")
+        .ok_or_else(|| "main window not found".to_string())?;
+    let script = format!(
+        "(function(){{ try {{ return JSON.stringify({{ value: (function(){{ {js} }})() ?? null }}); }} catch (e) {{ return JSON.stringify({{ error: String(e) }}); }} }})()"
+    );
+    let (tx, rx) = mpsc::channel::<Result<String, String>>();
+    window
+        .with_webview(move |wv| {
+            let webview = wv.inner();
+            webview.evaluate_javascript(
+                &script,
+                None,
+                None,
+                webkit2gtk::gio::Cancellable::NONE,
+                move |res| {
+                    let out = match res {
+                        Ok(value) => Ok(value.to_string()),
+                        Err(e) => Err(e.to_string()),
+                    };
+                    let _ = tx.send(out);
+                },
+            );
+        })
+        .map_err(|e| e.to_string())?;
+    rx.recv_timeout(SNAPSHOT_TIMEOUT)
+        .map_err(|_| "window eval timed out".to_string())?
+}
+
+#[cfg(not(target_os = "linux"))]
+fn window_eval(_app: &AppHandle, _js: String) -> Result<String, String> {
+    Err("window_eval is available on Linux builds only".to_string())
+}
+
 fn timeline_snapshot(app: &AppHandle) -> Result<String, String> {
     let (tx, rx) = mpsc::channel::<String>();
     *TIMELINE_SNAP.lock().map_err(|e| e.to_string())? = Some(tx);
@@ -1121,11 +1166,11 @@ mod tests {
     #[test]
     fn tools_have_unique_names_and_schemas() {
         let list = tools();
-        assert_eq!(list.len(), 63);
+        assert_eq!(list.len(), 64);
         let mut names: Vec<&str> = list.iter().map(|t| t["name"].as_str().unwrap()).collect();
         names.sort_unstable();
         names.dedup();
-        assert_eq!(names.len(), 63);
+        assert_eq!(names.len(), 64);
         for t in &list {
             assert_eq!(t["inputSchema"]["type"], "object");
         }

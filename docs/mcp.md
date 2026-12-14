@@ -38,7 +38,7 @@ Client example (Claude Desktop, `claude_desktop_config.json`):
 
 ## Tools
 
-The server exposes 57 tools. Every tool is a thin wrapper over the same
+The server exposes 64 tools. Every tool is a thin wrapper over the same
 backend commands the UI uses. Arguments and results are JSON.
 
 | Tool | Purpose |
@@ -71,6 +71,7 @@ backend commands the UI uses. Arguments and results are JSON.
 | `library_list`, `library_import`, `library_delete` | Media library (global pool; `library_import` writes into project assets when `project_dir` is given) |
 | `window_snapshot` | Screenshot of the app window (PNG base64; Linux builds) |
 | `timeline_snapshot` | Screenshot of the rendered timeline canvas (PNG base64) |
+| `window_eval` | Evaluate JavaScript in the app webview, return the JSON-encoded result (Linux builds) |
 
 Tool errors are returned with `isError: true` and the error text in the content.
 Runtime errors in the app itself are always shown as popups in the UI.
