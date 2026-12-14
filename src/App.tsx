@@ -1796,7 +1796,7 @@ export default function App() {
           <SidebarTabs
             t={t}
             selection={selection}
-            inspector={<Inspector t={t} object={selection.object} />}
+            inspector={<Inspector t={t} object={selection.object ?? timelineObject()} />}
             project={
               <ProjectPanel
                 t={t}
