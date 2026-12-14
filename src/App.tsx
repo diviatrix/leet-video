@@ -201,6 +201,12 @@ export default function App() {
   const clipAtPlayhead = (project?.clips?.clips ?? []).some(
     (c) => currentTime > c.in && currentTime < c.out,
   );
+  const splitClipAtPlayhead = useMemo(() => {
+    const clip = findClip(projectApi.timeline, selection.clipIds[0] ?? null);
+    return clip && currentTime > clip.start + 0.1 && currentTime < clip.end - 0.1
+      ? clip
+      : null;
+  }, [projectApi.timeline, selection.clipIds, currentTime]);
   const previewLayers = useMemo(() => {
     const list = (project?.tracks.tracks ?? []).filter(
       (tr) => tr.kind === "video" && !tr.muted && tr.file.trim() !== "" && tr.id !== primaryTrackId,
@@ -1081,8 +1087,11 @@ export default function App() {
     else video.pause();
   }, []);
   razorRef.current = () => {
-    const clip = findClip(projectApi.timeline, selection.clipIds[0] ?? null);
-    if (!clip) return;
+    const clip = splitClipAtPlayhead;
+    if (!clip) {
+      setNotice(t("notice.clip_at_playhead_required"));
+      return;
+    }
     void projectApi
       .splitClip(clip.id, currentTime, t("timeline.split_suffix"))
       .catch(reportError);
@@ -1461,7 +1470,7 @@ export default function App() {
             <IconButton
               large
               title={t("app.razor_tip")}
-              disabled={!findClip(projectApi.timeline, selection.clipIds[0] ?? null)}
+              disabled={!splitClipAtPlayhead}
               onClick={() => razorRef.current()}
             >
               <IconScissors />

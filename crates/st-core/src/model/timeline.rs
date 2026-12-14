@@ -237,6 +237,7 @@ pub fn merge_timeline_on_save(
 }
 
 pub const TIME_EPS: f64 = 1e-9;
+pub const MIN_CLIP_LEN: f64 = 0.1;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -678,7 +679,7 @@ impl TimelineFile {
 
     pub fn split_clip(&mut self, id: Uuid, at: f64, suffix: &str) -> Result<Uuid, TimelineError> {
         let clip = self.clip(id)?.clone();
-        if !at.is_finite() || at <= clip.start || at >= clip.end {
+        if !at.is_finite() || at <= clip.start + MIN_CLIP_LEN || at >= clip.end - MIN_CLIP_LEN {
             return Err(TimelineError::ClipSplit(id));
         }
         let mut right = clip.clone();
@@ -1752,7 +1753,7 @@ mod tests {
         let clip = TimelineClip::media(ClipKind::Video, uid(1), 10.0, 4.0, 30.0);
         let id = clip.id;
         let mut file = timeline(vec![video_track(vec![clip])]);
-        for at in [10.0, 40.0, 41.0, f64::NAN] {
+        for at in [10.0, 40.0, 41.0, 10.05, 35.95, f64::NAN] {
             assert!(matches!(
                 file.split_clip(id, at, "(part 2)"),
                 Err(TimelineError::ClipSplit(found)) if found == id
