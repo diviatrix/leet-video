@@ -1138,16 +1138,6 @@ button.rec {
   overflow: auto;
 }
 
-.sidebar-inspector {
-  flex: 0 1 auto;
-  max-height: 55%;
-  min-height: 0;
-  overflow: auto;
-  padding: var(--sp-3) var(--sp-4);
-  border-bottom: var(--bw-1) solid var(--border);
-  background: var(--panel-2);
-}
-
 .inspector {
   display: flex;
   flex-direction: column;
@@ -1223,6 +1213,7 @@ button.rec {
 }
 
 .sidebar-tabs-body > .panel,
+.sidebar-tabs-body > .inspector,
 .sidebar-gen-body > .video-dynamic,
 .sidebar-gen-body > .transcript,
 .sidebar-gen-body > .panel,

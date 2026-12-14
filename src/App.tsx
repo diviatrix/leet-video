@@ -1687,6 +1687,7 @@ export default function App() {
           />
           <SidebarTabs
             t={t}
+            selection={selection}
             inspector={
               <Inspector
                 t={t}

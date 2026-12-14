@@ -1,12 +1,14 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import Tabs from "./Tabs";
 import type { TFn } from "./i18n";
+import type { Selection } from "./selection";
 
-type TabId = "project" | "generation" | "export";
+type TabId = "inspector" | "project" | "generation" | "export";
 type GenId = "transcript" | "highlights" | "analysis";
 
 interface Props {
   t: TFn;
+  selection: Selection;
   inspector: ReactNode;
   project: ReactNode;
   transcript: ReactNode;
@@ -16,11 +18,12 @@ interface Props {
   watermark: ReactNode;
 }
 
-const TABS: TabId[] = ["project", "generation", "export"];
+const TABS: TabId[] = ["inspector", "project", "generation", "export"];
 const GEN_TABS: GenId[] = ["transcript", "highlights", "analysis"];
 
 export default function SidebarTabs({
   t,
+  selection,
   inspector,
   project,
   transcript,
@@ -31,9 +34,14 @@ export default function SidebarTabs({
 }: Props) {
   const [tab, setTab] = useState<TabId>("project");
   const [gen, setGen] = useState<GenId>("transcript");
+  const selectionKey = `${selection.clipIds.join(",")}|${selection.trackIds.join(",")}`;
+  useEffect(() => {
+    if (selection.clipIds.length > 0 || selection.trackIds.length > 0) {
+      setTab("inspector");
+    }
+  }, [selectionKey]);
   return (
     <div className="sidebar-tabs">
-      <div className="sidebar-inspector">{inspector}</div>
       <Tabs
         className="sidebar-tabs-bar"
         tabs={TABS.map((id) => ({ id, label: t(`sidebar.tab_${id}`) }))}
@@ -41,6 +49,7 @@ export default function SidebarTabs({
         onSelect={(id) => setTab(id as TabId)}
       />
       <div className="sidebar-tabs-body">
+        {tab === "inspector" && inspector}
         {tab === "project" && project}
         {tab === "generation" && (
           <div className="sidebar-gen">
