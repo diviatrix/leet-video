@@ -41,7 +41,7 @@ export default function SidebarTabs({
   return (
     <div className="sidebar-tabs">
       <Tabs
-        className="sidebar-tabs-bar"
+        className="sidebar-tabs-bar sidebar-tabs-primary"
         tabs={TABS.map((id) => ({ id, label: t(`sidebar.tab_${id}`) }))}
         active={tab}
         onSelect={(id) => setTab(id as TabId)}
@@ -52,7 +52,7 @@ export default function SidebarTabs({
         {tab === "generation" && (
           <div className="sidebar-gen">
             <Tabs
-              className="sidebar-tabs-bar"
+              className="sidebar-tabs-bar sidebar-tabs-secondary"
               tabs={GEN_TABS.map((id) => ({ id, label: t(`sidebar.tab_${id}`) }))}
               active={gen}
               onSelect={(id) => setGen(id as GenId)}

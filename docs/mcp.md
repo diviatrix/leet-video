@@ -46,7 +46,7 @@ backend commands the UI uses. Arguments and results are JSON.
 | `app_status` | App version, tracker state (recording/streaming/OBS), dependency status |
 | `get_config` / `save_config` | Read or save the full configuration (backend validates) |
 | `project_create` / `project_open` / `project_get` | Create a project directory / open it (directory or `project.json`) and return the manifest |
-| `project_save` | Create or update the legacy project directory for a video |
+| `project_save` | Save the project directory for a video |
 | `import_media` | Import media into the project (import record + media working file) |
 | `data_attach` / `data_discover` / `data_copy` | Attach a data file or JSON to a media import / discover sibling data files / copy media bytes into `sources/` |
 | `load_import_data` | Read the import data file `data/<id>.json` |

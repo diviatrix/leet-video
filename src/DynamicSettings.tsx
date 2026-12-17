@@ -11,11 +11,6 @@ interface Props {
 export default function DynamicSettings({ t, value, onChange }: Props) {
   return (
     <Col>
-      <Field variant="check">
-        <TextInput checked={value.auto} onChange={(e) => onChange({ ...value, auto: e.target.checked })}  type="checkbox"/>
-        <Label>{t("dynamic.auto")}</Label>
-        <span className="dim">{t("dynamic.auto_hint")}</span>
-      </Field>
       <Field>
         <Label>{t("dynamic.mode")}</Label>
         <Row>

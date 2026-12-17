@@ -13,8 +13,6 @@ use super::tracks::{
 
 pub const PROJECT_SCHEMA_VERSION: u32 = 2;
 
-pub const PROJECT_MANIFEST_VERSION: u32 = 1;
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum SourceKind {
@@ -143,21 +141,6 @@ impl TranscriptFile {
             .segment_index(segment_id)
             .ok_or(TimelineError::SegmentNotFound(segment_id))?;
         Ok(self.segments.remove(idx))
-    }
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct ProjectManifest {
-    pub version: u32,
-    pub video_file: String,
-}
-
-impl ProjectManifest {
-    pub fn new(video_file: impl Into<String>) -> Self {
-        Self {
-            version: PROJECT_MANIFEST_VERSION,
-            video_file: video_file.into(),
-        }
     }
 }
 

@@ -91,6 +91,10 @@ export const api = {
   loadProject: (path: string) => invoke<ProjectDto>("load_project", { path }),
   projectCreate: (path: string, name: string) =>
     invoke<ProjectFile>("project_create", { path, name }),
+  projectOpenOrCreate: (path: string, name: string) =>
+    invoke<ProjectFile>("project_open_or_create", { path, name }),
+  projectRename: (path: string, name: string) =>
+    invoke<ProjectFile>("project_rename", { path, name }),
   projectOpen: (path: string) => invoke<ProjectFile>("project_open", { path }),
   importMedia: (projectDir: string, source: string) =>
     invoke<MediaImportDto>("import_media", { projectDir, source }),

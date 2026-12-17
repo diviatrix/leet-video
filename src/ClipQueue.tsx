@@ -50,20 +50,22 @@ export default function ClipQueue(props: Props) {
       }} />
   );
   return (
-    <Panel>
+    <Panel className="clip-queue">
       <PanelHead>
-        <span>{t("clips.title", clips.length)}</span>
-        <Button variant="primary" onClick={props.onRender} disabled={props.rendering}>
-          {t("clips.render")}
-        </Button>
-        <Button onClick={props.onRenderFull} disabled={props.rendering}>
-          {t("clips.render_full")}
-        </Button>
-        <Button onClick={props.onExportProject}>{t("clips.export_project")}</Button>
-        <Button onClick={props.onExportProjectVideo} disabled={props.rendering}>
-          {t("clips.export_project_video")}
-        </Button>
-        {props.rendering && <Button onClick={props.onCancel}>{t("clips.cancel")}</Button>}
+        <span className="clip-queue-title">{t("clips.title", clips.length)}</span>
+        <div className="clip-actions">
+          <Button variant="primary" onClick={props.onRender} disabled={props.rendering}>
+            {t("clips.render")}
+          </Button>
+          <Button onClick={props.onRenderFull} disabled={props.rendering}>
+            {t("clips.render_full")}
+          </Button>
+          <Button onClick={props.onExportProject}>{t("clips.export_project")}</Button>
+          <Button onClick={props.onExportProjectVideo} disabled={props.rendering}>
+            {t("clips.export_project_video")}
+          </Button>
+          {props.rendering && <Button onClick={props.onCancel}>{t("clips.cancel")}</Button>}
+        </div>
       </PanelHead>
       <PanelBody>
         {clips.length === 0 && <EmptyState>{t("clips.empty")}</EmptyState>}

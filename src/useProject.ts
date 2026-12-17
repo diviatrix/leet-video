@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "./api";
 import { expectArray, reportError } from "./errors";
+import { RequestSequence } from "./requestSequence.mjs";
 import type {
   ClipPatch,
   DataProposal,
@@ -42,8 +43,11 @@ export interface ProjectApi {
   project: OpenProject | null;
   timeline: V2Timeline | null;
   infoMarkers: Record<string, Marker[]>;
+  close: () => void;
   create: (path: string, name: string) => Promise<void>;
   open: (path: string) => Promise<void>;
+  openForVideo: (projectDir: string, videoPath: string, name: string) => Promise<void>;
+  rename: (name: string) => Promise<void>;
   importMedia: (source: string) => Promise<void>;
   attachData: (mediaId: string, path: string) => Promise<void>;
   discoverData: (mediaId: string) => Promise<DataProposal[]>;
@@ -71,32 +75,65 @@ export function useProject(): ProjectApi {
   const [project, setProject] = useState<OpenProject | null>(null);
   const [timeline, setTimeline] = useState<V2Timeline | null>(null);
   const [infoMarkers, setInfoMarkers] = useState<Record<string, Marker[]>>({});
-  const loadTimeline = useCallback((dir: string) => {
+  const requests = useRef(new RequestSequence());
+  const close = useCallback(() => {
+    requests.current.invalidate();
+    setProject(null);
     setTimeline(null);
     setInfoMarkers({});
-    return api
-      .timelineLoad(dir)
-      .then((tl) => setTimeline(tl))
-      .catch(reportError);
   }, []);
   const open = useCallback(
-    (path: string) => {
-      return api.projectOpen(path).then((file) => {
-        setProject({ dir: path, file });
-        return loadTimeline(path);
-      });
+    async (path: string) => {
+      const request = requests.current.begin();
+      const file = await api.projectOpen(path);
+      if (!requests.current.current(request)) return;
+      const timeline = await api.timelineLoad(path);
+      if (!requests.current.current(request)) return;
+      setProject({ dir: path, file });
+      setTimeline(timeline);
+      setInfoMarkers({});
     },
-    [loadTimeline],
+    [],
   );
   const create = useCallback(
-    (path: string, name: string) => {
-      return api.projectCreate(path, name).then((file) => {
-        setProject({ dir: path, file });
-        return loadTimeline(path);
-      });
+    async (path: string, name: string) => {
+      const request = requests.current.begin();
+      const file = await api.projectCreate(path, name);
+      if (!requests.current.current(request)) return;
+      const timeline = await api.timelineLoad(path);
+      if (!requests.current.current(request)) return;
+      setProject({ dir: path, file });
+      setTimeline(timeline);
+      setInfoMarkers({});
     },
-    [loadTimeline],
+    [],
   );
+  const openForVideo = useCallback(async (projectDir: string, videoPath: string, name: string) => {
+    const request = requests.current.begin();
+    const dir = projectDir;
+    const file = await api.projectOpenOrCreate(dir, name);
+    if (!requests.current.current(request)) return;
+    let media = file.imports.find((record) => record.kind === "video" && record.origin === videoPath);
+    if (!media) media = (await api.importMedia(dir, videoPath)).import;
+    if (!requests.current.current(request)) return;
+    let timeline = await api.timelineLoad(dir);
+    if (!requests.current.current(request)) return;
+    const hasClip = timeline?.tracks.some((track) =>
+      (track.clips ?? []).some((clip) => clip.import === media?.id),
+    );
+    if (!hasClip) timeline = await api.clipCreate(dir, media.id, 0);
+    if (!requests.current.current(request)) return;
+    const updatedFile = await api.projectOpen(dir);
+    if (!requests.current.current(request)) return;
+    setProject({ dir, file: updatedFile });
+    setTimeline(timeline);
+    setInfoMarkers({});
+  }, []);
+  const rename = useCallback(async (name: string) => {
+    if (!project) return;
+    const file = await api.projectRename(project.dir, name);
+    setProject((current) => current?.dir === project.dir ? { ...current, file } : current);
+  }, [project]);
   const reload = useCallback(() => {
     if (!project) return Promise.resolve();
     return api.projectOpen(project.dir).then((file) => {
@@ -274,8 +311,11 @@ export function useProject(): ProjectApi {
     project,
     timeline,
     infoMarkers,
+    close,
     create,
     open,
+    openForVideo,
+    rename,
     importMedia,
     attachData,
     discoverData,

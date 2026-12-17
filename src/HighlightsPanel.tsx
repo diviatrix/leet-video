@@ -89,15 +89,15 @@ export default function HighlightsPanel({
                   🚩
                 </Button>
                 <Button title={t("highlights.delete")} onClick={() => {
-                    if (!videoPath) return;
-                    void api
-                      .highlightsDelete(videoPath, h.start)
-                      .then(() => api.loadHighlights(videoPath))
-                      .then((fresh) => onChanged(fresh.items, fresh.aiUsed))
-                      .catch((e) => {
-        reportError(e);
-        setError(String(e));
-      });
+                  if (!videoPath) return;
+                  void api
+                    .highlightsDelete(videoPath, h.start)
+                    .then(() => api.loadHighlights(videoPath))
+                    .then((fresh) => onChanged(fresh.items, fresh.aiUsed))
+                    .catch((e) => {
+                      reportError(e);
+                      setError(String(e));
+                    });
                   }}>
                   🗑
                 </Button>

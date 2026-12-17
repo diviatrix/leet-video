@@ -183,6 +183,8 @@ pub fn run() {
                 commands::project::project_save,
                 commands::project::import_project,
                 commands::project::project_create,
+                commands::project::project_open_or_create,
+                commands::project::project_rename,
                 commands::project::project_open,
                 commands::project::import_media,
                 commands::project::import_data,

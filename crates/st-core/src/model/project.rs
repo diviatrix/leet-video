@@ -3,7 +3,7 @@ use std::collections::{HashMap, HashSet};
 use thiserror::Error;
 use uuid::Uuid;
 
-use super::timeline::PROJECT_MANIFEST_VERSION;
+pub const PROJECT_FILE_VERSION: u32 = 1;
 
 pub const SOURCES_DIR: &str = "sources";
 pub const DATA_DIR: &str = "data";
@@ -116,7 +116,7 @@ pub fn snapshot_rel_path(id: &Uuid, origin: &str) -> String {
 impl ProjectFile {
     pub fn new(name: impl Into<String>) -> Self {
         Self {
-            version: PROJECT_MANIFEST_VERSION,
+            version: PROJECT_FILE_VERSION,
             name: name.into(),
             imports: Vec::new(),
         }
@@ -129,9 +129,9 @@ impl ProjectFile {
     }
 
     pub fn validate(&self) -> Result<(), ProjectError> {
-        if self.version != PROJECT_MANIFEST_VERSION {
+        if self.version != PROJECT_FILE_VERSION {
             return Err(ProjectError::Version {
-                expected: PROJECT_MANIFEST_VERSION,
+                expected: PROJECT_FILE_VERSION,
                 found: self.version,
             });
         }
@@ -258,7 +258,7 @@ mod tests {
 
     fn project(imports: Vec<ImportRecord>) -> ProjectFile {
         ProjectFile {
-            version: PROJECT_MANIFEST_VERSION,
+            version: PROJECT_FILE_VERSION,
             name: "My stream".into(),
             imports,
         }

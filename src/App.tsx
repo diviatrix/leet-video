@@ -57,17 +57,17 @@ import type {
   RenderReport,
   Timeline as TimelineFile,
   TrackerStatus,
-  HighlightItem,
   Track,
   TrackItem,
   TrackSample,
   TrackStatus,
-  TranscriptSegment,
   UpdateInfo,
   V2Clip,
   WatermarkConfig,
   WatermarkJob,
 } from "./types";
+import { useProjectMedia } from "./useProjectMedia";
+import { RequestSequence } from "./requestSequence.mjs";
 import { basename, fmtHms, stem } from "./time";
 const assetAudioDuration = (projectDir: string, name: string): Promise<number> =>
   new Promise((resolve) => {
@@ -431,53 +431,28 @@ export default function App() {
     return map;
   }, [trackStatuses]);
   const [videoPlaying, setVideoPlaying] = useState(false);
-  const [highlights, setHighlights] = useState<HighlightItem[]>([]);
-  const [highlightsAiUsed, setHighlightsAiUsed] = useState(false);
+  const {
+    highlights,
+    highlightsAiUsed,
+    transcriptSegments,
+    setHighlights,
+    setHighlightsAiUsed,
+    setTranscriptSegments,
+  } = useProjectMedia(project?.video_path ?? null, project?.timeline_path ?? null);
   const [focusRange, setFocusRange] = useState<{ start: number; end: number; nonce: number } | null>(
     null,
   );
-  useEffect(() => {
-    const video = project?.video_path;
-    if (!video) {
-      setHighlights([]);
-      return;
-    }
-    api
-      .loadHighlights(video)
-      .then((h) => {
-        setHighlights(h.items);
-        setHighlightsAiUsed(h.aiUsed);
-      })
-      .catch((err) => {
-      reportError(err);
-        setHighlights([]);
-        setHighlightsAiUsed(false);
-      });
-  }, [project?.video_path]);
-  const [transcriptSegments, setTranscriptSegments] = useState<TranscriptSegment[]>([]);
-  useEffect(() => {
-    const path = project?.timeline_path;
-    if (!path) {
-      setTranscriptSegments([]);
-      return;
-    }
-    api
-      .loadTranscript(path)
-      .then((f) => setTranscriptSegments(f?.segments ?? []))
-      .catch((err) => {
-      reportError(err);
-      setTranscriptSegments([]);
-    });
-  }, [project?.timeline_path]);
   const [dynProcessing, setDynProcessing] = useState(false);
   const [dynProgress, setDynProgress] = useState<DynamicProgress | null>(null);
   const [dynError, setDynError] = useState<string | null>(null);
   const [dynCancelled, setDynCancelled] = useState(false);
+  const dynamicRequests = useRef(new RequestSequence());
   const [ffmpegPrompt, setFfmpegPrompt] = useState(false);
   const [recordPrompt, setRecordPrompt] = useState<string | null>(null);
   const [updateInfo, setUpdateInfo] = useState<UpdateInfo | null>(null);
   const projectRef = useRef<ProjectDto | null>(null);
   projectRef.current = project;
+  const openRequests = useRef(new RequestSequence());
   const configRef = useRef<Config | null>(null);
   configRef.current = config;
   const projectApiRef = useRef(projectApi);
@@ -581,6 +556,7 @@ export default function App() {
   useTauriEvent<unknown>("app-hidden", () => videoRef.current?.pause());
   useTauriEvent<{ video: string }>("record-finished", (payload) => setRecordPrompt(payload.video));
   const runDynamic = useCallback(async (videoPath: string) => {
+    dynamicRequests.current.invalidate();
     setDynProcessing(true);
     setDynError(null);
     setDynCancelled(false);
@@ -606,6 +582,7 @@ export default function App() {
   }, []);
   const refreshDynamic = useCallback(
     async (videoPath: string | null) => {
+      const request = dynamicRequests.current.begin();
       setDynSamples([]);
       setDynStale(false);
       setDynError(null);
@@ -615,19 +592,18 @@ export default function App() {
       await api
         .dynamicStatus(videoPath)
         .then(async (st) => {
-          if (st.processed && !st.stale) {
+          if (!dynamicRequests.current.current(request)) return;
+          if (st.samples.length > 0) {
             setDynSamples(st.samples);
+            setDynStale(st.stale);
             return;
-          }
-          if (st.processed) {
-            setDynSamples(st.samples);
-            setDynStale(true);
           }
           if (configRef.current?.dynamic.auto) {
             await runDynamic(videoPath);
           }
         })
         .catch((e) => {
+          if (!dynamicRequests.current.current(request)) return;
           setDynError(String(e));
           reportError(e);
         });
@@ -661,10 +637,21 @@ export default function App() {
     setNotice(tRef.current("notice.ffmpeg_installed", path));
   };
   const openProject = useCallback(async (path: string) => {
+    const request = openRequests.current.begin();
     await api
       .loadProject(path)
       .then(async (dto) => {
+      if (!openRequests.current.current(request)) return;
       setProject(dto);
+      setVideoPlaying(false);
+      setTrackStatuses({});
+      if (dto.video_path) {
+        setVideoSrc(convertFileSrc(dto.video_path));
+        setDuration(600);
+      } else {
+        setVideoSrc(null);
+        setNotice(t("notice.video_not_found"));
+      }
       const statusMap: Record<string, TrackStatus> = {};
       await Promise.all(
         dto.tracks.tracks.map((tr) =>
@@ -676,6 +663,7 @@ export default function App() {
             .catch(reportError),
         ),
       );
+      if (!openRequests.current.current(request)) return;
       setTrackStatuses(statusMap);
       setTrackProgress(null);
       setSelectedMarkerId(null);
@@ -683,15 +671,13 @@ export default function App() {
       setInPoint(null);
       setOutPoint(null);
       setRenderReport(null);
-      if (dto.video_path) {
-        setVideoSrc(convertFileSrc(dto.video_path));
-        setDuration(600);
-      } else {
-        setVideoSrc(null);
-        setNotice(t("notice.video_not_found"));
-      }
       const maxT = dto.timeline?.markers.reduce((m, x) => Math.max(m, x.t), 0) ?? 0;
       setDuration((d) => Math.max(dto.video_path ? d : 600, maxT * 1.2 || 600));
+        if (dto.video_path) {
+          void projectApiRef.current
+            .openForVideo(dto.project_dir, dto.video_path, stem(dto.video_path))
+            .catch(reportError);
+        }
         void refreshDynamic(dto.video_path);
       })
       .catch((e) => {
@@ -713,6 +699,8 @@ export default function App() {
     if (path) await openProject(path);
   }, [openProject]);
   const clearAll = useCallback(() => {
+    openRequests.current.invalidate();
+    projectApi.close();
     const video = videoRef.current;
     if (video) {
       video.pause();
@@ -733,7 +721,7 @@ export default function App() {
     setCurrentTime(0);
     setViewStart(0);
     setDuration(600);
-  }, []);
+  }, [projectApi.close]);
   const obsAction = useCallback(async (action: "start_record" | "stop_record" | "start_stream" | "stop_stream") => {
     await api.obsControl(action).catch((e) => {
       setNotice(String(e));
@@ -866,7 +854,7 @@ export default function App() {
           ),
           markers: Object.values(projectApiRef.current.infoMarkers).reduce(
             (n, ms) => n + ms.length,
-            0,
+            projectRef.current?.timeline?.markers.length ?? 0,
           ),
           imports: projectApiRef.current.project?.file.imports.length ?? 0,
         },

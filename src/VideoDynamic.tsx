@@ -1,5 +1,5 @@
 import type { TFn } from "./i18n";
-import { Button, Notice, Row } from "./ui/kit";
+import { Button, CheckboxField, Notice, Row } from "./ui/kit";
 import type { DynSample, DynamicConfig, DynamicProgress } from "./types";
 import DynamicSettings from "./DynamicSettings";
 import WorkProgress from "./WorkProgress";
@@ -36,6 +36,15 @@ export default function VideoDynamic({
     <section className="video-dynamic">
       <h3>{t("dynamic.title")}</h3>
       <p className="dim">{t("dynamic.subtitle")}</p>
+      <div className="analysis-auto">
+        <CheckboxField
+          label={t("dynamic.auto")}
+          checked={dynamic.auto}
+          onChange={(auto) => onDynamicChange({ ...dynamic, auto })}
+        />
+        <p className="dim">{t("dynamic.auto_hint")}</p>
+      </div>
+      <DynamicSettings t={t} value={dynamic} onChange={onDynamicChange} />
       {processing ? (
         <>
           <WorkProgress label={`${t("dynamic.processing", pct)} · ${stageLabel}`} value={pct} />
@@ -50,7 +59,6 @@ export default function VideoDynamic({
           {stale && samples.length > 0 && (
             <p className="dim">{t("dynamic.stale")}</p>
           )}
-          <DynamicSettings t={t} value={dynamic} onChange={onDynamicChange} />
           <Row>
             {samples.length > 0 ? (
             <span className="ok">{t("dynamic.ready", samples.length)}</span>

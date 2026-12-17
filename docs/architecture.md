@@ -60,8 +60,9 @@ other (only on `st-core`).
   subsystems: the captures start once per config and survive OBS reconnects —
   the OBS client is only the source of sessions and video timestamps.
 - **Editor**: opens the video + neighboring JSON (timeline and clip queue),
-  shows flags on the timeline, lets you edit markers and clips, sends the queue
-  to render.
+  creates an editable project in `<project_dir>/`, imports the opened
+  video onto its first video track, shows flags on the timeline, lets you edit
+  markers and clips, and sends the queue to render.
 - **APM**: input capture (`st-hotkeys::apm`) counts actions according to user
   settings (keys by profile, all mouse clicks, exclusions by active window) and
   appends per-second buckets into the same timeline file (see schema.md →

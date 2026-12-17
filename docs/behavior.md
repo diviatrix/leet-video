@@ -149,6 +149,10 @@ Microphone activity (audio level) is written into the same timeline file
 
 ## Editor
 
+Opening a video creates or opens an editor project under `<stem>/`, imports
+the video, and places it at time zero on the first video track. The Project tab
+shows the project imports and lets the user rename the project.
+
 ### Errors
 
 Every runtime error (exception, rejected promise, failed command) is shown as
@@ -431,16 +435,10 @@ with overlays and texts.
 1. The user opens a video file (dialog, `rfd`). The video starts playing;
    media errors go to the log (`[ui-error]`) and are shown in the UI.
 2. The app creates or opens the project folder `<stem>/` next to the video
-   (schema.md → "Project"). On first open the folder is created with
-   `project.json` and legacy side-by-side files (`<stem>.json`,
-   `<stem>.clips.json`, `<stem>.transcript.json`, `<stem>.highlights.json`,
-   `<stem>.vdyn` from the video folder or `~/Documents/leet-video/`) are
-   migrated into it; an existing project is opened as-is. Not found — an
-   empty project.
-3. Manual JSON open: if a timeline file is selected, the video is looked up
-   by the manifest `video_file` or `source.video_file` next to it (or one
-   level up); when found, the same project flow runs and legacy files
-   migrate.
+  (schema.md → "Project"). On first open the folder contains the canonical
+  `project.json`; the video is imported and placed at time zero on its first
+  video track.
+3. Opening a project timeline loads its project manifest and imports.
 
 ### Timeline
 
@@ -567,7 +565,7 @@ with overlays and texts.
   and opens the video.
 - **Auto-subtitles** (Settings → Video): with "burn subtitles from transcript"
   on, the spoken phrases of the media's transcript (the linked transcript
-  import data file, `<stem>/transcript.json` as the fallback) are generated
+  import data file) are generated
   with the same subtitle generator as the timeline subtitle batches and
   burned into the rendered clips as captions — per clip, with the phrase
   times shifted to the clip start. Caption size (2–20% of the frame height) and position
@@ -655,8 +653,7 @@ silences divide phrases (phrase pause, `stt.pause_secs`, default 1.2 s;
 phrases run about 5 s–1 min, continuous speech is capped at 60 s) — and
 sends every phrase as one recognition request to the transcription model,
 writing the transcript working copy after every phrase (schema.md → section
-4: `data/<id>.json` of the media's `transcript` import in a project,
-`<stem>/transcript.json` in the legacy video layout), so the transcript fills
+4: `data/<id>.json` of the media's `transcript` import in the project), so the transcript fills
 phrase by phrase during the run and the app stays responsive. Stop ends the
 run and keeps the processed phrases; after a stop or a failure with saved
 progress the panel offers Start (from scratch) and Proceed (resume from the

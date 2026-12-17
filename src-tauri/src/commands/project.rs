@@ -61,55 +61,34 @@ fn load_video_project(video: &Path) -> Result<ProjectDto, AppError> {
 }
 
 fn load_json_project(p: &Path) -> Result<ProjectDto, AppError> {
-    let timeline = st_core::load_timeline(p).map_err(err)?;
     let dir = p
         .parent()
         .map(Path::to_path_buf)
         .unwrap_or_else(|| PathBuf::from("."));
-    let is_project = p
-        .file_name()
-        .map(|name| name == st_core::TIMELINE_FILE)
-        .unwrap_or(false)
-        || st_core::manifest_path(&dir).exists();
-    let video_name = st_core::load_manifest(&dir)
-        .map_err(err)?
-        .map(|manifest| manifest.video_file)
-        .filter(|name| !name.is_empty())
-        .or_else(|| {
-            timeline
-                .as_ref()
-                .and_then(|tl| tl.source.video_file.clone())
-        });
-    let video_path = video_name.clone().and_then(|name| {
-        let mut candidates = vec![dir.join(&name)];
-        if let Some(parent) = dir.parent() {
-            candidates.push(parent.join(&name));
+    let project = load_project_file(&dir)?;
+    let timeline_path = st_core::timeline_path(&dir);
+    let timeline = st_core::load_timeline(&timeline_path).map_err(err)?;
+    let video = project.imports.iter().find_map(|record| {
+        if record.kind != st_core::ImportKind::Video {
+            return None;
         }
-        candidates.into_iter().find(|candidate| candidate.exists())
+        let path = media_source_path(&dir, record);
+        path.is_file().then_some(path)
     });
-    if let Some(video) = video_path {
+    if let Some(video) = video {
         return load_video_project(&video);
     }
-    let clips_path = if is_project {
-        st_core::clips_path(&dir)
-    } else {
-        let stem = p
-            .file_stem()
-            .map(|s| s.to_string_lossy().into_owned())
-            .unwrap_or_default();
-        dir.join(format!("{stem}.clips.json"))
-    };
+    let clips_path = st_core::clips_path(&dir);
     let clips = st_core::load_clips(&clips_path).map_err(err)?;
     let tracks_path = st_core::tracks_path(&dir);
-    let tracks =
-        st_core::load_tracks_or_create(&dir, &video_name.unwrap_or_default()).map_err(err)?;
+    let tracks = st_core::load_tracks_or_create(&dir, "").map_err(err)?;
     Ok(ProjectDto {
         known_marker_ids: timeline
             .as_ref()
             .map(|tl| tl.markers.iter().map(|m| m.id).collect())
             .unwrap_or_default(),
         video_path: None,
-        timeline_path: p.to_string_lossy().into_owned(),
+        timeline_path: timeline_path.to_string_lossy().into_owned(),
         timeline,
         clips_path: clips_path.to_string_lossy().into_owned(),
         clips,
@@ -310,16 +289,16 @@ fn extract_project(archive: &Path, target: &Path) -> Result<String, AppError> {
         entry.unpack_in(target).map_err(err)?;
     }
     let stem_name = stem_name.ok_or_else(|| "project.json not found in the archive".to_string())?;
-    let manifest = st_core::load_manifest(&target.join(&stem_name))
-        .map_err(err)?
-        .ok_or_else(|| "the project manifest is empty".to_string())?;
-    let video = target.join(&manifest.video_file);
+    let project = load_project_file(&target.join(&stem_name))?;
+    let video_name = project
+        .imports
+        .iter()
+        .find(|record| record.kind == st_core::ImportKind::Video)
+        .and_then(|record| Path::new(&record.origin).file_name())
+        .ok_or_else(|| "the project has no video import".to_string())?;
+    let video = target.join(video_name);
     if !video.exists() {
-        return Err(format!(
-            "video file not found in the archive: {}",
-            manifest.video_file
-        )
-        .into());
+        return Err(format!("video file not found in the archive: {}", video.display()).into());
     }
     Ok(video.to_string_lossy().into_owned())
 }
@@ -421,6 +400,32 @@ pub fn project_create(path: String, name: String) -> Result<st_core::ProjectFile
     std::fs::create_dir_all(&dir).map_err(err)?;
     let file = st_core::ProjectFile::new(name);
     st_core::save_json(&manifest, &file).map_err(err)?;
+    Ok(file)
+}
+
+#[tauri::command]
+pub fn project_open_or_create(
+    path: String,
+    name: String,
+) -> Result<st_core::ProjectFile, AppError> {
+    let dir = PathBuf::from(&path);
+    if st_core::manifest_path(&dir).exists() {
+        project_open(path)
+    } else {
+        project_create(path, name)
+    }
+}
+
+#[tauri::command]
+pub fn project_rename(path: String, name: String) -> Result<st_core::ProjectFile, AppError> {
+    let name = name.trim().to_string();
+    if name.is_empty() {
+        return Err(AppError::from("project name must not be empty"));
+    }
+    let dir = PathBuf::from(path);
+    let mut file = load_project_file(&dir)?;
+    file.name = name;
+    st_core::save_json(&st_core::manifest_path(&dir), &file).map_err(err)?;
     Ok(file)
 }
 
@@ -1072,6 +1077,19 @@ mod tests {
             st_core::ImportKind::Image
         );
         assert!(media_kind("/v/notes.txt").is_err());
+    }
+
+    #[test]
+    fn video_editor_project_is_created_reused_and_renamable() {
+        let dir = std::env::temp_dir().join(format!("st-editor-project-{}", Uuid::new_v4()));
+        let path = dir.to_string_lossy().into_owned();
+        let created = project_open_or_create(path.clone(), "video".into()).unwrap();
+        let opened = project_open_or_create(path.clone(), "ignored".into()).unwrap();
+        assert_eq!(created, opened);
+        let renamed = project_rename(path.clone(), "renamed".into()).unwrap();
+        assert_eq!(renamed.name, "renamed");
+        assert_eq!(project_open(path).unwrap(), renamed);
+        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]

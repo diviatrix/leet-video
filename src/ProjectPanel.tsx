@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   Button,
   EmptyState,
@@ -9,6 +9,7 @@ import {
   PanelBody,
   PanelHead,
   TextField,
+  TextInput,
 } from "./ui/kit";
 import { api } from "./api";
 import { reportError } from "./errors";
@@ -28,8 +29,17 @@ const MEDIA_KINDS: ImportKind[] = ["video", "audio", "image"];
 
 export default function ProjectPanel({ t, project, currentTime, onRowSelect }: Props) {
   const [name, setName] = useState("");
+  const [projectName, setProjectName] = useState("");
   const [proposals, setProposals] = useState<Record<string, DataProposal[]>>({});
   const open = project.project;
+  useEffect(() => {
+    setProjectName(open?.file.name ?? "");
+  }, [open?.dir, open?.file.name]);
+  const saveProjectName = () => {
+    const next = projectName.trim();
+    if (!open || !next || next === open.file.name) return;
+    void project.rename(next).catch(reportError);
+  };
   const createProject = () => {
     void api
       .pickFolder()
@@ -140,7 +150,20 @@ export default function ProjectPanel({ t, project, currentTime, onRowSelect }: P
   return (
     <Panel>
       <PanelHead>
-        <span>{open ? open.file.name : t("project.title")}</span>
+        {open ? (
+          <TextInput
+            aria-label={t("project.name_label")}
+            value={projectName}
+            onChange={(e) => setProjectName(e.target.value)}
+            onBlur={saveProjectName}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") e.currentTarget.blur();
+              if (e.key === "Escape") setProjectName(open.file.name);
+            }}
+          />
+        ) : (
+          <span>{t("project.title")}</span>
+        )}
         {open && (
           <>
             <Button onClick={() => importMedia("video")}>{t("project.import_video")}</Button>
